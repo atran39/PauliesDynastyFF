@@ -1,5 +1,0 @@
-pandas
-matplotlib
-requests
-nbconvert
-ipykernel

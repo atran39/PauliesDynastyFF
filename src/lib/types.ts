@@ -1,0 +1,315 @@
+export interface League {
+  id: number;
+  sleeper_league_id: string;
+  season: number;
+  name: string;
+  is_active: boolean;
+  season_start_date: string | null;
+  settings: LeagueSettings;
+}
+
+export interface LeagueSettings {
+  numTeams?: number;
+  ppr?: number;
+  isDynasty?: boolean;
+  leagueYear?: number;
+  rosterSize?: number;
+  tePremium?: number;
+  passTds?: number;
+  playoffWeekStart?: number;
+  playoffTeams?: number;
+  starters?: {
+    quarterback?: number;
+    runningBack?: number;
+    wideReceiver?: number;
+    tightEnd?: number;
+    superflex?: number;
+    flex?: number;
+    total?: number;
+  };
+}
+
+export interface WaiverPlayer {
+  playerId: number | null;
+  sleeperId: string | null;
+  name: string;
+  position: string;
+  nflTeam: string | null;
+  age: number | null;
+  value: number;
+  redraftValue: number;
+  overallRank: number | null;
+  positionRank: number | null;
+  trend30Day: number;
+  tier: number | null;
+}
+
+export interface SnapshotSummary {
+  id: number;
+  league_id: number;
+  captured_at: string;
+  source_updated_at: string;
+  snapshot_date: string;
+  max_qb_value: number | null;
+  max_rb_value: number | null;
+  max_wr_value: number | null;
+  max_te_value: number | null;
+  max_pick_value: number | null;
+  top_waivers: WaiverPlayer[];
+}
+
+export interface TeamSnapshot {
+  id?: number;
+  snapshot_id: number;
+  league_id: number;
+  snapshot_date: string;
+  owner_id: string;
+  owner: string;
+  roster_id: number;
+  team_name: string;
+  dynasty_overall_value: number;
+  dynasty_overall_rank: number;
+  dynasty_qb_value: number;
+  dynasty_qb_rank: number | null;
+  dynasty_rb_value: number;
+  dynasty_rb_rank: number | null;
+  dynasty_wr_value: number;
+  dynasty_wr_rank: number | null;
+  dynasty_te_value: number;
+  dynasty_te_rank: number | null;
+  dynasty_pick_value: number;
+  dynasty_pick_rank: number | null;
+  dynasty_trend_30_day: number;
+  adjusted_average_age: number | null;
+  redraft_overall_value: number;
+  redraft_overall_rank: number | null;
+  redraft_qb_value: number;
+  redraft_qb_rank: number | null;
+  redraft_rb_value: number;
+  redraft_rb_rank: number | null;
+  redraft_wr_value: number;
+  redraft_wr_rank: number | null;
+  redraft_te_value: number;
+  redraft_te_rank: number | null;
+  redraft_trend_30_day: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  points_scored: number;
+  ppg_rank: number | null;
+  max_points_for_rank: number | null;
+}
+
+export interface PlayerInfo {
+  id: number;
+  sleeper_id: string | null;
+  name: string;
+  position: string;
+  nfl_team: string | null;
+  age: number | null;
+  birthday: string | null;
+  college: string | null;
+  yoe: number | null;
+}
+
+export interface RosterAssetWithPlayer {
+  id?: number;
+  snapshot_id: number;
+  owner_id: string;
+  owner: string;
+  player_id: number;
+  occurrence: number;
+  dynasty_value: number;
+  redraft_value: number;
+  overall_rank: number | null;
+  position_rank: number | null;
+  trend_30_day: number;
+  starter: boolean;
+  tier: number | null;
+  player: PlayerInfo;
+}
+
+export interface DailyAttributionRow {
+  league_id: number;
+  snapshot_id: number;
+  snapshot_date: string;
+  owner: string;
+  retained_asset_repricing: number;
+  additions_value: number;
+  departures_value: number;
+  net_roster_change: number;
+  reported_value_change: number;
+}
+
+export interface PlayerTenureRow {
+  id?: number;
+  player_id: number;
+  tenure_index: number;
+  owner: string;
+  team_name: string;
+  tenure_start: string;
+  tenure_end: string;
+  start_snapshot_id: number;
+  end_snapshot_id: number;
+  start_value: number;
+  end_value: number;
+  start_rank: number | null;
+  end_rank: number | null;
+  value_change: number;
+  pct_change: number | null;
+  days: number;
+  snapshots_count: number;
+  is_direct_trade: boolean;
+  next_owner: string | null;
+  next_end_value: number | null;
+  trade_alpha: number | null;
+  player?: Pick<PlayerInfo, 'id' | 'name' | 'position' | 'nfl_team'>;
+}
+
+export interface SleeperProductionRow {
+  league_id: number;
+  season: number;
+  last_scored_week: number;
+  roster_id: number;
+  owner_id: string | null;
+  owner: string | null;
+  team_name: string;
+  total_yards: number;
+  total_tds: number;
+  pass_yards: number;
+  rush_yards: number;
+  rec_yards: number;
+  pass_tds: number;
+  rush_tds: number;
+  rec_tds: number;
+}
+
+export interface DailySeriesPoint {
+  date: string;
+  leagueId: number;
+  values: Record<string, number>;
+}
+
+export interface TeamAttributionSummary {
+  owner: string;
+  repricing: number;
+  additions: number;
+  departures: number;
+  netRosterChange: number;
+  totalValueChange: number;
+}
+
+export interface CumulativeAttributionPoint {
+  date: string;
+  repricing: number;
+  netRosterChange: number;
+  totalValueChange: number;
+}
+
+export interface TradeAlphaLeader {
+  owner: string;
+  trades: number;
+  totalAlpha: number;
+  averageAlpha: number;
+  medianAlpha: number;
+}
+
+export interface LinearRegressionResult {
+  slope: number;
+  intercept: number;
+  rSquared: number;
+  minX: number;
+  maxX: number;
+}
+
+export interface TeamHistoryPoint {
+  snapshot_id: number;
+  league_id: number;
+  snapshot_date: string;
+  owner: string;
+  dynasty_overall_value: number;
+  redraft_overall_value: number;
+}
+
+export interface DashboardPayload {
+  leagues: League[];
+  selectedSeason: number | 'all';
+  latestSnapshot: SnapshotSummary | null;
+  latestTeamSnapshots: TeamSnapshot[];
+  teamHistory: TeamHistoryPoint[];
+  attributionRows: DailyAttributionRow[];
+  playerTenures: PlayerTenureRow[];
+  sleeperProduction: SleeperProductionRow[];
+  latestRosterAssets: RosterAssetWithPlayer[];
+  owners: string[];
+  teamNameByOwner: Record<string, string>;
+}
+
+export interface FantasyCalcRawPlayer {
+  player: {
+    id: number;
+    name: string;
+    sleeperId?: string | null;
+    position: string;
+    maybeTeam?: string | null;
+    maybeAge?: number | null;
+    maybeBirthday?: string | null;
+    maybeCollege?: string | null;
+    maybeYoe?: number | null;
+  };
+  value?: number | null;
+  redraftValue?: number | null;
+  overallRank?: number | null;
+  positionRank?: number | null;
+  trend30Day?: number | null;
+  starter?: boolean | null;
+  maybeTier?: number | null;
+}
+
+export interface FantasyCalcRawTeam {
+  name?: string;
+  owner?: string;
+  ownerId?: string;
+  rosterId?: number;
+  overallValue?: number;
+  overallRank?: number;
+  qbValue?: number;
+  qbRank?: number | null;
+  rbValue?: number;
+  rbRank?: number | null;
+  wrValue?: number;
+  wrRank?: number | null;
+  teValue?: number;
+  teRank?: number | null;
+  pickValue?: number;
+  pickRank?: number | null;
+  trend30Day?: number;
+  adjustedAverageAge?: number | null;
+  record?: {
+    wins?: number;
+    losses?: number;
+    ties?: number;
+    pointsScored?: number;
+    ppgRank?: number | null;
+    maxPointsForRank?: number | null;
+  };
+  players?: FantasyCalcRawPlayer[];
+}
+
+export interface FantasyCalcApiResponse {
+  externalLeagueId?: string;
+  name?: string;
+  lastUpdated?: string;
+  maxQbValue?: number | null;
+  maxRbValue?: number | null;
+  maxWrValue?: number | null;
+  maxTeValue?: number | null;
+  maxPickValue?: number | null;
+  settings?: LeagueSettings & {
+    name?: string;
+    siteLeagueId?: { SleeperLeagueId?: string };
+  };
+  rankedByDynasty?: { teams?: FantasyCalcRawTeam[] };
+  rankedByRedraft?: { teams?: FantasyCalcRawTeam[] };
+  topWaivers?: FantasyCalcRawPlayer[];
+}

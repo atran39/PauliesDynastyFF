@@ -1,0 +1,414 @@
+import { metric } from '@vercel/functions';
+import {
+  computeAttributionStep,
+  parseFantasyCalcPayload,
+  type SnapshotTeamAssets,
+} from './analytics';
+import { getSupabaseAdminClient } from './supabase';
+import type { FantasyCalcApiResponse, League } from './types';
+
+export interface IngestResult {
+  leaguesProcessed: number;
+  snapshotsInserted: number;
+  sleeperTeamsUpdated: number;
+  skippedDuplicateRun?: boolean;
+}
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} fetching ${url}`);
+  }
+  return (await res.json()) as T;
+}
+
+/**
+ * Ingest a parsed FantasyCalc snapshot into Supabase and incrementally update
+ * daily_value_attribution against the previous daily snapshot.
+ */
+export async function ingestFantasyCalcPayload(
+  payload: FantasyCalcApiResponse,
+  capturedAtIso: string,
+  sourceFilename: string | null = null
+): Promise<{ leagueId: number; snapshotId: number }> {
+  const supabase = getSupabaseAdminClient();
+  const parsed = parseFantasyCalcPayload(payload, capturedAtIso, sourceFilename);
+
+  // 1. Upsert league
+  const { data: leagueRow, error: leagueErr } = await supabase
+    .from('leagues')
+    .upsert(
+      {
+        sleeper_league_id: parsed.league.sleeper_league_id,
+        season: parsed.league.season,
+        name: parsed.league.name,
+        settings: parsed.league.settings,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'sleeper_league_id' }
+    )
+    .select('id')
+    .single();
+
+  if (leagueErr || !leagueRow) {
+    throw new Error(`Failed to upsert league: ${leagueErr?.message}`);
+  }
+  const leagueId = Number(leagueRow.id);
+
+  // 2. Upsert players catalog
+  if (parsed.players.length > 0) {
+    const { error: playersErr } = await supabase.from('players').upsert(
+      parsed.players.map((p) => ({
+        ...p,
+        updated_at: new Date().toISOString(),
+      })),
+      { onConflict: 'id' }
+    );
+    if (playersErr) throw new Error(`Failed to upsert players: ${playersErr.message}`);
+  }
+
+  // 3. Upsert snapshot
+  const { data: snapRow, error: snapErr } = await supabase
+    .from('snapshots')
+    .upsert(
+      {
+        league_id: leagueId,
+        ...parsed.snapshot,
+      },
+      { onConflict: 'league_id,captured_at' }
+    )
+    .select('id')
+    .single();
+
+  if (snapErr || !snapRow) {
+    throw new Error(`Failed to upsert snapshot: ${snapErr?.message}`);
+  }
+  const snapshotId = Number(snapRow.id);
+
+  // 4. Upsert team snapshots
+  if (parsed.teamSnapshots.length > 0) {
+    const { error: teamsErr } = await supabase.from('team_snapshots').upsert(
+      parsed.teamSnapshots.map((t) => ({
+        snapshot_id: snapshotId,
+        league_id: leagueId,
+        ...t,
+      })),
+      { onConflict: 'snapshot_id,owner' }
+    );
+    if (teamsErr) throw new Error(`Failed to upsert team_snapshots: ${teamsErr.message}`);
+  }
+
+  // 5. Upsert roster assets
+  if (parsed.rosterAssets.length > 0) {
+    const { error: assetsErr } = await supabase.from('roster_assets').upsert(
+      parsed.rosterAssets.map((a) => ({
+        snapshot_id: snapshotId,
+        ...a,
+      })),
+      { onConflict: 'snapshot_id,owner,player_id,occurrence' }
+    );
+    if (assetsErr) throw new Error(`Failed to upsert roster_assets: ${assetsErr.message}`);
+  }
+
+  // 6. Compute incremental daily value attribution against the latest prior-day snapshot
+  const { data: prevSnap } = await supabase
+    .from('snapshots')
+    .select('id, snapshot_date')
+    .lt('snapshot_date', parsed.snapshot.snapshot_date)
+    .order('snapshot_date', { ascending: false })
+    .order('captured_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (prevSnap) {
+    const [prevTeamsRes, prevAssetsRes] = await Promise.all([
+      supabase
+        .from('team_snapshots')
+        .select('owner, dynasty_overall_value')
+        .eq('snapshot_id', prevSnap.id),
+      supabase
+        .from('roster_assets')
+        .select('owner, player_id, occurrence, dynasty_value')
+        .eq('snapshot_id', prevSnap.id),
+    ]);
+
+    if (prevTeamsRes.data && prevAssetsRes.data && prevAssetsRes.data.length > 0) {
+      const prevMap = new Map<string, SnapshotTeamAssets>();
+      for (const t of prevTeamsRes.data) {
+        prevMap.set(t.owner, {
+          owner: t.owner,
+          reportedValue: Number(t.dynasty_overall_value),
+          assets: new Map(),
+        });
+      }
+      for (const a of prevAssetsRes.data) {
+        prevMap.get(a.owner)?.assets.set(`${a.player_id}#${a.occurrence}`, Number(a.dynasty_value));
+      }
+
+      const currMap = new Map<string, SnapshotTeamAssets>();
+      for (const t of parsed.teamSnapshots) {
+        currMap.set(t.owner, {
+          owner: t.owner,
+          reportedValue: t.dynasty_overall_value,
+          assets: new Map(),
+        });
+      }
+      for (const a of parsed.rosterAssets) {
+        currMap.get(a.owner)?.assets.set(`${a.player_id}#${a.occurrence}`, a.dynasty_value);
+      }
+
+      const attrRows = computeAttributionStep(prevMap, currMap);
+      await supabase.from('daily_value_attribution').upsert(
+        attrRows.map((r) => ({
+          league_id: leagueId,
+          snapshot_id: snapshotId,
+          snapshot_date: parsed.snapshot.snapshot_date,
+          ...r,
+        })),
+        { onConflict: 'snapshot_id,owner' }
+      );
+    }
+  }
+
+  return { leagueId, snapshotId };
+}
+
+/**
+ * Sync regular-season starter Yards & Touchdowns from Sleeper API for a league.
+ */
+export async function syncSleeperProductionForLeague(league: League): Promise<number> {
+  const supabase = getSupabaseAdminClient();
+
+  interface SleeperLeagueInfo {
+    season?: string;
+    settings?: { last_scored_leg?: number };
+  }
+  interface SleeperUser {
+    user_id: string;
+    display_name?: string;
+    username?: string;
+    metadata?: { team_name?: string };
+  }
+  interface SleeperRoster {
+    roster_id: number;
+    owner_id?: string;
+  }
+  interface SleeperMatchup {
+    roster_id: number;
+    starters?: string[];
+  }
+
+  const leagueInfo = await fetchJson<SleeperLeagueInfo>(
+    `https://api.sleeper.app/v1/league/${league.sleeper_league_id}`
+  );
+  const season = Number(leagueInfo.season || league.season);
+  const lastScoredWeek = Number(leagueInfo.settings?.last_scored_leg || 0);
+  if (lastScoredWeek < 1) return 0;
+
+  const [users, rosters] = await Promise.all([
+    fetchJson<SleeperUser[]>(`https://api.sleeper.app/v1/league/${league.sleeper_league_id}/users`),
+    fetchJson<SleeperRoster[]>(`https://api.sleeper.app/v1/league/${league.sleeper_league_id}/rosters`),
+  ]);
+
+  const usersById = new Map(users.map((u) => [u.user_id, u]));
+  const totals = new Map<
+    number,
+    {
+      roster_id: number;
+      owner_id: string | null;
+      owner: string | null;
+      team_name: string;
+      pass_yards: number;
+      rush_yards: number;
+      rec_yards: number;
+      pass_tds: number;
+      rush_tds: number;
+      rec_tds: number;
+    }
+  >();
+
+  for (const roster of rosters) {
+    const user = roster.owner_id ? usersById.get(roster.owner_id) : undefined;
+    const teamName =
+      user?.metadata?.team_name ||
+      user?.display_name ||
+      user?.username ||
+      `Roster ${roster.roster_id}`;
+    totals.set(roster.roster_id, {
+      roster_id: roster.roster_id,
+      owner_id: roster.owner_id ?? null,
+      owner: user?.display_name || user?.username || null,
+      team_name: teamName,
+      pass_yards: 0,
+      rush_yards: 0,
+      rec_yards: 0,
+      pass_tds: 0,
+      rush_tds: 0,
+      rec_tds: 0,
+    });
+  }
+
+  const weeks = Array.from({ length: lastScoredWeek }, (_, idx) => idx + 1);
+  const weeklyPayloads = await Promise.all(
+    weeks.map(async (week) => {
+      const [stats, matchups] = await Promise.all([
+        fetchJson<Record<string, Record<string, number>>>(
+          `https://api.sleeper.app/v1/stats/nfl/regular/${season}/${week}`
+        ),
+        fetchJson<SleeperMatchup[]>(
+          `https://api.sleeper.app/v1/league/${league.sleeper_league_id}/matchups/${week}`
+        ),
+      ]);
+      return { stats, matchups };
+    })
+  );
+
+  for (const { stats, matchups } of weeklyPayloads) {
+    for (const matchup of matchups || []) {
+      const entry = totals.get(matchup.roster_id);
+      if (!entry) continue;
+      for (const playerId of matchup.starters || []) {
+        if (!playerId || playerId === '0') continue;
+        const ps = stats?.[String(playerId)];
+        if (!ps) continue;
+        entry.pass_yards += Number(ps.pass_yd || 0);
+        entry.rush_yards += Number(ps.rush_yd || 0);
+        entry.rec_yards += Number(ps.rec_yd || 0);
+        entry.pass_tds += Number(ps.pass_td || 0);
+        entry.rush_tds += Number(ps.rush_td || 0);
+        entry.rec_tds += Number(ps.rec_td || 0);
+      }
+    }
+  }
+
+  const rows = [...totals.values()].map((t) => ({
+    league_id: league.id,
+    season,
+    last_scored_week: lastScoredWeek,
+    roster_id: t.roster_id,
+    owner_id: t.owner_id,
+    owner: t.owner,
+    team_name: t.team_name,
+    total_yards: Number((t.pass_yards + t.rush_yards + t.rec_yards).toFixed(1)),
+    total_tds: Number((t.pass_tds + t.rush_tds + t.rec_tds).toFixed(1)),
+    pass_yards: Number(t.pass_yards.toFixed(1)),
+    rush_yards: Number(t.rush_yards.toFixed(1)),
+    rec_yards: Number(t.rec_yards.toFixed(1)),
+    pass_tds: Number(t.pass_tds.toFixed(1)),
+    rush_tds: Number(t.rush_tds.toFixed(1)),
+    rec_tds: Number(t.rec_tds.toFixed(1)),
+    updated_at: new Date().toISOString(),
+  }));
+
+  const { error } = await supabase
+    .from('sleeper_team_production')
+    .upsert(rows, { onConflict: 'league_id,roster_id' });
+  if (error) throw new Error(`Failed to upsert sleeper_team_production: ${error.message}`);
+
+  return rows.length;
+}
+
+/**
+ * Run a full scheduled ingestion for all active leagues (idempotent by executionId).
+ */
+export async function runScheduledIngestion(
+  executionId: string,
+  source: 'schedule' | 'manual' = 'schedule'
+): Promise<IngestResult> {
+  const startedAt = performance.now();
+  const supabase = getSupabaseAdminClient();
+
+  // Idempotency guard: if this executionId already ran, skip cleanly
+  const { data: existingRun } = await supabase
+    .from('ingestion_runs')
+    .select('id, status')
+    .eq('execution_id', executionId)
+    .maybeSingle();
+
+  if (existingRun) {
+    return {
+      leaguesProcessed: 0,
+      snapshotsInserted: 0,
+      sleeperTeamsUpdated: 0,
+      skippedDuplicateRun: true,
+    };
+  }
+
+  const { data: runRow } = await supabase
+    .from('ingestion_runs')
+    .insert({ execution_id: executionId, source, status: 'running' })
+    .select('id')
+    .single();
+
+  let leaguesProcessed = 0;
+  let snapshotsInserted = 0;
+  let sleeperTeamsUpdated = 0;
+
+  try {
+    const { data: activeLeagues, error: leaguesErr } = await supabase
+      .from('leagues')
+      .select('id, sleeper_league_id, season, name, is_active, season_start_date, settings')
+      .eq('is_active', true);
+
+    if (leaguesErr) throw new Error(leaguesErr.message);
+
+    const leagues = (activeLeagues ?? []) as League[];
+    const capturedAt = new Date().toISOString();
+
+    for (const league of leagues) {
+      const payload = await fetchJson<FantasyCalcApiResponse>(
+        `https://api.fantasycalc.com/leagues/${league.sleeper_league_id}?site=sleeper`
+      );
+      await ingestFantasyCalcPayload(payload, capturedAt, null);
+      snapshotsInserted += 1;
+
+      try {
+        sleeperTeamsUpdated += await syncSleeperProductionForLeague(league);
+      } catch (sleeperErr) {
+        console.error(
+          `Non-fatal Sleeper production sync error for league ${league.sleeper_league_id}:`,
+          sleeperErr
+        );
+        metric('ingestion.sleeper_sync', 1, { outcome: 'error' });
+      }
+
+      leaguesProcessed += 1;
+    }
+
+    if (runRow?.id) {
+      await supabase
+        .from('ingestion_runs')
+        .update({
+          status: 'succeeded',
+          leagues_processed: leaguesProcessed,
+          snapshots_inserted: snapshotsInserted,
+          finished_at: new Date().toISOString(),
+        })
+        .eq('id', runRow.id);
+    }
+
+    metric('ingestion.snapshots_saved', snapshotsInserted, { outcome: 'success', source });
+    return { leaguesProcessed, snapshotsInserted, sleeperTeamsUpdated };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (runRow?.id) {
+      await supabase
+        .from('ingestion_runs')
+        .update({
+          status: 'failed',
+          leagues_processed: leaguesProcessed,
+          snapshots_inserted: snapshotsInserted,
+          error_message: message,
+          finished_at: new Date().toISOString(),
+        })
+        .eq('id', runRow.id);
+    }
+    metric('ingestion.snapshots_saved', 1, { outcome: 'error', source });
+    throw err;
+  } finally {
+    metric('ingestion.duration_ms', performance.now() - startedAt, { source });
+  }
+}

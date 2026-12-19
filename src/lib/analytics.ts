@@ -1,0 +1,490 @@
+import type {
+  CumulativeAttributionPoint,
+  DailyAttributionRow,
+  DailySeriesPoint,
+  FantasyCalcApiResponse,
+  LinearRegressionResult,
+  PlayerInfo,
+  PlayerTenureRow,
+  TeamAttributionSummary,
+  TeamHistoryPoint,
+  TeamSnapshot,
+  TradeAlphaLeader,
+  WaiverPlayer,
+} from './types';
+
+export type ValueMetric = 'dynasty' | 'redraft';
+export type NormalizationMode = 'raw' | 'mean' | 'median' | 'relative_index' | 'delta';
+
+/**
+ * Deduplicate team snapshots to the latest complete snapshot per UTC date.
+ */
+export function buildDailyTeamSeries(
+  rows: TeamHistoryPoint[],
+  metric: ValueMetric = 'dynasty'
+): DailySeriesPoint[] {
+  // Group by snapshot_date, keeping the highest snapshot_id per date
+  const latestSnapByDate = new Map<string, number>();
+  for (const row of rows) {
+    const prev = latestSnapByDate.get(row.snapshot_date);
+    if (prev === undefined || row.snapshot_id > prev) {
+      latestSnapByDate.set(row.snapshot_date, row.snapshot_id);
+    }
+  }
+
+  const byDate = new Map<string, DailySeriesPoint>();
+  for (const row of rows) {
+    if (latestSnapByDate.get(row.snapshot_date) !== row.snapshot_id) continue;
+    let point = byDate.get(row.snapshot_date);
+    if (!point) {
+      point = { date: row.snapshot_date, leagueId: row.league_id, values: {} };
+      byDate.set(row.snapshot_date, point);
+    }
+    point.values[row.owner] =
+      metric === 'dynasty' ? row.dynasty_overall_value : row.redraft_overall_value;
+  }
+
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
+}
+
+/**
+ * Transform daily value series into raw, mean-normalized (benchmark=100),
+ * median-normalized (benchmark=100), rebased relative value index (start=100),
+ * or value delta from the first date in the window.
+ */
+export function transformTeamSeries(
+  series: DailySeriesPoint[],
+  mode: NormalizationMode
+): Array<Record<string, string | number>> {
+  if (series.length === 0) return [];
+
+  if (mode === 'raw') {
+    return series.map((pt) => ({ date: pt.date, ...pt.values }));
+  }
+
+  if (mode === 'delta') {
+    const baseline = series[0].values;
+    return series.map((pt) => {
+      const row: Record<string, string | number> = { date: pt.date };
+      for (const [owner, val] of Object.entries(pt.values)) {
+        const base = baseline[owner];
+        if (base !== undefined) {
+          row[owner] = Math.round(val - base);
+        }
+      }
+      return row;
+    });
+  }
+
+  // Compute daily mean or median normalized series first
+  const normalized = series.map((pt) => {
+    const vals = Object.values(pt.values);
+    const benchmark =
+      mode === 'median'
+        ? median(vals)
+        : vals.reduce((acc, v) => acc + v, 0) / Math.max(vals.length, 1);
+
+    const out: Record<string, number> = {};
+    for (const [owner, val] of Object.entries(pt.values)) {
+      out[owner] = benchmark > 0 ? Number(((val / benchmark) * 100).toFixed(2)) : 100;
+    }
+    return { date: pt.date, values: out };
+  });
+
+  if (mode === 'mean' || mode === 'median') {
+    return normalized.map((pt) => ({ date: pt.date, ...pt.values }));
+  }
+
+  // relative_index: rebase each team's mean-normalized value so first date = 100
+  const firstNorm = normalized[0].values;
+  return normalized.map((pt) => {
+    const row: Record<string, string | number> = { date: pt.date };
+    for (const [owner, val] of Object.entries(pt.values)) {
+      const base = firstNorm[owner];
+      row[owner] = base && base > 0 ? Number(((val / base) * 100).toFixed(2)) : 100;
+    }
+    return row;
+  });
+}
+
+export interface SnapshotTeamAssets {
+  owner: string;
+  reportedValue: number;
+  assets: Map<string, number>; // key: `${playerId}#${occurrence}` -> dynastyValue
+}
+
+/**
+ * Exact reconciliation of dynasty value change between two consecutive snapshots
+ * into retained asset repricing vs. net roster moves (additions + departures).
+ */
+export function computeAttributionStep(
+  previousTeams: Map<string, SnapshotTeamAssets>,
+  currentTeams: Map<string, SnapshotTeamAssets>
+): Array<{
+  owner: string;
+  retained_asset_repricing: number;
+  additions_value: number;
+  departures_value: number;
+  net_roster_change: number;
+  reported_value_change: number;
+}> {
+  const owners = [...new Set([...previousTeams.keys(), ...currentTeams.keys()])].sort();
+  return owners.map((owner) => {
+    const prev = previousTeams.get(owner) ?? {
+      owner,
+      reportedValue: 0,
+      assets: new Map<string, number>(),
+    };
+    const curr = currentTeams.get(owner) ?? {
+      owner,
+      reportedValue: 0,
+      assets: new Map<string, number>(),
+    };
+
+    let retainedRepricing = 0;
+    let additionsValue = 0;
+    let departuresValue = 0;
+
+    for (const [assetKey, currVal] of curr.assets.entries()) {
+      const prevVal = prev.assets.get(assetKey);
+      if (prevVal !== undefined) {
+        retainedRepricing += currVal - prevVal;
+      } else {
+        additionsValue += currVal;
+      }
+    }
+
+    for (const [assetKey, prevVal] of prev.assets.entries()) {
+      if (!curr.assets.has(assetKey)) {
+        departuresValue -= prevVal;
+      }
+    }
+
+    const netRosterChange = additionsValue + departuresValue;
+    const reportedValueChange = curr.reportedValue - prev.reportedValue;
+
+    return {
+      owner,
+      retained_asset_repricing: Math.round(retainedRepricing),
+      additions_value: Math.round(additionsValue),
+      departures_value: Math.round(departuresValue),
+      net_roster_change: Math.round(netRosterChange),
+      reported_value_change: Math.round(reportedValueChange),
+    };
+  });
+}
+
+/**
+ * Summarize daily attribution rows per team and build cumulative series per team.
+ */
+export function summarizeAttribution(rows: DailyAttributionRow[]): {
+  summaries: TeamAttributionSummary[];
+  cumulativeByOwner: Record<string, CumulativeAttributionPoint[]>;
+} {
+  const sorted = [...rows].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
+  const totals = new Map<string, TeamAttributionSummary>();
+  const cumulativeByOwner: Record<string, CumulativeAttributionPoint[]> = {};
+
+  for (const row of sorted) {
+    let acc = totals.get(row.owner);
+    if (!acc) {
+      acc = {
+        owner: row.owner,
+        repricing: 0,
+        additions: 0,
+        departures: 0,
+        netRosterChange: 0,
+        totalValueChange: 0,
+      };
+      totals.set(row.owner, acc);
+    }
+
+    acc.repricing += row.retained_asset_repricing;
+    acc.additions += row.additions_value;
+    acc.departures += row.departures_value;
+    acc.netRosterChange += row.net_roster_change;
+    acc.totalValueChange += row.reported_value_change;
+
+    if (!cumulativeByOwner[row.owner]) {
+      cumulativeByOwner[row.owner] = [];
+    }
+    cumulativeByOwner[row.owner].push({
+      date: row.snapshot_date,
+      repricing: acc.repricing,
+      netRosterChange: acc.netRosterChange,
+      totalValueChange: acc.totalValueChange,
+    });
+  }
+
+  const summaries = [...totals.values()].sort(
+    (a, b) => b.totalValueChange - a.totalValueChange
+  );
+
+  return { summaries, cumulativeByOwner };
+}
+
+/**
+ * Aggregate Trade Alpha leaderboard from player tenures marked as direct trades.
+ */
+export function summarizeTradeAlpha(tenures: PlayerTenureRow[]): {
+  leaderboard: TradeAlphaLeader[];
+  bestSells: PlayerTenureRow[];
+  soldTooEarly: PlayerTenureRow[];
+} {
+  const directTrades = tenures.filter(
+    (t) => t.is_direct_trade && t.trade_alpha !== null
+  );
+
+  const byOwner = new Map<string, number[]>();
+  for (const trade of directTrades) {
+    const list = byOwner.get(trade.owner) ?? [];
+    list.push(trade.trade_alpha ?? 0);
+    byOwner.set(trade.owner, list);
+  }
+
+  const leaderboard: TradeAlphaLeader[] = [...byOwner.entries()]
+    .map(([owner, alphas]) => {
+      const totalAlpha = alphas.reduce((sum, v) => sum + v, 0);
+      return {
+        owner,
+        trades: alphas.length,
+        totalAlpha: Math.round(totalAlpha),
+        averageAlpha: Math.round(totalAlpha / alphas.length),
+        medianAlpha: Math.round(median(alphas)),
+      };
+    })
+    .sort((a, b) => b.totalAlpha - a.totalAlpha);
+
+  const bestSells = [...directTrades]
+    .sort((a, b) => (b.trade_alpha ?? 0) - (a.trade_alpha ?? 0))
+    .slice(0, 12);
+
+  const soldTooEarly = [...directTrades]
+    .sort((a, b) => (a.trade_alpha ?? 0) - (b.trade_alpha ?? 0))
+    .slice(0, 12);
+
+  return { leaderboard, bestSells, soldTooEarly };
+}
+
+/**
+ * Ordinary least-squares linear regression for Yards vs. Touchdowns scatter plot.
+ */
+export function computeLinearRegression(
+  points: Array<{ x: number; y: number }>
+): LinearRegressionResult | null {
+  if (points.length < 2) return null;
+
+  const n = points.length;
+  let sumX = 0;
+  let sumY = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+
+  for (const p of points) {
+    sumX += p.x;
+    sumY += p.y;
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+  }
+
+  const meanX = sumX / n;
+  const meanY = sumY / n;
+
+  let numerator = 0;
+  let denomX = 0;
+  let denomY = 0;
+
+  for (const p of points) {
+    const dx = p.x - meanX;
+    const dy = p.y - meanY;
+    numerator += dx * dy;
+    denomX += dx * dx;
+    denomY += dy * dy;
+  }
+
+  if (denomX === 0) return null;
+
+  const slope = numerator / denomX;
+  const intercept = meanY - slope * meanX;
+  const rSquared = denomY === 0 ? 1 : (numerator * numerator) / (denomX * denomY);
+
+  return { slope, intercept, rSquared, minX, maxX };
+}
+
+/**
+ * Parse a raw FantasyCalc API league payload into normalized records ready for Postgres upsert.
+ */
+export function parseFantasyCalcPayload(
+  data: FantasyCalcApiResponse,
+  capturedAtIso: string,
+  sourceFilename: string | null = null
+) {
+  const sleeperLeagueId = String(
+    data.externalLeagueId || data.settings?.siteLeagueId?.SleeperLeagueId || ''
+  );
+  if (!sleeperLeagueId) {
+    throw new Error('FantasyCalc payload missing Sleeper league ID');
+  }
+
+  const season = Number(data.settings?.leagueYear || capturedAtIso.slice(0, 4));
+  const leagueName = data.name || data.settings?.name || "Paulie's on 4th and 14";
+  const sourceUpdatedAt = data.lastUpdated
+    ? new Date(data.lastUpdated).toISOString()
+    : capturedAtIso;
+  const snapshotDate = capturedAtIso.slice(0, 10);
+
+  const topWaivers: WaiverPlayer[] = (data.topWaivers || []).slice(0, 25).map((w) => ({
+    playerId: w.player?.id ?? null,
+    sleeperId: w.player?.sleeperId ?? null,
+    name: w.player?.name ?? 'Unknown',
+    position: w.player?.position ?? '',
+    nflTeam: w.player?.maybeTeam ?? null,
+    age: w.player?.maybeAge ?? null,
+    value: Math.round(Number(w.value ?? 0)),
+    redraftValue: Math.round(Number(w.redraftValue ?? 0)),
+    overallRank: w.overallRank ?? null,
+    positionRank: w.positionRank ?? null,
+    trend30Day: Math.round(Number(w.trend30Day ?? 0)),
+    tier: w.maybeTier ?? null,
+  }));
+
+  const dynTeams = data.rankedByDynasty?.teams || [];
+  const redTeams = data.rankedByRedraft?.teams || [];
+  const redByOwner = new Map(redTeams.map((t) => [t.owner || '', t]));
+
+  const playersMap = new Map<number, PlayerInfo>();
+  const teamSnapshots: Array<Omit<TeamSnapshot, 'id' | 'snapshot_id' | 'league_id'>> = [];
+  const rosterAssets: Array<{
+    owner_id: string;
+    owner: string;
+    player_id: number;
+    occurrence: number;
+    dynasty_value: number;
+    redraft_value: number;
+    overall_rank: number | null;
+    position_rank: number | null;
+    trend_30_day: number;
+    starter: boolean;
+    tier: number | null;
+  }> = [];
+
+  for (const dyn of dynTeams) {
+    const owner = dyn.owner;
+    if (!owner) continue;
+    const red = redByOwner.get(owner);
+    const rec = dyn.record || {};
+
+    teamSnapshots.push({
+      snapshot_date: snapshotDate,
+      owner_id: String(dyn.ownerId || ''),
+      owner,
+      roster_id: Number(dyn.rosterId || 0),
+      team_name: dyn.name || owner,
+      dynasty_overall_value: Math.round(Number(dyn.overallValue ?? 0)),
+      dynasty_overall_rank: Number(dyn.overallRank ?? 0),
+      dynasty_qb_value: Math.round(Number(dyn.qbValue ?? 0)),
+      dynasty_qb_rank: dyn.qbRank ?? null,
+      dynasty_rb_value: Math.round(Number(dyn.rbValue ?? 0)),
+      dynasty_rb_rank: dyn.rbRank ?? null,
+      dynasty_wr_value: Math.round(Number(dyn.wrValue ?? 0)),
+      dynasty_wr_rank: dyn.wrRank ?? null,
+      dynasty_te_value: Math.round(Number(dyn.teValue ?? 0)),
+      dynasty_te_rank: dyn.teRank ?? null,
+      dynasty_pick_value: Math.round(Number(dyn.pickValue ?? 0)),
+      dynasty_pick_rank: dyn.pickRank ?? null,
+      dynasty_trend_30_day: Math.round(Number(dyn.trend30Day ?? 0)),
+      adjusted_average_age:
+        dyn.adjustedAverageAge != null
+          ? Number(Number(dyn.adjustedAverageAge).toFixed(2))
+          : null,
+      redraft_overall_value: Math.round(Number(red?.overallValue ?? 0)),
+      redraft_overall_rank: red?.overallRank ?? null,
+      redraft_qb_value: Math.round(Number(red?.qbValue ?? 0)),
+      redraft_qb_rank: red?.qbRank ?? null,
+      redraft_rb_value: Math.round(Number(red?.rbValue ?? 0)),
+      redraft_rb_rank: red?.rbRank ?? null,
+      redraft_wr_value: Math.round(Number(red?.wrValue ?? 0)),
+      redraft_wr_rank: red?.wrRank ?? null,
+      redraft_te_value: Math.round(Number(red?.teValue ?? 0)),
+      redraft_te_rank: red?.teRank ?? null,
+      redraft_trend_30_day: Math.round(Number(red?.trend30Day ?? 0)),
+      wins: Number(rec.wins ?? 0),
+      losses: Number(rec.losses ?? 0),
+      ties: Number(rec.ties ?? 0),
+      points_scored: Number(rec.pointsScored ?? 0),
+      ppg_rank: rec.ppgRank ?? null,
+      max_points_for_rank: rec.maxPointsForRank ?? null,
+    });
+
+    const occCounts = new Map<number, number>();
+    for (const rp of dyn.players || []) {
+      const p = rp.player;
+      if (!p || p.id == null) continue;
+      const pid = Number(p.id);
+      const occ = occCounts.get(pid) ?? 0;
+      occCounts.set(pid, occ + 1);
+
+      playersMap.set(pid, {
+        id: pid,
+        sleeper_id: p.sleeperId ?? null,
+        name: p.name || `Player ${pid}`,
+        position: p.position || 'UNKNOWN',
+        nfl_team: p.maybeTeam ?? null,
+        age: p.maybeAge != null ? Number(Number(p.maybeAge).toFixed(1)) : null,
+        birthday:
+          p.maybeBirthday && /^\d{4}-\d{2}-\d{2}$/.test(p.maybeBirthday)
+            ? p.maybeBirthday
+            : null,
+        college: p.maybeCollege ?? null,
+        yoe: p.maybeYoe != null ? Number(p.maybeYoe) : null,
+      });
+
+      rosterAssets.push({
+        owner_id: String(dyn.ownerId || ''),
+        owner,
+        player_id: pid,
+        occurrence: occ,
+        dynasty_value: Math.round(Number(rp.value ?? 0)),
+        redraft_value: Math.round(Number(rp.redraftValue ?? 0)),
+        overall_rank: rp.overallRank ?? null,
+        position_rank: rp.positionRank ?? null,
+        trend_30_day: Math.round(Number(rp.trend30Day ?? 0)),
+        starter: Boolean(rp.starter),
+        tier: rp.maybeTier ?? null,
+      });
+    }
+  }
+
+  return {
+    league: {
+      sleeper_league_id: sleeperLeagueId,
+      season,
+      name: leagueName,
+      settings: data.settings || {},
+    },
+    snapshot: {
+      captured_at: capturedAtIso,
+      source_updated_at: sourceUpdatedAt,
+      snapshot_date: snapshotDate,
+      source_filename: sourceFilename,
+      max_qb_value: data.maxQbValue != null ? Math.round(Number(data.maxQbValue)) : null,
+      max_rb_value: data.maxRbValue != null ? Math.round(Number(data.maxRbValue)) : null,
+      max_wr_value: data.maxWrValue != null ? Math.round(Number(data.maxWrValue)) : null,
+      max_te_value: data.maxTeValue != null ? Math.round(Number(data.maxTeValue)) : null,
+      max_pick_value: data.maxPickValue != null ? Math.round(Number(data.maxPickValue)) : null,
+      top_waivers: topWaivers,
+    },
+    players: [...playersMap.values()],
+    teamSnapshots,
+    rosterAssets,
+  };
+}

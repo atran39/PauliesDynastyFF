@@ -1,12 +1,24 @@
-# Jupyter Notebook checkpoints
-.ipynb_checkpoints/
+# Dependencies
+node_modules/
 
-# Ignore outputs in notebooks (optional, if you want to clear outputs before committing)
-*.ipynb_checkpoints
-*.pyc
-.DS_Store
+# Next.js & Vercel
+.next/
+out/
+.vercel/
+next-env.d.ts
+*.tsbuildinfo
+
+# Environment variables
 .env
+.env*.local
 
-# Python virtual environments
-venv/
+# Python / legacy local artifacts
 .venv/
+venv/
+*.pyc
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# OS / Editor
+.DS_Store
+Thumbs.db
