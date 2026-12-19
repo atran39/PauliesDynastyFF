@@ -232,6 +232,67 @@ export function summarizeAttribution(rows: DailyAttributionRow[]): {
   return { summaries, cumulativeByOwner };
 }
 
+export interface AttributionArchetype {
+  id: 'masterclass' | 'held_winners' | 'deal_maker' | 'headwind';
+  label: string;
+  description: string;
+}
+
+/**
+ * Classify how a manager generated (or lost) dynasty value based on the signs
+ * of retained asset repricing vs. net roster moves.
+ */
+export function classifyAttributionArchetype(
+  repricing: number,
+  netRosterChange: number
+): AttributionArchetype {
+  if (repricing >= 0 && netRosterChange >= 0) {
+    return {
+      id: 'masterclass',
+      label: 'Double Tailwind',
+      description: 'Held players rose in value and roster moves added net value.',
+    };
+  }
+  if (repricing >= 0 && netRosterChange < 0) {
+    return {
+      id: 'held_winners',
+      label: 'Market Climber',
+      description: 'Players held on the roster gained value, offsetting net value lost on moves.',
+    };
+  }
+  if (repricing < 0 && netRosterChange >= 0) {
+    return {
+      id: 'deal_maker',
+      label: 'Deal Maker',
+      description: 'Trades, waivers, and draft capital added value while held assets cooled off.',
+    };
+  }
+  return {
+    id: 'headwind',
+    label: 'Double Headwind',
+    description: 'Both held players and net roster moves lost value over this window.',
+  };
+}
+
+/**
+ * Return the largest single-day roster move events (by absolute net roster change)
+ * for a given owner, filtering out quiet days with no roster changes.
+ */
+export function getTopRosterMoveDays(
+  rows: DailyAttributionRow[],
+  owner: string,
+  limit = 6
+): DailyAttributionRow[] {
+  return rows
+    .filter(
+      (r) =>
+        r.owner === owner &&
+        (r.additions_value !== 0 || r.departures_value !== 0 || r.net_roster_change !== 0)
+    )
+    .sort((a, b) => Math.abs(b.net_roster_change) - Math.abs(a.net_roster_change))
+    .slice(0, limit);
+}
+
 /**
  * Aggregate Trade Alpha leaderboard from player tenures marked as direct trades.
  */

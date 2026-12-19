@@ -3,8 +3,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildDailyTeamSeries,
+  classifyAttributionArchetype,
   computeAttributionStep,
   computeLinearRegression,
+  getTopRosterMoveDays,
   parseFantasyCalcPayload,
   summarizeAttribution,
   summarizeTradeAlpha,
@@ -187,6 +189,15 @@ describe('computeAttributionStep & summarizeAttribution', () => {
       netRosterChange: 500,
       totalValueChange: 1100,
     });
+
+    expect(classifyAttributionArchetype(600, 500).id).toBe('masterclass');
+    expect(classifyAttributionArchetype(600, -200).id).toBe('held_winners');
+    expect(classifyAttributionArchetype(-600, 500).id).toBe('deal_maker');
+    expect(classifyAttributionArchetype(-600, -500).id).toBe('headwind');
+
+    const topMoves = getTopRosterMoveDays(rows, 'alice', 5);
+    expect(topMoves).toHaveLength(1);
+    expect(topMoves[0].snapshot_date).toBe('2026-09-02');
   });
 });
 
