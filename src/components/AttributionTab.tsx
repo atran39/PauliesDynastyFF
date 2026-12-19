@@ -16,16 +16,17 @@ import {
 } from 'recharts';
 import {
   ArrowRight,
+  Calendar,
   ChevronDown,
   ChevronUp,
   HelpCircle,
-  Sparkles,
   Repeat2,
+  Sparkles,
   TrendingUp,
-  Calendar,
 } from 'lucide-react';
 import {
   classifyAttributionArchetype,
+  computeAttributionBenchmarks,
   getTopRosterMoveDays,
   summarizeAttribution,
   type AttributionArchetype,
@@ -45,9 +46,11 @@ interface AttributionTabProps {
   onSelectTeam: (owner: string) => void;
 }
 
+type ViewBasis = 'relative' | 'raw';
+
 const ARCHETYPE_BADGE_STYLES: Record<AttributionArchetype['id'], string> = {
-  masterclass: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
-  held_winners: 'border-sky-500/35 bg-sky-500/15 text-sky-300',
+  outperformer: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
+  resilient_core: 'border-sky-500/35 bg-sky-500/15 text-sky-300',
   deal_maker: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
   headwind: 'border-rose-500/35 bg-rose-500/15 text-rose-300',
 };
@@ -59,17 +62,22 @@ export function AttributionTab({
   onSelectTeam,
 }: AttributionTabProps) {
   const [showExplainer, setShowExplainer] = useState(false);
+  const [basis, setBasis] = useState<ViewBasis>('relative');
 
   const { summaries, cumulativeByOwner } = useMemo(
     () => summarizeAttribution(attributionRows),
     [attributionRows]
   );
 
+  const benchmarks = useMemo(
+    () => computeAttributionBenchmarks(summaries),
+    [summaries]
+  );
+
   const [spotlightOwner, setSpotlightOwner] = useState<string>(
     () => summaries[0]?.owner ?? ''
   );
 
-  // Keep spotlightOwner valid if season changes
   const activeOwner = useMemo(() => {
     if (summaries.some((s) => s.owner === spotlightOwner)) return spotlightOwner;
     return summaries[0]?.owner ?? '';
@@ -110,11 +118,18 @@ export function AttributionTab({
     () =>
       summaries.map((s) => ({
         owner: s.owner,
-        'Held Asset Repricing': s.repricing,
-        'Net Roster Moves': s.netRosterChange,
-        Total: s.totalValueChange,
+        'Held Asset Repricing':
+          basis === 'relative' ? s.repricing - benchmarks.avgRepricing : s.repricing,
+        'Net Roster Moves':
+          basis === 'relative'
+            ? s.netRosterChange - benchmarks.avgNetRosterChange
+            : s.netRosterChange,
+        Total:
+          basis === 'relative'
+            ? s.totalValueChange - benchmarks.avgTotalValueChange
+            : s.totalValueChange,
       })),
-    [summaries]
+    [summaries, basis, benchmarks]
   );
 
   if (summaries.length === 0) {
@@ -126,8 +141,22 @@ export function AttributionTab({
   }
 
   const activeArchetype = activeSummary
-    ? classifyAttributionArchetype(activeSummary.repricing, activeSummary.netRosterChange)
+    ? classifyAttributionArchetype(
+        activeSummary.repricing,
+        activeSummary.netRosterChange,
+        benchmarks
+      )
     : null;
+
+  const activeRelRepricing = activeSummary
+    ? activeSummary.repricing - benchmarks.avgRepricing
+    : 0;
+  const activeRelMoves = activeSummary
+    ? activeSummary.netRosterChange - benchmarks.avgNetRosterChange
+    : 0;
+  const activeRelTotal = activeSummary
+    ? activeSummary.totalValueChange - benchmarks.avgTotalValueChange
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -141,14 +170,20 @@ export function AttributionTab({
             </div>
             <p className="max-w-3xl text-xs leading-relaxed text-slate-300">
               Every day a team&apos;s dynasty value changes for exactly two reasons:{' '}
-              <span className="font-semibold text-sky-300">Held Asset Repricing</span> (the
-              players &amp; picks already on your roster went up or down in FantasyCalc value)
-              and{' '}
-              <span className="font-semibold text-orange-300">Net Roster Moves</span> (value
-              added from trades, waivers, and draft picks minus value that left your roster).
-              Together they reconcile{' '}
-              <span className="font-semibold text-white">100%</span> of each team&apos;s total
-              dynasty value change.
+              <span className="font-semibold text-sky-300">Held Asset Repricing</span> (players
+              already on your roster going up or down in market value) and{' '}
+              <span className="font-semibold text-orange-300">Net Roster Moves</span> (trades,
+              waivers, and draft picks entering minus leaving your roster). Because aging drags
+              everyone&apos;s held assets down (league avg{' '}
+              <span className="font-mono text-sky-300">
+                {formatDelta(benchmarks.avgRepricing)}
+              </span>
+              ) while new draft picks lift everyone&apos;s net moves (league avg{' '}
+              <span className="font-mono text-orange-300">
+                {formatDelta(benchmarks.avgNetRosterChange)}
+              </span>
+              ), profiles are scored <strong className="text-white">vs. League Average</strong> so
+              you can see who actually beat the field.
             </p>
           </div>
           <button
@@ -165,35 +200,28 @@ export function AttributionTab({
           </button>
         </div>
 
-        {/* Formula Pills */}
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
-          <div className="rounded-xl border border-sky-500/20 bg-slate-950/60 p-3 text-xs">
-            <div className="font-semibold text-sky-300">1. Held Asset Repricing</div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              Day-over-day market value change on players &amp; picks you kept from yesterday.
-              Measures <span className="text-slate-200">player development &amp; market luck</span>.
-            </p>
-          </div>
-          <div className="rounded-xl border border-orange-500/20 bg-slate-950/60 p-3 text-xs">
-            <div className="font-semibold text-orange-300">2. Net Roster Moves</div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              <span className="text-emerald-300">Additions</span> (value of new assets acquired)
-              minus <span className="text-rose-300">Departures</span> (value of assets traded or
-              dropped). Measures <span className="text-slate-200">transaction impact</span>.
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-700/60 bg-slate-950/60 p-3 text-xs">
-            <div className="font-semibold text-white">= Total Value Change</div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              <span className="font-mono text-sky-300">Repricing</span> +{' '}
-              <span className="font-mono text-orange-300">Net Moves</span> = exact change in
-              team dynasty value
-              {dateWindow
-                ? ` (${formatShortDate(dateWindow.start)} → ${formatShortDate(dateWindow.end)})`
-                : ''}
-              .
-            </p>
-          </div>
+        {/* Profile Legend Pills */}
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {(
+            [
+              ['outperformer', 'All-Around Winner', 'Beat avg in both Repricing & Moves'],
+              ['resilient_core', 'Resilient Core', 'Beat avg in Held Repricing, trailed in Moves'],
+              ['deal_maker', 'Deal Maker', 'Beat avg in Net Moves, trailed in Repricing'],
+              ['headwind', 'Lagged Field', 'Trailed league avg in both Repricing & Moves'],
+            ] as Array<[AttributionArchetype['id'], string, string]>
+          ).map(([id, label, desc]) => (
+            <div
+              key={id}
+              className="rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2.5 text-xs"
+            >
+              <span
+                className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ARCHETYPE_BADGE_STYLES[id]}`}
+              >
+                {label}
+              </span>
+              <p className="mt-1.5 text-[11px] text-slate-400">{desc}</p>
+            </div>
+          ))}
         </div>
 
         {/* Optional Collapsible Worked Example */}
@@ -222,10 +250,10 @@ export function AttributionTab({
               </span>
             </div>
             <p className="mt-2 text-[11px] text-slate-500">
-              Note: Additions and Departures look large for active traders/waiver churners because
-              every incoming and outgoing asset is summed — focus on{' '}
-              <strong className="text-slate-300">Net Moves</strong> for the true net value
-              gained or lost from transactions.
+              Why compare vs. League Avg? Over a full season, player aging naturally pushes
+              everyone&apos;s raw repricing negative while annual rookie draft picks push
+              everyone&apos;s raw net moves positive. Subtracting the league average removes that
+              common drift so you can isolate real manager outperformance.
             </p>
           </div>
         ) : null}
@@ -240,24 +268,22 @@ export function AttributionTab({
             className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 text-left shadow-lg transition hover:border-sky-500/40"
           >
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Top Held-Asset Appreciation</span>
+              <span>#1 Held-Asset Repricing</span>
               <TrendingUp className="h-4 w-4 text-sky-400" />
             </div>
-            <div
-              className={`mt-1.5 font-mono text-xl font-bold ${deltaColorClass(
-                highlights.bestRepricing.repricing
-              )}`}
-            >
-              {formatDelta(highlights.bestRepricing.repricing)}
+            <div className="mt-1.5 flex items-baseline gap-2 font-mono">
+              <span className="text-xl font-bold text-sky-300">
+                {formatDelta(highlights.bestRepricing.repricing - benchmarks.avgRepricing)}
+              </span>
+              <span className="text-xs text-slate-400">
+                vs avg (raw {formatDelta(highlights.bestRepricing.repricing)})
+              </span>
             </div>
             <div className="mt-0.5 text-sm font-semibold text-white">
               {highlights.bestRepricing.owner}{' '}
               <span className="text-xs font-normal text-slate-400">
                 ({teamNameByOwner[highlights.bestRepricing.owner]})
               </span>
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              Biggest boost from players already on their roster rising in value
             </div>
           </button>
 
@@ -267,24 +293,22 @@ export function AttributionTab({
             className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 text-left shadow-lg transition hover:border-orange-500/40"
           >
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Top Net Roster Move Gain</span>
+              <span>#1 Net Roster Moves</span>
               <Repeat2 className="h-4 w-4 text-orange-400" />
             </div>
-            <div
-              className={`mt-1.5 font-mono text-xl font-bold ${deltaColorClass(
-                highlights.bestMoves.netRosterChange
-              )}`}
-            >
-              {formatDelta(highlights.bestMoves.netRosterChange)}
+            <div className="mt-1.5 flex items-baseline gap-2 font-mono">
+              <span className="text-xl font-bold text-orange-300">
+                {formatDelta(highlights.bestMoves.netRosterChange - benchmarks.avgNetRosterChange)}
+              </span>
+              <span className="text-xs text-slate-400">
+                vs avg (raw {formatDelta(highlights.bestMoves.netRosterChange)})
+              </span>
             </div>
             <div className="mt-0.5 text-sm font-semibold text-white">
               {highlights.bestMoves.owner}{' '}
               <span className="text-xs font-normal text-slate-400">
                 ({teamNameByOwner[highlights.bestMoves.owner]})
               </span>
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              Most value created via trades, waivers, and draft picks
             </div>
           </button>
 
@@ -294,25 +318,28 @@ export function AttributionTab({
             className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 text-left shadow-lg transition hover:border-emerald-500/40"
           >
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Biggest Overall Value Gain</span>
+              <span>#1 Overall Value Change</span>
               <Sparkles className="h-4 w-4 text-emerald-400" />
             </div>
-            <div
-              className={`mt-1.5 font-mono text-xl font-bold ${deltaColorClass(
-                highlights.biggestGainer.totalValueChange
-              )}`}
-            >
-              {formatDelta(highlights.biggestGainer.totalValueChange)}
+            <div className="mt-1.5 flex items-baseline gap-2 font-mono">
+              <span
+                className={`text-xl font-bold ${deltaColorClass(
+                  highlights.biggestGainer.totalValueChange - benchmarks.avgTotalValueChange
+                )}`}
+              >
+                {formatDelta(
+                  highlights.biggestGainer.totalValueChange - benchmarks.avgTotalValueChange
+                )}
+              </span>
+              <span className="text-xs text-slate-400">
+                vs avg (raw {formatDelta(highlights.biggestGainer.totalValueChange)})
+              </span>
             </div>
             <div className="mt-0.5 text-sm font-semibold text-white">
               {highlights.biggestGainer.owner}{' '}
               <span className="text-xs font-normal text-slate-400">
                 ({teamNameByOwner[highlights.biggestGainer.owner]})
               </span>
-            </div>
-            <div className="mt-1 font-mono text-[11px] text-slate-400">
-              {formatDelta(highlights.biggestGainer.repricing)} repricing ·{' '}
-              {formatDelta(highlights.biggestGainer.netRosterChange)} moves
             </div>
           </button>
         </section>
@@ -341,24 +368,26 @@ export function AttributionTab({
                 </span>
               </div>
               <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-slate-300">
-                {dateWindow ? `From ${formatFullDate(dateWindow.start)} to ${formatFullDate(dateWindow.end)}, ` : ''}
-                <strong className="text-white">{activeSummary.owner}</strong>&apos;s dynasty value
-                changed by{' '}
-                <strong
-                  className={`font-mono ${deltaColorClass(activeSummary.totalValueChange)}`}
-                >
+                {dateWindow
+                  ? `From ${formatFullDate(dateWindow.start)} to ${formatFullDate(dateWindow.end)}, `
+                  : ''}
+                <strong className="text-white">{activeSummary.owner}</strong> finished{' '}
+                <strong className={`font-mono ${deltaColorClass(activeRelTotal)}`}>
+                  {formatDelta(activeRelTotal)}
+                </strong>{' '}
+                relative to the league average (raw change:{' '}
+                <span className="font-mono text-slate-200">
                   {formatDelta(activeSummary.totalValueChange)}
+                </span>
+                ):{' '}
+                <strong className={`font-mono ${deltaColorClass(activeRelRepricing)}`}>
+                  {formatDelta(activeRelRepricing)}
                 </strong>{' '}
-                — driven by{' '}
-                <strong className="font-mono text-sky-300">
-                  {formatDelta(activeSummary.repricing)}
+                vs. avg on held-asset repricing and{' '}
+                <strong className={`font-mono ${deltaColorClass(activeRelMoves)}`}>
+                  {formatDelta(activeRelMoves)}
                 </strong>{' '}
-                from held-asset market repricing and{' '}
-                <strong className="font-mono text-orange-300">
-                  {formatDelta(activeSummary.netRosterChange)}
-                </strong>{' '}
-                net from roster moves ({formatDelta(activeSummary.additions)} added vs.{' '}
-                {formatDelta(activeSummary.departures)} departed). {activeArchetype.description}
+                vs. avg on net roster moves. {activeArchetype.description}
               </p>
             </div>
 
@@ -371,7 +400,8 @@ export function AttributionTab({
               >
                 {summaries.map((s) => (
                   <option key={s.owner} value={s.owner}>
-                    {s.owner} ({formatDelta(s.totalValueChange)})
+                    {s.owner} ({formatDelta(s.totalValueChange - benchmarks.avgTotalValueChange)} vs
+                    avg)
                   </option>
                 ))}
               </select>
@@ -386,13 +416,13 @@ export function AttributionTab({
             </div>
           </div>
 
-          {/* Equation Breakdown Cards */}
+          {/* Equation Breakdown Cards (showing both Raw & vs League Avg) */}
           <div className="mt-4 grid gap-3 sm:grid-cols-5">
             <EquationTile
               label="Held Repricing"
               value={formatDelta(activeSummary.repricing)}
               tone="text-sky-300"
-              sub="Market movement on kept assets"
+              sub={`${formatDelta(activeRelRepricing)} vs league avg`}
             />
             <EquationTile
               label="Assets Added"
@@ -410,13 +440,13 @@ export function AttributionTab({
               label="Net Roster Moves"
               value={formatDelta(activeSummary.netRosterChange)}
               tone="text-orange-300"
-              sub="Additions + Departures"
+              sub={`${formatDelta(activeRelMoves)} vs league avg`}
             />
             <EquationTile
               label="Total Value Change"
               value={formatDelta(activeSummary.totalValueChange)}
               tone={deltaColorClass(activeSummary.totalValueChange)}
-              sub="Repricing + Net Moves"
+              sub={`${formatDelta(activeRelTotal)} vs league avg`}
               highlight
             />
           </div>
@@ -426,7 +456,7 @@ export function AttributionTab({
             <div className="lg:col-span-2">
               <div className="mb-2 flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-300">
-                  Cumulative Attribution Over Time
+                  Cumulative Attribution Over Time (Raw Dynasty Value)
                 </span>
                 <div className="flex items-center gap-3 text-[11px] text-slate-400">
                   <span className="inline-flex items-center gap-1">
@@ -559,12 +589,45 @@ export function AttributionTab({
       {/* League-Wide Grouped Bar + Summary Table */}
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-          <h2 className="text-lg font-semibold text-white">
-            League-Wide: Held Repricing vs. Net Roster Moves
-          </h2>
-          <p className="mb-4 text-xs text-slate-400">
-            Teams ordered by total dynasty value change · Click any team in the table to spotlight
-          </p>
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-white">
+                League-Wide: Repricing vs. Net Moves
+              </h2>
+              <p className="text-xs text-slate-400">
+                {basis === 'relative'
+                  ? `Shown relative to league average (Repricing ${formatDelta(
+                      benchmarks.avgRepricing
+                    )}, Moves ${formatDelta(benchmarks.avgNetRosterChange)})`
+                  : 'Shown as raw cumulative dynasty value change'}
+              </p>
+            </div>
+            <div className="inline-flex shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setBasis('relative')}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  basis === 'relative'
+                    ? 'bg-sky-500/20 text-sky-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                vs. League Avg
+              </button>
+              <button
+                type="button"
+                onClick={() => setBasis('raw')}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  basis === 'raw'
+                    ? 'bg-sky-500/20 text-sky-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Raw Values
+              </button>
+            </div>
+          </div>
+
           <div className="h-[380px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -605,40 +668,49 @@ export function AttributionTab({
         </section>
 
         <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-          <h2 className="text-lg font-semibold text-white">Attribution Breakdown Table</h2>
-          <p className="mb-4 text-xs text-slate-400">
-            Click any manager to inspect their full story and move days above
-          </p>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-white">Attribution Breakdown Table</h2>
+              <p className="text-xs text-slate-400">
+                {basis === 'relative'
+                  ? 'Values shown vs. league average · Click any manager to spotlight'
+                  : 'Raw cumulative values · Click any manager to spotlight'}
+              </p>
+            </div>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
                   <th className="py-2 pr-2 font-medium">Owner</th>
-                  <th className="px-2 py-2 font-medium">Profile</th>
-                  <th
-                    className="px-2 py-2 text-right font-medium text-sky-300"
-                    title="Market value change on assets retained from the prior day"
-                  >
+                  <th className="px-2 py-2 font-medium">Profile (vs Avg)</th>
+                  <th className="px-2 py-2 text-right font-medium text-sky-300">
                     Repricing
                   </th>
-                  <th
-                    className="px-2 py-2 text-right font-medium text-orange-300"
-                    title="Additions minus departures from trades, waivers, and picks"
-                  >
+                  <th className="px-2 py-2 text-right font-medium text-orange-300">
                     Net Moves
                   </th>
-                  <th
-                    className="pl-2 py-2 text-right font-medium text-white"
-                    title="Repricing + Net Moves = exact total dynasty value change"
-                  >
-                    Total
-                  </th>
+                  <th className="pl-2 py-2 text-right font-medium text-white">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {summaries.map((s) => {
-                  const arch = classifyAttributionArchetype(s.repricing, s.netRosterChange);
+                  const arch = classifyAttributionArchetype(
+                    s.repricing,
+                    s.netRosterChange,
+                    benchmarks
+                  );
                   const isSelected = s.owner === activeOwner;
+                  const repVal =
+                    basis === 'relative' ? s.repricing - benchmarks.avgRepricing : s.repricing;
+                  const movVal =
+                    basis === 'relative'
+                      ? s.netRosterChange - benchmarks.avgNetRosterChange
+                      : s.netRosterChange;
+                  const totVal =
+                    basis === 'relative'
+                      ? s.totalValueChange - benchmarks.avgTotalValueChange
+                      : s.totalValueChange;
                   return (
                     <tr
                       key={s.owner}
@@ -666,25 +738,21 @@ export function AttributionTab({
                         </span>
                       </td>
                       <td
-                        className={`px-2 py-2.5 text-right font-mono ${deltaColorClass(
-                          s.repricing
-                        )}`}
+                        className={`px-2 py-2.5 text-right font-mono ${deltaColorClass(repVal)}`}
                       >
-                        {formatDelta(s.repricing)}
+                        {formatDelta(repVal)}
                       </td>
                       <td
-                        className={`px-2 py-2.5 text-right font-mono ${deltaColorClass(
-                          s.netRosterChange
-                        )}`}
+                        className={`px-2 py-2.5 text-right font-mono ${deltaColorClass(movVal)}`}
                       >
-                        {formatDelta(s.netRosterChange)}
+                        {formatDelta(movVal)}
                       </td>
                       <td
                         className={`pl-2 py-2.5 text-right font-mono font-semibold ${deltaColorClass(
-                          s.totalValueChange
+                          totVal
                         )}`}
                       >
-                        {formatDelta(s.totalValueChange)}
+                        {formatDelta(totVal)}
                       </td>
                     </tr>
                   );
@@ -722,7 +790,11 @@ export function AttributionTab({
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {summaries.map((s) => {
             const data = cumulativeByOwner[s.owner] ?? [];
-            const arch = classifyAttributionArchetype(s.repricing, s.netRosterChange);
+            const arch = classifyAttributionArchetype(
+              s.repricing,
+              s.netRosterChange,
+              benchmarks
+            );
             const isSelected = s.owner === activeOwner;
             return (
               <div

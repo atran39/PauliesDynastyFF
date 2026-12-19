@@ -233,44 +233,86 @@ export function summarizeAttribution(rows: DailyAttributionRow[]): {
 }
 
 export interface AttributionArchetype {
-  id: 'masterclass' | 'held_winners' | 'deal_maker' | 'headwind';
+  id: 'outperformer' | 'resilient_core' | 'deal_maker' | 'headwind';
   label: string;
   description: string;
 }
 
+export interface AttributionBenchmarks {
+  avgRepricing: number;
+  avgNetRosterChange: number;
+  avgTotalValueChange: number;
+}
+
 /**
- * Classify how a manager generated (or lost) dynasty value based on the signs
- * of retained asset repricing vs. net roster moves.
+ * Compute league-average attribution benchmarks so managers can be evaluated
+ * relative to league-wide aging decay and annual draft-pick injections.
+ */
+export function computeAttributionBenchmarks(
+  summaries: TeamAttributionSummary[]
+): AttributionBenchmarks {
+  if (summaries.length === 0) {
+    return { avgRepricing: 0, avgNetRosterChange: 0, avgTotalValueChange: 0 };
+  }
+  const n = summaries.length;
+  return {
+    avgRepricing: Math.round(
+      summaries.reduce((acc, s) => acc + s.repricing, 0) / n
+    ),
+    avgNetRosterChange: Math.round(
+      summaries.reduce((acc, s) => acc + s.netRosterChange, 0) / n
+    ),
+    avgTotalValueChange: Math.round(
+      summaries.reduce((acc, s) => acc + s.totalValueChange, 0) / n
+    ),
+  };
+}
+
+/**
+ * Classify how a manager performed relative to the league average on
+ * held-asset repricing vs. net roster moves.
  */
 export function classifyAttributionArchetype(
   repricing: number,
-  netRosterChange: number
+  netRosterChange: number,
+  benchmarks: AttributionBenchmarks = {
+    avgRepricing: 0,
+    avgNetRosterChange: 0,
+    avgTotalValueChange: 0,
+  }
 ): AttributionArchetype {
-  if (repricing >= 0 && netRosterChange >= 0) {
+  const relRepricing = repricing - benchmarks.avgRepricing;
+  const relMoves = netRosterChange - benchmarks.avgNetRosterChange;
+
+  if (relRepricing >= 0 && relMoves >= 0) {
     return {
-      id: 'masterclass',
-      label: 'Double Tailwind',
-      description: 'Held players rose in value and roster moves added net value.',
+      id: 'outperformer',
+      label: 'All-Around Winner',
+      description:
+        'Beat the league average on both held-player appreciation and net roster moves.',
     };
   }
-  if (repricing >= 0 && netRosterChange < 0) {
+  if (relRepricing >= 0 && relMoves < 0) {
     return {
-      id: 'held_winners',
-      label: 'Market Climber',
-      description: 'Players held on the roster gained value, offsetting net value lost on moves.',
+      id: 'resilient_core',
+      label: 'Resilient Core',
+      description:
+        'Held players outperformed the league market, carrying value despite quieter or lighter move gains.',
     };
   }
-  if (repricing < 0 && netRosterChange >= 0) {
+  if (relRepricing < 0 && relMoves >= 0) {
     return {
       id: 'deal_maker',
       label: 'Deal Maker',
-      description: 'Trades, waivers, and draft capital added value while held assets cooled off.',
+      description:
+        'Beat the league average through trades, waivers, and draft capital to offset heavier roster depreciation.',
     };
   }
   return {
     id: 'headwind',
-    label: 'Double Headwind',
-    description: 'Both held players and net roster moves lost value over this window.',
+    label: 'Lagged Field',
+    description:
+      'Trailed the league average on both held-asset repricing and net roster moves over this window.',
   };
 }
 

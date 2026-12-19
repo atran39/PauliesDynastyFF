@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDailyTeamSeries,
   classifyAttributionArchetype,
+  computeAttributionBenchmarks,
   computeAttributionStep,
   computeLinearRegression,
   getTopRosterMoveDays,
@@ -190,10 +191,20 @@ describe('computeAttributionStep & summarizeAttribution', () => {
       totalValueChange: 1100,
     });
 
-    expect(classifyAttributionArchetype(600, 500).id).toBe('masterclass');
-    expect(classifyAttributionArchetype(600, -200).id).toBe('held_winners');
-    expect(classifyAttributionArchetype(-600, 500).id).toBe('deal_maker');
-    expect(classifyAttributionArchetype(-600, -500).id).toBe('headwind');
+    const benchmarks = computeAttributionBenchmarks([
+      { owner: 'a', repricing: -3000, additions: 0, departures: 0, netRosterChange: 8000, totalValueChange: 5000 },
+      { owner: 'b', repricing: -13000, additions: 0, departures: 0, netRosterChange: 6000, totalValueChange: -7000 },
+    ]);
+    expect(benchmarks).toEqual({
+      avgRepricing: -8000,
+      avgNetRosterChange: 7000,
+      avgTotalValueChange: -1000,
+    });
+
+    expect(classifyAttributionArchetype(-3000, 8000, benchmarks).id).toBe('outperformer');
+    expect(classifyAttributionArchetype(-3000, 5000, benchmarks).id).toBe('resilient_core');
+    expect(classifyAttributionArchetype(-12000, 12000, benchmarks).id).toBe('deal_maker');
+    expect(classifyAttributionArchetype(-12000, 5000, benchmarks).id).toBe('headwind');
 
     const topMoves = getTopRosterMoveDays(rows, 'alice', 5);
     expect(topMoves).toHaveLength(1);
