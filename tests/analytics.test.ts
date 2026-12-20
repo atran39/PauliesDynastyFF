@@ -261,11 +261,35 @@ describe('summarizeTradeAlpha', () => {
       },
     ];
 
-    const { leaderboard, bestSells, soldTooEarly } = summarizeTradeAlpha(tenures);
+    const {
+      leaderboard,
+      buyLeaderboard,
+      combinedLeaderboard,
+      bestSells,
+      soldTooEarly,
+      bestBuys,
+      boughtHigh,
+    } = summarizeTradeAlpha(tenures);
     expect(leaderboard[0].owner).toBe('alice');
     expect(leaderboard[0].totalAlpha).toBe(2500);
     expect(bestSells[0].player_id).toBe(1);
     expect(soldTooEarly[0].player_id).toBe(2);
+
+    // Buy side: alice acquired player 2 (+3000 buy alpha), bob acquired player 1 (-2500 buy alpha)
+    expect(buyLeaderboard[0]).toMatchObject({ owner: 'alice', trades: 1, totalAlpha: 3000 });
+    expect(buyLeaderboard[1]).toMatchObject({ owner: 'bob', trades: 1, totalAlpha: -2500 });
+    expect(bestBuys[0].player_id).toBe(2);
+    expect(boughtHigh[0].player_id).toBe(1);
+
+    // Combined net trade alpha is strictly zero-sum across the league
+    const netSum = combinedLeaderboard.reduce((s, r) => s + r.netAlpha, 0);
+    expect(netSum).toBe(0);
+    expect(combinedLeaderboard[0]).toMatchObject({
+      owner: 'alice',
+      sellAlpha: 2500,
+      buyAlpha: 3000,
+      netAlpha: 5500,
+    });
   });
 });
 

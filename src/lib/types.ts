@@ -214,6 +214,18 @@ export interface TradeAlphaLeader {
   medianAlpha: number;
 }
 
+export interface CombinedTradeAlphaLeader {
+  owner: string;
+  sells: number;
+  sellAlpha: number;
+  avgSellAlpha: number;
+  buys: number;
+  buyAlpha: number;
+  avgBuyAlpha: number;
+  totalTrades: number;
+  netAlpha: number;
+}
+
 export interface LinearRegressionResult {
   slope: number;
   intercept: number;

@@ -1,4 +1,5 @@
 import type {
+  CombinedTradeAlphaLeader,
   CumulativeAttributionPoint,
   DailyAttributionRow,
   DailySeriesPoint,
@@ -336,36 +337,77 @@ export function getTopRosterMoveDays(
 }
 
 /**
- * Aggregate Trade Alpha leaderboard from player tenures marked as direct trades.
+ * Aggregate Sell-side, Buy-side (acquired alpha = -trade_alpha), and Combined Net
+ * Trade Alpha leaderboards from player tenures marked as direct trades.
  */
 export function summarizeTradeAlpha(tenures: PlayerTenureRow[]): {
   leaderboard: TradeAlphaLeader[];
+  buyLeaderboard: TradeAlphaLeader[];
+  combinedLeaderboard: CombinedTradeAlphaLeader[];
   bestSells: PlayerTenureRow[];
   soldTooEarly: PlayerTenureRow[];
+  bestBuys: PlayerTenureRow[];
+  boughtHigh: PlayerTenureRow[];
 } {
   const directTrades = tenures.filter(
-    (t) => t.is_direct_trade && t.trade_alpha !== null
+    (t) => t.is_direct_trade && t.trade_alpha !== null && t.next_owner !== null
   );
 
-  const byOwner = new Map<string, number[]>();
+  const sellsByOwner = new Map<string, number[]>();
+  const buysByOwner = new Map<string, number[]>();
+
   for (const trade of directTrades) {
-    const list = byOwner.get(trade.owner) ?? [];
-    list.push(trade.trade_alpha ?? 0);
-    byOwner.set(trade.owner, list);
+    const sellAlpha = trade.trade_alpha ?? 0;
+    const buyAlpha = -sellAlpha;
+
+    const sellList = sellsByOwner.get(trade.owner) ?? [];
+    sellList.push(sellAlpha);
+    sellsByOwner.set(trade.owner, sellList);
+
+    if (trade.next_owner) {
+      const buyList = buysByOwner.get(trade.next_owner) ?? [];
+      buyList.push(buyAlpha);
+      buysByOwner.set(trade.next_owner, buyList);
+    }
   }
 
-  const leaderboard: TradeAlphaLeader[] = [...byOwner.entries()]
-    .map(([owner, alphas]) => {
-      const totalAlpha = alphas.reduce((sum, v) => sum + v, 0);
+  const toLeaderboard = (map: Map<string, number[]>): TradeAlphaLeader[] =>
+    [...map.entries()]
+      .map(([owner, alphas]) => {
+        const totalAlpha = alphas.reduce((sum, v) => sum + v, 0);
+        return {
+          owner,
+          trades: alphas.length,
+          totalAlpha: Math.round(totalAlpha),
+          averageAlpha: Math.round(totalAlpha / alphas.length),
+          medianAlpha: Math.round(median(alphas)),
+        };
+      })
+      .sort((a, b) => b.totalAlpha - a.totalAlpha);
+
+  const leaderboard = toLeaderboard(sellsByOwner);
+  const buyLeaderboard = toLeaderboard(buysByOwner);
+
+  const allOwners = new Set([...sellsByOwner.keys(), ...buysByOwner.keys()]);
+  const combinedLeaderboard: CombinedTradeAlphaLeader[] = [...allOwners]
+    .map((owner) => {
+      const sells = sellsByOwner.get(owner) ?? [];
+      const buys = buysByOwner.get(owner) ?? [];
+      const sellAlpha = Math.round(sells.reduce((s, v) => s + v, 0));
+      const buyAlpha = Math.round(buys.reduce((s, v) => s + v, 0));
       return {
         owner,
-        trades: alphas.length,
-        totalAlpha: Math.round(totalAlpha),
-        averageAlpha: Math.round(totalAlpha / alphas.length),
-        medianAlpha: Math.round(median(alphas)),
+        sells: sells.length,
+        sellAlpha,
+        avgSellAlpha: sells.length > 0 ? Math.round(sellAlpha / sells.length) : 0,
+        buys: buys.length,
+        buyAlpha,
+        avgBuyAlpha: buys.length > 0 ? Math.round(buyAlpha / buys.length) : 0,
+        totalTrades: sells.length + buys.length,
+        netAlpha: sellAlpha + buyAlpha,
       };
     })
-    .sort((a, b) => b.totalAlpha - a.totalAlpha);
+    .sort((a, b) => b.netAlpha - a.netAlpha);
 
   const bestSells = [...directTrades]
     .sort((a, b) => (b.trade_alpha ?? 0) - (a.trade_alpha ?? 0))
@@ -375,7 +417,25 @@ export function summarizeTradeAlpha(tenures: PlayerTenureRow[]): {
     .sort((a, b) => (a.trade_alpha ?? 0) - (b.trade_alpha ?? 0))
     .slice(0, 12);
 
-  return { leaderboard, bestSells, soldTooEarly };
+  // Best Buys = largest positive acquired_alpha (= -trade_alpha)
+  const bestBuys = [...directTrades]
+    .sort((a, b) => -(b.trade_alpha ?? 0) - -(a.trade_alpha ?? 0))
+    .slice(0, 12);
+
+  // Bought High = most negative acquired_alpha (= largest positive trade_alpha)
+  const boughtHigh = [...directTrades]
+    .sort((a, b) => -(a.trade_alpha ?? 0) - -(b.trade_alpha ?? 0))
+    .slice(0, 12);
+
+  return {
+    leaderboard,
+    buyLeaderboard,
+    combinedLeaderboard,
+    bestSells,
+    soldTooEarly,
+    bestBuys,
+    boughtHigh,
+  };
 }
 
 /**
