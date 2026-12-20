@@ -4,9 +4,11 @@ import type {
   DailyAttributionRow,
   DailySeriesPoint,
   FantasyCalcApiResponse,
+  FullTradeLeader,
   LinearRegressionResult,
   PlayerInfo,
   PlayerTenureRow,
+  SleeperTradeRecord,
   TeamAttributionSummary,
   TeamHistoryPoint,
   TeamSnapshot,
@@ -435,6 +437,67 @@ export function summarizeTradeAlpha(tenures: PlayerTenureRow[]): {
     soldTooEarly,
     bestBuys,
     boughtHigh,
+  };
+}
+
+/**
+ * Summarize full multi-asset Sleeper trades (players + draft picks + resolved rookies)
+ * into per-manager trade-day value, hindsight value today, and Sell/Buy/Net post-trade alpha.
+ */
+export function summarizeFullTrades(trades: SleeperTradeRecord[]): {
+  leaderboard: FullTradeLeader[];
+  totalTrades: number;
+  tradesWithPicks: number;
+} {
+  const byOwner = new Map<
+    string,
+    {
+      owner: string;
+      trades: number;
+      netAtTrade: number;
+      netNow: number;
+      sellAlpha: number;
+      buyAlpha: number;
+      netAlpha: number;
+    }
+  >();
+
+  let tradesWithPicks = 0;
+
+  for (const trade of trades) {
+    if (trade.has_picks) tradesWithPicks += 1;
+    for (const side of trade.sides || []) {
+      const cur = byOwner.get(side.owner) ?? {
+        owner: side.owner,
+        trades: 0,
+        netAtTrade: 0,
+        netNow: 0,
+        sellAlpha: 0,
+        buyAlpha: 0,
+        netAlpha: 0,
+      };
+      cur.trades += 1;
+      cur.netAtTrade += side.netAtTrade;
+      cur.netNow += side.netNow;
+      cur.sellAlpha += side.sellAlpha;
+      cur.buyAlpha += side.buyAlpha;
+      cur.netAlpha += side.netAlpha;
+      byOwner.set(side.owner, cur);
+    }
+  }
+
+  const leaderboard: FullTradeLeader[] = [...byOwner.values()]
+    .map((row) => ({
+      ...row,
+      avgNetNow: row.trades > 0 ? Math.round(row.netNow / row.trades) : 0,
+      avgNetAlpha: row.trades > 0 ? Math.round(row.netAlpha / row.trades) : 0,
+    }))
+    .sort((a, b) => b.netAlpha - a.netAlpha);
+
+  return {
+    leaderboard,
+    totalTrades: trades.length,
+    tradesWithPicks,
   };
 }
 

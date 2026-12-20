@@ -10,6 +10,7 @@ import {
   getTopRosterMoveDays,
   parseFantasyCalcPayload,
   summarizeAttribution,
+  summarizeFullTrades,
   summarizeTradeAlpha,
   transformTeamSeries,
   type SnapshotTeamAssets,
@@ -18,6 +19,7 @@ import type {
   DailyAttributionRow,
   FantasyCalcApiResponse,
   PlayerTenureRow,
+  SleeperTradeRecord,
   TeamSnapshot,
 } from '@/lib/types';
 
@@ -290,6 +292,77 @@ describe('summarizeTradeAlpha', () => {
       buyAlpha: 3000,
       netAlpha: 5500,
     });
+  });
+
+  it('summarizes full pick-inclusive Sleeper trades with zero-sum net alpha', () => {
+    const trades: SleeperTradeRecord[] = [
+      {
+        transaction_id: 'tx1',
+        league_id: 1,
+        season: 2026,
+        week: 6,
+        traded_at: '2026-10-18T12:00:00Z',
+        trade_date: '2026-10-18',
+        roster_ids: [1, 2],
+        has_picks: true,
+        sides: [
+          {
+            roster_id: 1,
+            owner: 'alice',
+            team_name: 'Team Alice',
+            acquired: [
+              { kind: 'player', name: 'CMC', position: 'RB', valueAtTrade: 4700, valueNow: 4200, delta: -500 },
+            ],
+            sent: [
+              { kind: 'pick', name: '2027 1st', position: 'PICK', valueAtTrade: 2700, valueNow: 3000, delta: 300 },
+              { kind: 'pick', name: '2026 2.10', position: 'WR', valueAtTrade: 1600, valueNow: 700, delta: -900 },
+            ],
+            acquiredAtTrade: 4700,
+            acquiredNow: 4200,
+            sentAtTrade: 4300,
+            sentNow: 3700,
+            netAtTrade: 400,
+            netNow: 500,
+            buyAlpha: -500,
+            sellAlpha: 600,
+            netAlpha: 100,
+          },
+          {
+            roster_id: 2,
+            owner: 'bob',
+            team_name: 'Team Bob',
+            acquired: [
+              { kind: 'pick', name: '2027 1st', position: 'PICK', valueAtTrade: 2700, valueNow: 3000, delta: 300 },
+              { kind: 'pick', name: '2026 2.10', position: 'WR', valueAtTrade: 1600, valueNow: 700, delta: -900 },
+            ],
+            sent: [
+              { kind: 'player', name: 'CMC', position: 'RB', valueAtTrade: 4700, valueNow: 4200, delta: -500 },
+            ],
+            acquiredAtTrade: 4300,
+            acquiredNow: 3700,
+            sentAtTrade: 4700,
+            sentNow: 4200,
+            netAtTrade: -400,
+            netNow: -500,
+            buyAlpha: -600,
+            sellAlpha: 500,
+            netAlpha: -100,
+          },
+        ],
+      },
+    ];
+
+    const summary = summarizeFullTrades(trades);
+    expect(summary.totalTrades).toBe(1);
+    expect(summary.tradesWithPicks).toBe(1);
+    expect(summary.leaderboard[0]).toMatchObject({
+      owner: 'alice',
+      netAtTrade: 400,
+      netNow: 500,
+      netAlpha: 100,
+    });
+    expect(summary.leaderboard.reduce((s, r) => s + r.netAlpha, 0)).toBe(0);
+    expect(summary.leaderboard.reduce((s, r) => s + r.netNow, 0)).toBe(0);
   });
 });
 

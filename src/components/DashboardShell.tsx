@@ -246,7 +246,11 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
         ) : null}
 
         {activeTab === 'trades' ? (
-          <TenuresTradeTab playerTenures={data.playerTenures} owners={data.owners} />
+          <TenuresTradeTab
+            playerTenures={data.playerTenures}
+            sleeperTrades={data.sleeperTrades}
+            owners={data.owners}
+          />
         ) : null}
 
         {activeTab === 'production' ? (

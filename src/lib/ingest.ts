@@ -5,7 +5,12 @@ import {
   type SnapshotTeamAssets,
 } from './analytics';
 import { getSupabaseAdminClient } from './supabase';
-import type { FantasyCalcApiResponse, League } from './types';
+import type {
+  FantasyCalcApiResponse,
+  League,
+  SleeperTradeRecord,
+  TradedAsset,
+} from './types';
 
 export interface IngestResult {
   leaguesProcessed: number;
@@ -312,6 +317,86 @@ export async function syncSleeperProductionForLeague(league: League): Promise<nu
 }
 
 /**
+ * Re-value all stored Sleeper trades' current values (`valueNow`) against the
+ * latest FantasyCalc dynasty values so pick & player trade alpha stays live daily.
+ */
+export async function refreshSleeperTradesCurrentValues(): Promise<number> {
+  const supabase = getSupabaseAdminClient();
+
+  interface FcCurrentRow {
+    player?: { sleeperId?: string | null; name?: string };
+    value?: number | null;
+  }
+
+  const [fcRows, tradesRes] = await Promise.all([
+    fetchJson<FcCurrentRow[]>(
+      'https://api.fantasycalc.com/values/current?isDynasty=true&numQbs=2&numTeams=12&ppr=0.5'
+    ),
+    supabase.from('sleeper_trades').select('id, transaction_id, sides'),
+  ]);
+
+  if (tradesRes.error || !tradesRes.data || tradesRes.data.length === 0) return 0;
+
+  const valueBySleeperId = new Map<string, number>();
+  const valueByName = new Map<string, number>();
+  for (const row of fcRows || []) {
+    const val = Math.round(Number(row.value || 0));
+    if (row.player?.sleeperId) valueBySleeperId.set(String(row.player.sleeperId), val);
+    if (row.player?.name) valueByName.set(row.player.name, val);
+  }
+
+  const updateAsset = (asset: TradedAsset): TradedAsset => {
+    let nextVal = asset.valueNow;
+    if (asset.kind === 'player' && asset.sleeperId) {
+      nextVal = valueBySleeperId.get(asset.sleeperId) ?? 0;
+    } else if (asset.kind === 'pick') {
+      if (asset.resolvedPlayerName) {
+        nextVal = valueByName.get(asset.resolvedPlayerName) ?? asset.valueNow;
+      } else if (asset.season && asset.round && asset.round <= 4) {
+        const fpKey = `FP_${asset.season}_${asset.round}`;
+        nextVal = valueBySleeperId.get(fpKey) ?? asset.valueNow;
+      }
+    }
+    return {
+      ...asset,
+      valueNow: nextVal,
+      delta: nextVal - asset.valueAtTrade,
+    };
+  };
+
+  let updated = 0;
+  for (const row of tradesRes.data as Pick<SleeperTradeRecord, 'id' | 'transaction_id' | 'sides'>[]) {
+    const nextSides = (row.sides || []).map((side) => {
+      const acquired = side.acquired.map(updateAsset);
+      const sent = side.sent.map(updateAsset);
+      const acquiredNow = acquired.reduce((s, a) => s + a.valueNow, 0);
+      const sentNow = sent.reduce((s, a) => s + a.valueNow, 0);
+      const buyAlpha = acquiredNow - side.acquiredAtTrade;
+      const sellAlpha = side.sentAtTrade - sentNow;
+      return {
+        ...side,
+        acquired,
+        sent,
+        acquiredNow,
+        sentNow,
+        netNow: acquiredNow - sentNow,
+        buyAlpha,
+        sellAlpha,
+        netAlpha: buyAlpha + sellAlpha,
+      };
+    });
+
+    await supabase
+      .from('sleeper_trades')
+      .update({ sides: nextSides, updated_at: new Date().toISOString() })
+      .eq('id', row.id);
+    updated += 1;
+  }
+
+  return updated;
+}
+
+/**
  * Run a full scheduled ingestion for all active leagues (idempotent by executionId).
  */
 export async function runScheduledIngestion(
@@ -376,6 +461,12 @@ export async function runScheduledIngestion(
       }
 
       leaguesProcessed += 1;
+    }
+
+    try {
+      await refreshSleeperTradesCurrentValues();
+    } catch (tradeErr) {
+      console.error('Non-fatal Sleeper trade re-valuation error:', tradeErr);
     }
 
     if (runRow?.id) {

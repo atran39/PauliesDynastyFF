@@ -13,26 +13,90 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowUpDown, HelpCircle } from 'lucide-react';
+import { ArrowUpDown, HelpCircle, Sparkles } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
-import { summarizeTradeAlpha } from '@/lib/analytics';
+import { summarizeFullTrades, summarizeTradeAlpha } from '@/lib/analytics';
 import { deltaColorClass, formatDelta, formatFullDate, formatValue } from '@/lib/format';
-import type { CombinedTradeAlphaLeader, PlayerTenureRow, TradeAlphaLeader } from '@/lib/types';
+import type {
+  CombinedTradeAlphaLeader,
+  FullTradeLeader,
+  PlayerTenureRow,
+  SleeperTradeRecord,
+  TradeAlphaLeader,
+} from '@/lib/types';
 
 interface TenuresTradeTabProps {
   playerTenures: PlayerTenureRow[];
+  sleeperTrades: SleeperTradeRecord[];
   owners: string[];
 }
 
+type TradeScope = 'full' | 'players';
+type FullChartMetric = 'sell_buy' | 'net_now' | 'net_alpha';
+type FullSortKey = 'netAlpha' | 'netNow' | 'netAtTrade' | 'sellAlpha' | 'buyAlpha' | 'trades';
 type TradeViewMode = 'combined' | 'sell' | 'buy';
 type CombinedSortKey = 'netAlpha' | 'sellAlpha' | 'buyAlpha' | 'totalTrades';
 
-export function TenuresTradeTab({ playerTenures, owners }: TenuresTradeTabProps) {
+export function TenuresTradeTab({
+  playerTenures,
+  sleeperTrades,
+  owners,
+}: TenuresTradeTabProps) {
+  const [scope, setScope] = useState<TradeScope>(
+    sleeperTrades.length > 0 ? 'full' : 'players'
+  );
+  const [fullChartMetric, setFullChartMetric] = useState<FullChartMetric>('sell_buy');
+  const [fullSort, setFullSort] = useState<FullSortKey>('netAlpha');
+  const [fullAsc, setFullAsc] = useState(false);
+  const [ledgerOwner, setLedgerOwner] = useState<string>('ALL');
+  const [picksOnly, setPicksOnly] = useState(false);
+
   const [tradeView, setTradeView] = useState<TradeViewMode>('combined');
   const [combinedSort, setCombinedSort] = useState<CombinedSortKey>('netAlpha');
   const [combinedAsc, setCombinedAsc] = useState(false);
   const [ownerFilter, setOwnerFilter] = useState<string>('ALL');
   const [posFilter, setPosFilter] = useState<string>('ALL');
+
+  const fullSummary = useMemo(() => summarizeFullTrades(sleeperTrades), [sleeperTrades]);
+
+  const sortedFullLeaderboard = useMemo(() => {
+    return [...fullSummary.leaderboard].sort((a, b) => {
+      const diff = a[fullSort] - b[fullSort];
+      return fullAsc ? diff : -diff;
+    });
+  }, [fullSummary.leaderboard, fullSort, fullAsc]);
+
+  const fullChartData = useMemo(() => {
+    const base = [...fullSummary.leaderboard].sort((a, b) => {
+      if (fullChartMetric === 'net_now') return b.netNow - a.netNow;
+      return b.netAlpha - a.netAlpha;
+    });
+    return base.map((r) => ({
+      owner: r.owner,
+      'Sell Alpha': r.sellAlpha,
+      'Buy Alpha': r.buyAlpha,
+      'Net Swing': r.netAlpha,
+      'Hindsight Value (Today)': r.netNow,
+      'Value at Trade': r.netAtTrade,
+    }));
+  }, [fullSummary.leaderboard, fullChartMetric]);
+
+  const filteredLedger = useMemo(() => {
+    return sleeperTrades.filter((tr) => {
+      if (picksOnly && !tr.has_picks) return false;
+      if (ledgerOwner !== 'ALL' && !tr.sides.some((s) => s.owner === ledgerOwner)) return false;
+      return true;
+    });
+  }, [sleeperTrades, ledgerOwner, picksOnly]);
+
+  const handleFullSort = (key: FullSortKey) => {
+    if (fullSort === key) {
+      setFullAsc(!fullAsc);
+    } else {
+      setFullSort(key);
+      setFullAsc(false);
+    }
+  };
 
   const {
     leaderboard: sellLeaderboard,
@@ -91,68 +155,118 @@ export function TenuresTradeTab({ playerTenures, owners }: TenuresTradeTabProps)
 
   return (
     <div className="space-y-6">
-      {/* Trade Alpha Header + View Mode Toggle */}
+      {/* Scope Switcher + Explainer */}
       <section className="rounded-2xl border border-sky-500/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-sky-950/30 p-5 shadow-xl">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <HelpCircle className="h-4 w-4 text-sky-400" />
-              <span>Two-Sided Trade Alpha (Sell Timing vs. Buy Timing)</span>
+              <span>
+                {scope === 'full'
+                  ? 'Full Trade Alpha (Players + Draft Picks + Resolved Rookies)'
+                  : 'Player-Only Trade Alpha (Snapshot Ownership Transfers)'}
+              </span>
             </div>
-            <p className="max-w-3xl text-xs leading-relaxed text-slate-300">
-              <span className="font-semibold text-sky-300">Sell Alpha</span> measures value saved
-              when a player drops after you trade them away (
-              <span className="font-mono text-slate-200">value at trade − value after</span>).{' '}
-              <span className="font-semibold text-violet-300">Buy Alpha</span> measures value
-              gained after you acquire a player (
-              <span className="font-mono text-slate-200">value after − value at trade</span>).
-              Because aging tilts raw sells positive and raw buys negative,{' '}
-              <strong className="text-white">Combined Net Alpha</strong> (
-              <span className="font-mono text-slate-200">Sell + Buy</span>) is strictly zero-sum
-              across the league.
-            </p>
+            {scope === 'full' ? (
+              <p className="max-w-3xl text-xs leading-relaxed text-slate-300">
+                Powered by complete Sleeper trade transactions ({fullSummary.totalTrades} deals,{' '}
+                {fullSummary.tradesWithPicks} including draft picks). Future picks are valued at
+                FantasyCalc market value on trade day vs. today; already-drafted{' '}
+                <strong className="text-white">2026 picks resolve to the exact rookie drafted</strong>
+                . <span className="font-semibold text-sky-300">Sell Alpha</span> = value saved on
+                assets sent away;{' '}
+                <span className="font-semibold text-violet-300">Buy Alpha</span> = value gained on
+                assets acquired;{' '}
+                <strong className="text-white">Net Swing (Sell + Buy)</strong> = post-trade timing
+                alpha (strictly zero-sum across the league).
+              </p>
+            ) : (
+              <p className="max-w-3xl text-xs leading-relaxed text-slate-300">
+                Tracks individual player transfers across consecutive snapshots (excluding draft
+                picks). <span className="font-semibold text-sky-300">Sell Alpha</span> = value at
+                trade minus value after;{' '}
+                <span className="font-semibold text-violet-300">Buy Alpha</span> = value after
+                minus value at trade;{' '}
+                <strong className="text-white">Combined Net Alpha</strong> is strictly zero-sum.
+              </p>
+            )}
           </div>
 
           <div className="inline-flex shrink-0 rounded-xl border border-slate-700/80 bg-slate-950 p-1 text-xs">
-            {(
-              [
-                { id: 'combined', label: 'Combined (Net)' },
-                { id: 'sell', label: 'Sell Side' },
-                { id: 'buy', label: 'Buy Side' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTradeView(opt.id)}
-                className={`rounded-lg px-3 py-1.5 font-medium transition ${
-                  tradeView === opt.id
-                    ? 'bg-sky-500/20 text-sky-200 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => setScope('full')}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                scope === 'full'
+                  ? 'bg-sky-500/20 text-sky-200 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Players + Picks ({fullSummary.totalTrades})
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('players')}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                scope === 'players'
+                  ? 'bg-sky-500/20 text-sky-200 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Players Only
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Trade Alpha Charts & Leaderboards */}
-      {tradeView === 'combined' ? (
+      {scope === 'full' ? (
         <>
+          {/* Pick-Inclusive Trade Leaderboard & Chart */}
           <div className="grid gap-6 xl:grid-cols-2">
             <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-              <h2 className="text-lg font-semibold text-white">
-                Sell Alpha vs. Buy Alpha by Manager
-              </h2>
-              <p className="mb-4 text-xs text-slate-400">
-                Ordered by Net Trade Alpha (Sell + Buy) · Zero-sum across all league trades
-              </p>
+              <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-white">
+                    {fullChartMetric === 'sell_buy'
+                      ? 'Sell Alpha vs. Buy Alpha (Players + Picks)'
+                      : fullChartMetric === 'net_alpha'
+                      ? 'Post-Trade Timing Swing (Net Alpha)'
+                      : 'Cumulative Hindsight Trade Value (Today)'}
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    {fullChartMetric === 'net_now'
+                      ? 'Total value of assets acquired today minus assets sent away today'
+                      : 'Includes players, future draft picks, and resolved 2026 rookies'}
+                  </p>
+                </div>
+                <div className="inline-flex shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-[11px]">
+                  {(
+                    [
+                      { id: 'sell_buy', label: 'Sell vs Buy' },
+                      { id: 'net_alpha', label: 'Net Swing' },
+                      { id: 'net_now', label: 'Value Today' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setFullChartMetric(m.id)}
+                      className={`rounded-md px-2 py-1 font-medium transition ${
+                        fullChartMetric === m.id
+                          ? 'bg-sky-500/20 text-sky-300'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="h-[370px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
-                    data={combinedChartData}
+                    data={fullChartData}
                     layout="vertical"
                     margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
                   >
@@ -180,157 +294,547 @@ export function TenuresTradeTab({ playerTenures, owners }: TenuresTradeTabProps)
                       }}
                       formatter={(v: number) => formatDelta(v)}
                     />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar dataKey="Sell Alpha" fill="#38bdf8" radius={[0, 3, 3, 0]} />
-                    <Bar dataKey="Buy Alpha" fill="#a78bfa" radius={[0, 3, 3, 0]} />
+                    {fullChartMetric === 'sell_buy' ? (
+                      <>
+                        <Legend wrapperStyle={{ fontSize: '12px' }} />
+                        <Bar dataKey="Sell Alpha" fill="#38bdf8" radius={[0, 3, 3, 0]} />
+                        <Bar dataKey="Buy Alpha" fill="#a78bfa" radius={[0, 3, 3, 0]} />
+                      </>
+                    ) : fullChartMetric === 'net_alpha' ? (
+                      <Bar dataKey="Net Swing" radius={[0, 4, 4, 0]}>
+                        {fullChartData.map((r) => (
+                          <Cell
+                            key={r.owner}
+                            fill={r['Net Swing'] >= 0 ? '#34d399' : '#fb7185'}
+                          />
+                        ))}
+                      </Bar>
+                    ) : (
+                      <Bar dataKey="Hindsight Value (Today)" radius={[0, 4, 4, 0]}>
+                        {fullChartData.map((r) => (
+                          <Cell
+                            key={r.owner}
+                            fill={r['Hindsight Value (Today)'] >= 0 ? '#34d399' : '#fb7185'}
+                          />
+                        ))}
+                      </Bar>
+                    )}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </section>
 
             <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-              <h2 className="text-lg font-semibold text-white">Combined Trade Alpha Leaderboard</h2>
+              <h2 className="text-lg font-semibold text-white">
+                Full-Deal Trade Leaderboard (Players + Picks)
+              </h2>
               <p className="mb-4 text-xs text-slate-400">
-                Click column headers to sort by Net, Sell, Buy, or Volume
+                Click any manager to filter the trade ledger below · Click headers to sort
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                    <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-400">
                       <th className="py-2 pr-2 font-medium">Owner</th>
-                      <th className="px-2 py-2 text-right font-medium">
+                      <th className="px-1.5 py-2 text-right font-medium">
                         <button
                           type="button"
-                          onClick={() => handleCombinedSort('totalTrades')}
-                          className="inline-flex items-center gap-1 hover:text-white"
+                          onClick={() => handleFullSort('trades')}
+                          className="inline-flex items-center gap-0.5 hover:text-white"
                         >
-                          S / B <ArrowUpDown className="h-3 w-3" />
+                          Deals <ArrowUpDown className="h-2.5 w-2.5" />
                         </button>
                       </th>
-                      <th className="px-2 py-2 text-right font-medium text-sky-300">
+                      <th
+                        className="px-1.5 py-2 text-right font-medium"
+                        title="Acquired minus Sent value on the day of the trade"
+                      >
                         <button
                           type="button"
-                          onClick={() => handleCombinedSort('sellAlpha')}
-                          className="inline-flex items-center gap-1 hover:text-white"
+                          onClick={() => handleFullSort('netAtTrade')}
+                          className="inline-flex items-center gap-0.5 hover:text-white"
                         >
-                          Sell Alpha <ArrowUpDown className="h-3 w-3" />
+                          At Trade <ArrowUpDown className="h-2.5 w-2.5" />
                         </button>
                       </th>
-                      <th className="px-2 py-2 text-right font-medium text-violet-300">
+                      <th
+                        className="px-1.5 py-2 text-right font-medium text-emerald-300"
+                        title="Acquired minus Sent value today (including resolved rookies)"
+                      >
                         <button
                           type="button"
-                          onClick={() => handleCombinedSort('buyAlpha')}
-                          className="inline-flex items-center gap-1 hover:text-white"
+                          onClick={() => handleFullSort('netNow')}
+                          className="inline-flex items-center gap-0.5 hover:text-white"
                         >
-                          Buy Alpha <ArrowUpDown className="h-3 w-3" />
+                          Today <ArrowUpDown className="h-2.5 w-2.5" />
                         </button>
                       </th>
-                      <th className="pl-2 py-2 text-right font-medium text-white">
+                      <th className="px-1.5 py-2 text-right font-medium text-sky-300">
                         <button
                           type="button"
-                          onClick={() => handleCombinedSort('netAlpha')}
-                          className="inline-flex items-center gap-1 hover:text-white"
+                          onClick={() => handleFullSort('sellAlpha')}
+                          className="inline-flex items-center gap-0.5 hover:text-white"
                         >
-                          Net Alpha <ArrowUpDown className="h-3 w-3" />
+                          Sell <ArrowUpDown className="h-2.5 w-2.5" />
+                        </button>
+                      </th>
+                      <th className="px-1.5 py-2 text-right font-medium text-violet-300">
+                        <button
+                          type="button"
+                          onClick={() => handleFullSort('buyAlpha')}
+                          className="inline-flex items-center gap-0.5 hover:text-white"
+                        >
+                          Buy <ArrowUpDown className="h-2.5 w-2.5" />
+                        </button>
+                      </th>
+                      <th
+                        className="pl-1.5 py-2 text-right font-medium text-white"
+                        title="Post-trade timing swing: Today - At Trade = Sell Alpha + Buy Alpha"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleFullSort('netAlpha')}
+                          className="inline-flex items-center gap-0.5 hover:text-white"
+                        >
+                          Net Swing <ArrowUpDown className="h-2.5 w-2.5" />
                         </button>
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-mono">
-                    {sortedCombined.map((row: CombinedTradeAlphaLeader) => (
-                      <tr key={row.owner} className="hover:bg-slate-800/30">
-                        <td className="py-2.5 pr-2 font-sans font-medium text-white">
-                          {row.owner}
-                        </td>
-                        <td className="px-2 py-2.5 text-right text-slate-400">
-                          {row.sells} / {row.buys}
-                        </td>
-                        <td className={`px-2 py-2.5 text-right ${deltaColorClass(row.sellAlpha)}`}>
-                          {formatDelta(row.sellAlpha)}
-                        </td>
-                        <td className={`px-2 py-2.5 text-right ${deltaColorClass(row.buyAlpha)}`}>
-                          {formatDelta(row.buyAlpha)}
-                        </td>
-                        <td
-                          className={`pl-2 py-2.5 text-right font-semibold ${deltaColorClass(
-                            row.netAlpha
-                          )}`}
+                    {sortedFullLeaderboard.map((row: FullTradeLeader) => {
+                      const isFiltered = ledgerOwner === row.owner;
+                      return (
+                        <tr
+                          key={row.owner}
+                          onClick={() =>
+                            setLedgerOwner((prev) => (prev === row.owner ? 'ALL' : row.owner))
+                          }
+                          className={`cursor-pointer transition ${
+                            isFiltered ? 'bg-sky-500/15' : 'hover:bg-slate-800/40'
+                          }`}
                         >
-                          {formatDelta(row.netAlpha)}
-                        </td>
-                      </tr>
-                    ))}
+                          <td className="py-2.5 pr-2 font-sans font-medium text-white">
+                            {row.owner}
+                          </td>
+                          <td className="px-1.5 py-2.5 text-right text-slate-400">{row.trades}</td>
+                          <td
+                            className={`px-1.5 py-2.5 text-right ${deltaColorClass(
+                              row.netAtTrade
+                            )}`}
+                          >
+                            {formatDelta(row.netAtTrade)}
+                          </td>
+                          <td
+                            className={`px-1.5 py-2.5 text-right font-semibold ${deltaColorClass(
+                              row.netNow
+                            )}`}
+                          >
+                            {formatDelta(row.netNow)}
+                          </td>
+                          <td
+                            className={`px-1.5 py-2.5 text-right ${deltaColorClass(row.sellAlpha)}`}
+                          >
+                            {formatDelta(row.sellAlpha)}
+                          </td>
+                          <td
+                            className={`px-1.5 py-2.5 text-right ${deltaColorClass(row.buyAlpha)}`}
+                          >
+                            {formatDelta(row.buyAlpha)}
+                          </td>
+                          <td
+                            className={`pl-1.5 py-2.5 text-right font-semibold ${deltaColorClass(
+                              row.netAlpha
+                            )}`}
+                          >
+                            {formatDelta(row.netAlpha)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </section>
           </div>
 
-          {/* Combined Highlights: Best Sells vs Best Buys */}
-          <div className="grid gap-6 xl:grid-cols-2">
-            <TradeListCard
-              title="Best Sells (Sold at the Peak)"
-              subtitle="Players traded away before their dynasty value dropped"
-              trades={bestSells}
-              perspective="sell"
-            />
-            <TradeListCard
-              title="Best Buys (Buy-Low Wins)"
-              subtitle="Players acquired via trade who surged for their new owner"
-              trades={bestBuys}
-              perspective="buy"
-            />
-          </div>
-        </>
-      ) : tradeView === 'sell' ? (
-        <>
-          <SingleSideSection
-            title="Sell-Side Trade Alpha Leaderboard"
-            subtitle="Positive = sold players whose value later declined · Negative = sold too early"
-            tableTitle="Manager Sell Timing Stats"
-            countLabel="Trades Out"
-            tooltipLabel="Total Sell Alpha"
-            rows={sellLeaderboard}
-          />
-          <div className="grid gap-6 xl:grid-cols-2">
-            <TradeListCard
-              title="Best Sells (Peak Timing)"
-              subtitle="Players traded away before their dynasty value dropped"
-              trades={bestSells}
-              perspective="sell"
-            />
-            <TradeListCard
-              title="Sold Too Early (Missed Upside)"
-              subtitle="Players traded away who surged for their new owner"
-              trades={soldTooEarly}
-              perspective="sell"
-            />
-          </div>
+          {/* Full Trade Ledger (Players + Picks) */}
+          <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-white">
+                  Complete Trade Ledger ({filteredLedger.length} Deals)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Side-by-side breakdown of every player, future pick, and resolved 2026 rookie
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  aria-label="Filter trade ledger by manager"
+                  value={ledgerOwner}
+                  onChange={(e) => setLedgerOwner(e.target.value)}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-200 focus:border-sky-500 focus:outline-none"
+                >
+                  <option value="ALL">All Managers</option>
+                  {owners.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setPicksOnly((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition ${
+                    picksOnly
+                      ? 'border-violet-500/50 bg-violet-500/15 text-violet-200'
+                      : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Picks Included Only</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {filteredLedger.map((tr) => {
+                const winner = [...tr.sides].sort((a, b) => b.netNow - a.netNow)[0];
+                return (
+                  <div
+                    key={tr.transaction_id}
+                    className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-4"
+                  >
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 pb-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-white">
+                          {formatFullDate(tr.trade_date)}
+                        </span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                          {tr.season} · Wk {tr.week}
+                        </span>
+                        {tr.has_picks ? (
+                          <span className="rounded border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
+                            Includes Picks
+                          </span>
+                        ) : null}
+                      </div>
+                      {winner && winner.netNow > 0 ? (
+                        <div className="font-mono text-[11px] text-emerald-400">
+                          Today&apos;s edge: <strong>{winner.owner}</strong> (
+                          {formatDelta(winner.netNow)})
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {tr.sides.map((side) => (
+                        <div
+                          key={`${tr.transaction_id}-${side.roster_id}`}
+                          className={`rounded-lg border p-3 ${
+                            ledgerOwner === side.owner
+                              ? 'border-sky-500/40 bg-sky-950/15'
+                              : 'border-slate-800/70 bg-slate-900/50'
+                          }`}
+                        >
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <div>
+                              <span className="text-xs font-semibold text-white">
+                                {side.owner} received
+                              </span>
+                              <span className="ml-1.5 text-[11px] text-slate-500">
+                                ({side.team_name})
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 font-mono text-[11px]">
+                              <span className="text-slate-400" title="Net value on trade day">
+                                Day 0: {formatDelta(side.netAtTrade)}
+                              </span>
+                              <span
+                                className={`font-semibold ${deltaColorClass(side.netNow)}`}
+                                title="Net value today"
+                              >
+                                Now: {formatDelta(side.netNow)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            {side.acquired.length === 0 ? (
+                              <div className="text-[11px] text-slate-500 italic">FAAB / Cash</div>
+                            ) : (
+                              side.acquired.map((asset, idx) => (
+                                <div
+                                  key={`${side.roster_id}-${asset.name}-${idx}`}
+                                  className="flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <PositionBadge
+                                      position={asset.kind === 'pick' ? 'PICK' : asset.position}
+                                    />
+                                    <span className="truncate text-slate-200">{asset.name}</span>
+                                    {asset.kind === 'pick' && asset.resolvedPosition ? (
+                                      <span className="text-[10px] text-slate-500">
+                                        {asset.resolvedPosition}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="shrink-0 font-mono text-[11px]">
+                                    <span className="text-slate-400">
+                                      {formatValue(asset.valueAtTrade)} →{' '}
+                                      {formatValue(asset.valueNow)}
+                                    </span>
+                                    <span
+                                      className={`ml-1.5 font-semibold ${deltaColorClass(
+                                        asset.delta
+                                      )}`}
+                                    >
+                                      ({formatDelta(asset.delta)})
+                                    </span>
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </>
       ) : (
         <>
-          <SingleSideSection
-            title="Buy-Side Trade Alpha Leaderboard"
-            subtitle="Positive = acquired players who gained value after the trade · Negative = bought high"
-            tableTitle="Manager Buy Timing Stats"
-            countLabel="Trades In"
-            tooltipLabel="Total Buy Alpha"
-            rows={buyLeaderboard}
-          />
-          <div className="grid gap-6 xl:grid-cols-2">
-            <TradeListCard
-              title="Best Buys (Buy-Low Wins)"
-              subtitle="Players acquired via trade who surged for their new owner"
-              trades={bestBuys}
-              perspective="buy"
-            />
-            <TradeListCard
-              title="Bought High (Post-Trade Drops)"
-              subtitle="Players acquired via trade whose dynasty value fell afterward"
-              trades={boughtHigh}
-              perspective="buy"
-            />
+          {/* Players-Only View Toggle */}
+          <div className="flex justify-end">
+            <div className="inline-flex rounded-xl border border-slate-700/80 bg-slate-950 p-1 text-xs">
+              {(
+                [
+                  { id: 'combined', label: 'Combined (Net)' },
+                  { id: 'sell', label: 'Sell Side' },
+                  { id: 'buy', label: 'Buy Side' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTradeView(opt.id)}
+                  className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                    tradeView === opt.id
+                      ? 'bg-sky-500/20 text-sky-200 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {tradeView === 'combined' ? (
+            <>
+              <div className="grid gap-6 xl:grid-cols-2">
+                <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+                  <h2 className="text-lg font-semibold text-white">
+                    Sell Alpha vs. Buy Alpha (Players Only)
+                  </h2>
+                  <p className="mb-4 text-xs text-slate-400">
+                    Ordered by Net Trade Alpha (Sell + Buy) · Zero-sum across all player transfers
+                  </p>
+                  <div className="h-[370px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={combinedChartData}
+                        layout="vertical"
+                        margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                        <XAxis
+                          type="number"
+                          stroke="#64748b"
+                          tick={{ fill: '#94a3b8', fontSize: 11 }}
+                          tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
+                        />
+                        <YAxis
+                          type="category"
+                          dataKey="owner"
+                          width={100}
+                          stroke="#64748b"
+                          tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                        />
+                        <ReferenceLine x={0} stroke="#64748b" />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: '#020617',
+                            borderColor: '#334155',
+                            borderRadius: '0.75rem',
+                            fontSize: '12px',
+                          }}
+                          formatter={(v: number) => formatDelta(v)}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '12px' }} />
+                        <Bar dataKey="Sell Alpha" fill="#38bdf8" radius={[0, 3, 3, 0]} />
+                        <Bar dataKey="Buy Alpha" fill="#a78bfa" radius={[0, 3, 3, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+                  <h2 className="text-lg font-semibold text-white">
+                    Player-Only Trade Alpha Leaderboard
+                  </h2>
+                  <p className="mb-4 text-xs text-slate-400">
+                    Click column headers to sort by Net, Sell, Buy, or Volume
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                          <th className="py-2 pr-2 font-medium">Owner</th>
+                          <th className="px-2 py-2 text-right font-medium">
+                            <button
+                              type="button"
+                              onClick={() => handleCombinedSort('totalTrades')}
+                              className="inline-flex items-center gap-1 hover:text-white"
+                            >
+                              S / B <ArrowUpDown className="h-3 w-3" />
+                            </button>
+                          </th>
+                          <th className="px-2 py-2 text-right font-medium text-sky-300">
+                            <button
+                              type="button"
+                              onClick={() => handleCombinedSort('sellAlpha')}
+                              className="inline-flex items-center gap-1 hover:text-white"
+                            >
+                              Sell Alpha <ArrowUpDown className="h-3 w-3" />
+                            </button>
+                          </th>
+                          <th className="px-2 py-2 text-right font-medium text-violet-300">
+                            <button
+                              type="button"
+                              onClick={() => handleCombinedSort('buyAlpha')}
+                              className="inline-flex items-center gap-1 hover:text-white"
+                            >
+                              Buy Alpha <ArrowUpDown className="h-3 w-3" />
+                            </button>
+                          </th>
+                          <th className="pl-2 py-2 text-right font-medium text-white">
+                            <button
+                              type="button"
+                              onClick={() => handleCombinedSort('netAlpha')}
+                              className="inline-flex items-center gap-1 hover:text-white"
+                            >
+                              Net Alpha <ArrowUpDown className="h-3 w-3" />
+                            </button>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 font-mono">
+                        {sortedCombined.map((row: CombinedTradeAlphaLeader) => (
+                          <tr key={row.owner} className="hover:bg-slate-800/30">
+                            <td className="py-2.5 pr-2 font-sans font-medium text-white">
+                              {row.owner}
+                            </td>
+                            <td className="px-2 py-2.5 text-right text-slate-400">
+                              {row.sells} / {row.buys}
+                            </td>
+                            <td
+                              className={`px-2 py-2.5 text-right ${deltaColorClass(
+                                row.sellAlpha
+                              )}`}
+                            >
+                              {formatDelta(row.sellAlpha)}
+                            </td>
+                            <td
+                              className={`px-2 py-2.5 text-right ${deltaColorClass(row.buyAlpha)}`}
+                            >
+                              {formatDelta(row.buyAlpha)}
+                            </td>
+                            <td
+                              className={`pl-2 py-2.5 text-right font-semibold ${deltaColorClass(
+                                row.netAlpha
+                              )}`}
+                            >
+                              {formatDelta(row.netAlpha)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+
+              <div className="grid gap-6 xl:grid-cols-2">
+                <TradeListCard
+                  title="Best Sells (Sold at the Peak)"
+                  subtitle="Players traded away before their dynasty value dropped"
+                  trades={bestSells}
+                  perspective="sell"
+                />
+                <TradeListCard
+                  title="Best Buys (Buy-Low Wins)"
+                  subtitle="Players acquired via trade who surged for their new owner"
+                  trades={bestBuys}
+                  perspective="buy"
+                />
+              </div>
+            </>
+          ) : tradeView === 'sell' ? (
+            <>
+              <SingleSideSection
+                title="Sell-Side Trade Alpha Leaderboard"
+                subtitle="Positive = sold players whose value later declined · Negative = sold too early"
+                tableTitle="Manager Sell Timing Stats"
+                countLabel="Trades Out"
+                tooltipLabel="Total Sell Alpha"
+                rows={sellLeaderboard}
+              />
+              <div className="grid gap-6 xl:grid-cols-2">
+                <TradeListCard
+                  title="Best Sells (Peak Timing)"
+                  subtitle="Players traded away before their dynasty value dropped"
+                  trades={bestSells}
+                  perspective="sell"
+                />
+                <TradeListCard
+                  title="Sold Too Early (Missed Upside)"
+                  subtitle="Players traded away who surged for their new owner"
+                  trades={soldTooEarly}
+                  perspective="sell"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <SingleSideSection
+                title="Buy-Side Trade Alpha Leaderboard"
+                subtitle="Positive = acquired players who gained value after the trade · Negative = bought high"
+                tableTitle="Manager Buy Timing Stats"
+                countLabel="Trades In"
+                tooltipLabel="Total Buy Alpha"
+                rows={buyLeaderboard}
+              />
+              <div className="grid gap-6 xl:grid-cols-2">
+                <TradeListCard
+                  title="Best Buys (Buy-Low Wins)"
+                  subtitle="Players acquired via trade who surged for their new owner"
+                  trades={bestBuys}
+                  perspective="buy"
+                />
+                <TradeListCard
+                  title="Bought High (Post-Trade Drops)"
+                  subtitle="Players acquired via trade whose dynasty value fell afterward"
+                  trades={boughtHigh}
+                  perspective="buy"
+                />
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -523,9 +1027,16 @@ function TradeListCard({
           <tbody className="divide-y divide-slate-800/60">
             {trades.map((t) => {
               const alpha =
-                perspective === 'sell' ? t.trade_alpha : t.trade_alpha !== null ? -t.trade_alpha : null;
+                perspective === 'sell'
+                  ? t.trade_alpha
+                  : t.trade_alpha !== null
+                  ? -t.trade_alpha
+                  : null;
               return (
-                <tr key={`${perspective}-${t.player_id}-${t.tenure_index}`} className="hover:bg-slate-800/30">
+                <tr
+                  key={`${perspective}-${t.player_id}-${t.tenure_index}`}
+                  className="hover:bg-slate-800/30"
+                >
                   <td className="py-2.5 pr-2">
                     <div className="flex items-center gap-2">
                       <PositionBadge position={t.player?.position ?? '—'} />

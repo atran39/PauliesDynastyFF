@@ -8,6 +8,7 @@ import type {
   PlayerTenureRow,
   RosterAssetWithPlayer,
   SleeperProductionRow,
+  SleeperTradeRecord,
   SnapshotSummary,
   TeamHistoryPoint,
   TeamSnapshot,
@@ -60,6 +61,7 @@ export const getDashboardData = cache(
           teamHistory: [],
           attributionRows: [],
           playerTenures: [],
+          sleeperTrades: [],
           sleeperProduction: [],
           latestRosterAssets: [],
           owners: [],
@@ -91,6 +93,7 @@ export const getDashboardData = cache(
         teamHistory,
         attributionRows,
         playerTenures,
+        sleeperTradesRes,
         sleeperProdRes,
       ] = await Promise.all([
         supabase
@@ -137,6 +140,13 @@ export const getDashboardData = cache(
         ),
 
         supabase
+          .from('sleeper_trades')
+          .select(
+            'id, transaction_id, league_id, season, week, traded_at, trade_date, roster_ids, has_picks, sides'
+          )
+          .order('traded_at', { ascending: false }),
+
+        supabase
           .from('sleeper_team_production')
           .select(
             'league_id, season, last_scored_week, roster_id, owner_id, owner, team_name, total_yards, total_tds, pass_yards, rush_yards, rec_yards, pass_tds, rush_tds, rec_tds'
@@ -146,9 +156,11 @@ export const getDashboardData = cache(
       ]);
 
       if (latestSnapRes.error) throw new Error(latestSnapRes.error.message);
+      if (sleeperTradesRes.error) throw new Error(sleeperTradesRes.error.message);
       if (sleeperProdRes.error) throw new Error(sleeperProdRes.error.message);
 
       const latestSnapshot = (latestSnapRes.data ?? null) as SnapshotSummary | null;
+      const sleeperTrades = (sleeperTradesRes.data ?? []) as SleeperTradeRecord[];
       const sleeperProduction = (sleeperProdRes.data ?? []) as SleeperProductionRow[];
 
       // 3. Load latest team snapshots (full 35 columns for 12 teams) & latest roster assets in parallel
@@ -204,6 +216,7 @@ export const getDashboardData = cache(
         teamHistory,
         attributionRows,
         playerTenures,
+        sleeperTrades,
         sleeperProduction,
         latestRosterAssets,
         owners,

@@ -243,6 +243,65 @@ export interface TeamHistoryPoint {
   redraft_overall_value: number;
 }
 
+export interface TradedAsset {
+  kind: 'player' | 'pick';
+  sleeperId?: string;
+  playerId?: number | null;
+  season?: number;
+  round?: number;
+  originalOwner?: string;
+  name: string;
+  position: string;
+  resolvedPlayerName?: string | null;
+  resolvedPosition?: string | null;
+  pickSlot?: string | null;
+  valueAtTrade: number;
+  valueNow: number;
+  delta: number;
+}
+
+export interface SleeperTradeSide {
+  roster_id: number;
+  owner: string;
+  team_name: string;
+  acquired: TradedAsset[];
+  sent: TradedAsset[];
+  acquiredAtTrade: number;
+  acquiredNow: number;
+  sentAtTrade: number;
+  sentNow: number;
+  netAtTrade: number;
+  netNow: number;
+  buyAlpha: number;
+  sellAlpha: number;
+  netAlpha: number;
+}
+
+export interface SleeperTradeRecord {
+  id?: number;
+  transaction_id: string;
+  league_id: number;
+  season: number;
+  week: number;
+  traded_at: string;
+  trade_date: string;
+  roster_ids: number[];
+  has_picks: boolean;
+  sides: SleeperTradeSide[];
+}
+
+export interface FullTradeLeader {
+  owner: string;
+  trades: number;
+  netAtTrade: number;
+  netNow: number;
+  sellAlpha: number;
+  buyAlpha: number;
+  netAlpha: number;
+  avgNetNow: number;
+  avgNetAlpha: number;
+}
+
 export interface DashboardPayload {
   leagues: League[];
   selectedSeason: number | 'all';
@@ -251,6 +310,7 @@ export interface DashboardPayload {
   teamHistory: TeamHistoryPoint[];
   attributionRows: DailyAttributionRow[];
   playerTenures: PlayerTenureRow[];
+  sleeperTrades: SleeperTradeRecord[];
   sleeperProduction: SleeperProductionRow[];
   latestRosterAssets: RosterAssetWithPlayer[];
   owners: string[];
