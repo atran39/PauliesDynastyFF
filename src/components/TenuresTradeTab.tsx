@@ -295,12 +295,15 @@ export function TenuresTradeTab({
                       formatter={(v: number) => formatDelta(v)}
                     />
                     {fullChartMetric === 'sell_buy' ? (
-                      <>
-                        <Legend wrapperStyle={{ fontSize: '12px' }} />
-                        <Bar dataKey="Sell Alpha" fill="#38bdf8" radius={[0, 3, 3, 0]} />
-                        <Bar dataKey="Buy Alpha" fill="#a78bfa" radius={[0, 3, 3, 0]} />
-                      </>
-                    ) : fullChartMetric === 'net_alpha' ? (
+                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    ) : null}
+                    {fullChartMetric === 'sell_buy' ? (
+                      <Bar dataKey="Sell Alpha" fill="#38bdf8" radius={[0, 3, 3, 0]} />
+                    ) : null}
+                    {fullChartMetric === 'sell_buy' ? (
+                      <Bar dataKey="Buy Alpha" fill="#a78bfa" radius={[0, 3, 3, 0]} />
+                    ) : null}
+                    {fullChartMetric === 'net_alpha' ? (
                       <Bar dataKey="Net Swing" radius={[0, 4, 4, 0]}>
                         {fullChartData.map((r) => (
                           <Cell
@@ -309,7 +312,8 @@ export function TenuresTradeTab({
                           />
                         ))}
                       </Bar>
-                    ) : (
+                    ) : null}
+                    {fullChartMetric === 'net_now' ? (
                       <Bar dataKey="Hindsight Value (Today)" radius={[0, 4, 4, 0]}>
                         {fullChartData.map((r) => (
                           <Cell
@@ -318,7 +322,7 @@ export function TenuresTradeTab({
                           />
                         ))}
                       </Bar>
-                    )}
+                    ) : null}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
