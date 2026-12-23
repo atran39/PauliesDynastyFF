@@ -82,7 +82,7 @@ export function TeamDetailTab({
 
   if (!team) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-10 text-center text-sm text-slate-400">
+      <div className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-10 text-center text-sm text-[#9ab5a7]">
         No roster data available.
       </div>
     );
@@ -103,8 +103,8 @@ export function TeamDetailTab({
                 onClick={() => onSelectOwner(t.owner)}
                 className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                   active
-                    ? 'border-sky-500/60 bg-sky-500/15 text-white shadow'
-                    : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    ? 'border-amber-400/60 bg-amber-500/15 text-[#fbf5e8] shadow'
+                    : 'border-amber-500/20 bg-[#0c2017]/85 text-[#9ab5a7] hover:border-amber-500/30 hover:text-[#f0e8da]'
                 }`}
               >
                 <span
@@ -121,7 +121,7 @@ export function TeamDetailTab({
       </div>
 
       {/* Team Summary Header Card */}
-      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
@@ -129,12 +129,12 @@ export function TeamDetailTab({
                 className="h-3.5 w-3.5 rounded-full"
                 style={{ backgroundColor: colorMap[team.owner] }}
               />
-              <h2 className="text-xl font-bold text-white">{team.team_name}</h2>
-              <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-xs text-slate-300">
+              <h2 className="font-serif text-xl font-bold text-[#fbf5e8]">{team.team_name}</h2>
+              <span className="rounded-md border border-amber-500/30 bg-[#07150f] px-2 py-0.5 font-mono text-xs text-[#d8d0c0]">
                 @{team.owner}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-[#9ab5a7]">
               Record {team.wins}-{team.losses}
               {team.ties > 0 ? `-${team.ties}` : ''} · {formatValue(team.points_scored)} PF · PPG
               Rank #{team.ppg_rank ?? '—'} · Max PF Rank #{team.max_points_for_rank ?? '—'} · Adj.
@@ -168,7 +168,7 @@ export function TeamDetailTab({
         </div>
 
         {/* Positional Rank Pills */}
-        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-800/80 pt-4 sm:grid-cols-5">
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-emerald-900/70 pt-4 sm:grid-cols-5">
           {(
             [
               ['QB', team.dynasty_qb_value, team.dynasty_qb_rank],
@@ -180,12 +180,12 @@ export function TeamDetailTab({
           ).map(([pos, val, rank]) => (
             <div
               key={pos}
-              className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+              className="flex items-center justify-between rounded-xl border border-emerald-900/70 bg-[#081711]/80 px-3 py-2 text-xs"
             >
               <PositionBadge position={pos} />
               <div className="text-right font-mono">
-                <div className="font-semibold text-white">{formatValue(val)}</div>
-                <div className="text-[10px] text-slate-400">#{rank ?? '—'}</div>
+                <div className="font-semibold text-[#fbf5e8]">{formatValue(val)}</div>
+                <div className="text-[10px] text-[#9ab5a7]">#{rank ?? '—'}</div>
               </div>
             </div>
           ))}
@@ -194,7 +194,7 @@ export function TeamDetailTab({
 
       {/* Risers & Fallers on this Roster */}
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 shadow-xl">
+        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-4 shadow-xl">
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-emerald-300">
             <Flame className="h-4 w-4" /> Top 30-Day Risers
           </div>
@@ -202,15 +202,15 @@ export function TeamDetailTab({
             {risers.map((a) => (
               <div
                 key={`${a.player_id}-${a.occurrence}`}
-                className="flex items-center justify-between rounded-lg border border-slate-800/60 bg-slate-950/60 px-3 py-2 text-xs"
+                className="flex items-center justify-between rounded-lg border border-emerald-900/60 bg-[#081711]/75 px-3 py-2 text-xs"
               >
                 <div className="flex items-center gap-2">
                   <PositionBadge position={a.player?.position ?? '—'} />
-                  <span className="font-medium text-white">{a.player?.name}</span>
-                  <span className="text-slate-500">{a.player?.nfl_team ?? ''}</span>
+                  <span className="font-medium text-[#fbf5e8]">{a.player?.name}</span>
+                  <span className="text-[#739282]">{a.player?.nfl_team ?? ''}</span>
                 </div>
                 <div className="flex items-center gap-3 font-mono">
-                  <span className="text-slate-400">{formatValue(a.dynasty_value)}</span>
+                  <span className="text-[#9ab5a7]">{formatValue(a.dynasty_value)}</span>
                   <span className="font-semibold text-emerald-400">
                     {formatDelta(a.trend_30_day)}
                   </span>
@@ -220,7 +220,7 @@ export function TeamDetailTab({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 shadow-xl">
+        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-4 shadow-xl">
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-rose-300">
             <TrendingDown className="h-4 w-4" /> Biggest 30-Day Fallers
           </div>
@@ -228,15 +228,15 @@ export function TeamDetailTab({
             {fallers.map((a) => (
               <div
                 key={`${a.player_id}-${a.occurrence}`}
-                className="flex items-center justify-between rounded-lg border border-slate-800/60 bg-slate-950/60 px-3 py-2 text-xs"
+                className="flex items-center justify-between rounded-lg border border-emerald-900/60 bg-[#081711]/75 px-3 py-2 text-xs"
               >
                 <div className="flex items-center gap-2">
                   <PositionBadge position={a.player?.position ?? '—'} />
-                  <span className="font-medium text-white">{a.player?.name}</span>
-                  <span className="text-slate-500">{a.player?.nfl_team ?? ''}</span>
+                  <span className="font-medium text-[#fbf5e8]">{a.player?.name}</span>
+                  <span className="text-[#739282]">{a.player?.nfl_team ?? ''}</span>
                 </div>
                 <div className="flex items-center gap-3 font-mono">
-                  <span className="text-slate-400">{formatValue(a.dynasty_value)}</span>
+                  <span className="text-[#9ab5a7]">{formatValue(a.dynasty_value)}</span>
                   <span className="font-semibold text-rose-400">
                     {formatDelta(a.trend_30_day)}
                   </span>
@@ -249,31 +249,31 @@ export function TeamDetailTab({
 
       {/* Full Roster + Top Waivers */}
       <div className="grid gap-6 xl:grid-cols-3">
-        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl xl:col-span-2">
+        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl xl:col-span-2">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="font-serif text-base font-semibold text-[#fbf5e8]">
                 Full Roster ({teamAssets.length} Assets)
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#9ab5a7]">
                 Starters ({starters.length}) & Bench / Draft Picks ({benchAndPicks.length})
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-500" />
+                <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-[#739282]" />
                 <input
                   type="text"
                   placeholder="Search player..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-36 rounded-lg border border-slate-700 bg-slate-950 py-1.5 pr-2.5 pl-8 text-xs text-slate-200 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                  className="w-36 rounded-lg border border-amber-500/30 bg-[#07150f] py-1.5 pr-2.5 pl-8 text-xs text-[#f0e8da] placeholder:text-[#739282] focus:border-amber-400 focus:outline-none"
                 />
               </div>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as AssetSort)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-200 focus:border-sky-500 focus:outline-none"
+                className="rounded-lg border border-amber-500/30 bg-[#07150f] px-2.5 py-1.5 text-[#f0e8da] focus:border-amber-400 focus:outline-none"
               >
                 <option value="dynasty_value">Sort: Dynasty</option>
                 <option value="redraft_value">Sort: Redraft</option>
@@ -291,8 +291,8 @@ export function TeamDetailTab({
                 onClick={() => setPosFilter(pos)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                   posFilter === pos
-                    ? 'bg-sky-500/20 text-sky-300'
-                    : 'bg-slate-950 text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-500/20 text-amber-200'
+                    : 'bg-[#07150f] text-[#8fad9d] hover:text-[#f0e8da]'
                 }`}
               >
                 {pos}
@@ -311,11 +311,11 @@ export function TeamDetailTab({
         </section>
 
         {/* Top Available Waivers */}
-        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <h3 className="text-base font-semibold text-white">Top Available Waivers</h3>
-              <p className="text-xs text-slate-400">Highest-valued unrostered players</p>
+              <h3 className="font-serif text-base font-semibold text-[#fbf5e8]">Top Available Waivers</h3>
+              <p className="text-xs text-[#9ab5a7]">Highest-valued unrostered players</p>
             </div>
           </div>
           <div className="mb-3 flex flex-wrap gap-1">
@@ -326,8 +326,8 @@ export function TeamDetailTab({
                 onClick={() => setWaiverPos(pos)}
                 className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
                   waiverPos === pos
-                    ? 'bg-sky-500/20 text-sky-300'
-                    : 'bg-slate-950 text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-500/20 text-amber-200'
+                    : 'bg-[#07150f] text-[#8fad9d] hover:text-[#f0e8da]'
                 }`}
               >
                 {pos}
@@ -336,27 +336,27 @@ export function TeamDetailTab({
           </div>
           <div className="space-y-1.5">
             {filteredWaivers.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500">
+              <p className="py-6 text-center text-xs text-[#739282]">
                 No waiver wire players for this filter.
               </p>
             ) : (
               filteredWaivers.map((w, idx) => (
                 <div
                   key={`${w.playerId ?? w.name}-${idx}`}
-                  className="flex items-center justify-between rounded-lg border border-slate-800/60 bg-slate-950/60 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-lg border border-emerald-900/60 bg-[#081711]/75 px-3 py-2 text-xs"
                 >
                   <div className="flex items-center gap-2 overflow-hidden">
                     <PositionBadge position={w.position} />
                     <div className="truncate">
-                      <div className="truncate font-medium text-white">{w.name}</div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="truncate font-medium text-[#fbf5e8]">{w.name}</div>
+                      <div className="text-[10px] text-[#739282]">
                         {w.nflTeam ?? 'FA'}
                         {w.age ? ` · ${w.age.toFixed(1)}y` : ''}
                       </div>
                     </div>
                   </div>
                   <div className="shrink-0 text-right font-mono">
-                    <div className="font-semibold text-white">{formatValue(w.value)}</div>
+                    <div className="font-semibold text-[#fbf5e8]">{formatValue(w.value)}</div>
                     <div className={`text-[10px] ${deltaColorClass(w.trend30Day)}`}>
                       {formatDelta(w.trend30Day)}
                     </div>
@@ -375,7 +375,7 @@ function StatMini({
   label,
   value,
   sub,
-  valueClass = 'text-white',
+  valueClass = 'text-[#fbf5e8]',
 }: {
   label: string;
   value: string;
@@ -383,10 +383,10 @@ function StatMini({
   valueClass?: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2">
-      <div className="text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
+    <div className="rounded-xl border border-emerald-900/70 bg-[#081711]/80 px-3 py-2">
+      <div className="text-[10px] uppercase tracking-wider text-[#9ab5a7]">{label}</div>
       <div className={`mt-0.5 font-mono text-base font-bold ${valueClass}`}>{value}</div>
-      <div className="text-[10px] text-slate-500">{sub}</div>
+      <div className="text-[10px] text-[#739282]">{sub}</div>
     </div>
   );
 }
@@ -422,13 +422,13 @@ function AssetTable({
 
   return (
     <div>
-      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#9ab5a7]">
         {label}
       </div>
-      <div className="overflow-x-auto rounded-xl border border-slate-800/80 bg-slate-950/50">
+      <div className="overflow-x-auto rounded-xl border border-emerald-900/70 bg-[#081711]/70">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-500">
+            <tr className="border-b border-emerald-900/70 text-[10px] uppercase text-[#739282]">
               <th className="px-3 py-2 font-medium">
                 <SortHeader
                   label="Asset"
@@ -486,34 +486,34 @@ function AssetTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/50">
+          <tbody className="divide-y divide-emerald-900/50">
             {sortedRows.map((a) => (
               <tr
                 key={`${a.player_id}-${a.occurrence}`}
-                className="transition hover:bg-slate-800/30"
+                className="transition hover:bg-emerald-900/30"
               >
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2">
                     <PositionBadge position={a.player?.position ?? '—'} />
                     <div>
-                      <span className="font-medium text-white">
+                      <span className="font-medium text-[#fbf5e8]">
                         {a.player?.name ?? `#${a.player_id}`}
                       </span>
                       {a.player?.nfl_team ? (
-                        <span className="ml-1.5 text-[11px] text-slate-500">
+                        <span className="ml-1.5 text-[11px] text-[#739282]">
                           {a.player.nfl_team}
                         </span>
                       ) : null}
                     </div>
                   </div>
                 </td>
-                <td className="px-2 py-2 text-right font-mono text-slate-400">
+                <td className="px-2 py-2 text-right font-mono text-[#9ab5a7]">
                   {a.player?.age ? a.player.age.toFixed(1) : '—'}
                 </td>
-                <td className="px-2 py-2 text-right font-mono font-semibold text-white">
+                <td className="px-2 py-2 text-right font-mono font-semibold text-[#fbf5e8]">
                   {formatValue(a.dynasty_value)}
                 </td>
-                <td className="px-2 py-2 text-right font-mono text-slate-300">
+                <td className="px-2 py-2 text-right font-mono text-[#d8d0c0]">
                   {a.redraft_value > 0 ? formatValue(a.redraft_value) : '—'}
                 </td>
                 <td
@@ -521,7 +521,7 @@ function AssetTable({
                 >
                   {formatDelta(a.trend_30_day)}
                 </td>
-                <td className="px-3 py-2 text-right font-mono text-slate-400">
+                <td className="px-3 py-2 text-right font-mono text-[#9ab5a7]">
                   {a.position_rank ? `${a.player?.position ?? ''}${a.position_rank}` : '—'}
                 </td>
               </tr>

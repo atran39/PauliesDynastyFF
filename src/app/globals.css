@@ -2,34 +2,64 @@
 
 @theme inline {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Playfair Display", "Georgia", "Palatino Linotype", "Book Antiqua", Cambria, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
   color-scheme: dark;
+  --felt-bg: #07140f;
+  --felt-surface: #0c2017;
+  --felt-elevated: #112a1f;
+  --gold-accent: #d4af37;
+  --chianti-accent: #c83e4d;
+  --cream-ink: #f6efe2;
 }
 
 body {
-  background-color: #060a13;
-  color: #e2e8f0;
+  background-color: #07140f;
+  color: #f3ece0;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Custom subtle scrollbars */
+/* Subtle baize felt lighting & diamond weave texture */
+.felt-backdrop {
+  background-color: #07140f;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(212, 175, 55, 0.11), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 50% 35%, rgba(22, 101, 66, 0.24), transparent 72%),
+    radial-gradient(circle at 1px 1px, rgba(212, 175, 55, 0.035) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Classic Italian tricolore hairline accent */
+.tricolore-bar {
+  background: linear-gradient(
+    90deg,
+    #198754 0%,
+    #198754 33.33%,
+    #f6efe2 33.33%,
+    #f6efe2 66.66%,
+    #b92b3b 66.66%,
+    #b92b3b 100%
+  );
+}
+
+/* Warm brass & felt scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: #06110c;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #1f4232;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #8f7432;
 }

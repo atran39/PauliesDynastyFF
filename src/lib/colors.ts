@@ -1,25 +1,25 @@
-// 12 high-contrast, colorblind-conscious chart colors for the 12 league teams
+// 12 high-contrast casino-chip colors tuned for dark poker felt
 export const TEAM_PALETTE = [
-  '#38bdf8', // sky-400
-  '#f97316', // orange-500
-  '#34d399', // emerald-400
-  '#a78bfa', // violet-400
-  '#fb7185', // rose-400
-  '#facc15', // yellow-400
-  '#2dd4bf', // teal-400
-  '#60a5fa', // blue-400
-  '#f472b6', // pink-400
-  '#a3e635', // lime-400
-  '#fbbf24', // amber-400
-  '#c084fc', // purple-400
+  '#f0c75e', // casino gold
+  '#e85d6b', // chianti crimson
+  '#34d399', // baize emerald
+  '#5cc8ff', // riviera sky
+  '#f59e0b', // amaretto amber
+  '#c084fc', // royal plum
+  '#fb923c', // terracotta
+  '#2dd4bf', // seafoam teal
+  '#f472b6', // rosewood pink
+  '#a3e635', // olive lime
+  '#60a5fa', // sapphire chip
+  '#e2d5b8', // ivory cream
 ] as const;
 
 export const POSITION_COLORS: Record<string, string> = {
-  QB: '#fb7185',
-  RB: '#34d399',
-  WR: '#38bdf8',
-  TE: '#fbbf24',
-  PICK: '#a78bfa',
+  QB: '#e85d6b', // chianti red
+  RB: '#34d399', // emerald felt
+  WR: '#5cc8ff', // riviera blue
+  TE: '#f0c75e', // antique gold
+  PICK: '#c084fc', // royal purple chip
 };
 
 export function buildOwnerColorMap(owners: string[]): Record<string, string> {

@@ -387,7 +387,7 @@ export function ProductionTab({
 
   if (sleeperProduction.length === 0 && sleeperPlayerProduction.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-10 text-center text-sm text-slate-400">
+      <div className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-10 text-center text-sm text-[#9ab5a7]">
         No regular-season Sleeper starter production data available for this season yet.
       </div>
     );
@@ -401,13 +401,13 @@ export function ProductionTab({
     <div className="space-y-6">
       {/* SECTION 1: Scaled Pie Charts (or Stacked Bars) Across All 12 Teams */}
       {posTeams.length > 0 ? (
-        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                 Season Scoring Pies — Scaled by Total Points ({season}, Wks 1–{lastWeek})
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#9ab5a7]">
                 Each pie&apos;s area is proportional to total season starter points (dashed ring =
                 #1 scorer: {posTeams[0].owner} at {posTeams[0].total.toFixed(1)} pts) · Click any
                 team to inspect their detailed player pie below
@@ -416,14 +416,14 @@ export function ProductionTab({
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {overviewViz === 'pies' ? (
-                <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5">
                   <button
                     type="button"
                     onClick={() => setMiniPieMode('position')}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       miniPieMode === 'position'
-                        ? 'bg-sky-500/20 text-sky-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-amber-500/20 text-amber-200'
+                        : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                     }`}
                   >
                     By Position
@@ -433,22 +433,22 @@ export function ProductionTab({
                     onClick={() => setMiniPieMode('player')}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       miniPieMode === 'player'
-                        ? 'bg-sky-500/20 text-sky-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-amber-500/20 text-amber-200'
+                        : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                     }`}
                   >
                     By Player
                   </button>
                 </div>
               ) : (
-                <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5">
                   <button
                     type="button"
                     onClick={() => setPosChartMode('points')}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       posChartMode === 'points'
-                        ? 'bg-sky-500/20 text-sky-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-amber-500/20 text-amber-200'
+                        : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                     }`}
                   >
                     Total Pts
@@ -458,8 +458,8 @@ export function ProductionTab({
                     onClick={() => setPosChartMode('share')}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       posChartMode === 'share'
-                        ? 'bg-sky-500/20 text-sky-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-amber-500/20 text-amber-200'
+                        : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                     }`}
                   >
                     % Share
@@ -467,14 +467,14 @@ export function ProductionTab({
                 </div>
               )}
 
-              <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5">
                 <button
                   type="button"
                   onClick={() => setOverviewViz('pies')}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
                     overviewViz === 'pies'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#173829] text-[#fbf5e8]'
+                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                   }`}
                 >
                   Scaled Pies
@@ -484,8 +484,8 @@ export function ProductionTab({
                   onClick={() => setOverviewViz('bars')}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
                     overviewViz === 'bars'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#173829] text-[#fbf5e8]'
+                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                   }`}
                 >
                   Stacked Bars
@@ -495,7 +495,7 @@ export function ProductionTab({
           </div>
 
           {/* Position Color Legend */}
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-300">
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[#d8d0c0]">
             {(['QB', 'RB', 'WR', 'TE'] as const).map((pos) => (
               <span key={pos} className="inline-flex items-center gap-1.5">
                 <span
@@ -504,14 +504,14 @@ export function ProductionTab({
                 />
                 <span>
                   {pos}{' '}
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] text-[#739282]">
                     (avg {leagueAvg[pos]})
                   </span>
                 </span>
               </span>
             ))}
             {overviewViz === 'pies' ? (
-              <span className="inline-flex items-center gap-1.5 text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-[#9ab5a7]">
                 <span className="h-3 w-3 rounded-full border border-dashed border-slate-500" />
                 <span>#1 Scorer Scale ({posTeams[0].total.toFixed(0)} pts)</span>
               </span>
@@ -572,29 +572,29 @@ export function ProductionTab({
                     onClick={() => setSelectedOwner(team.owner)}
                     className={`cursor-pointer rounded-xl border p-3.5 transition ${
                       isSelected
-                        ? 'border-sky-500/70 bg-sky-950/25 shadow-lg shadow-sky-950/40'
-                        : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700'
+                        ? 'border-amber-400/70 bg-amber-950/25 shadow-lg shadow-black/40'
+                        : 'border-emerald-900/70 bg-[#081711]/75 hover:border-amber-500/30'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[10px] text-slate-500">
+                          <span className="font-mono text-[10px] text-[#739282]">
                             #{rankIdx + 1}
                           </span>
-                          <span className="truncate text-sm font-semibold text-white">
+                          <span className="truncate text-sm font-semibold text-[#fbf5e8]">
                             {team.owner}
                           </span>
                         </div>
-                        <div className="truncate text-[11px] text-slate-400">
+                        <div className="truncate text-[11px] text-[#9ab5a7]">
                           {team.team_name}
                         </div>
                       </div>
                       <div className="shrink-0 text-right font-mono">
-                        <div className="text-xs font-bold text-white">
+                        <div className="text-xs font-bold text-[#fbf5e8]">
                           {team.total.toFixed(1)}
                         </div>
-                        <div className="text-[10px] text-slate-400">{pctOfLeader}% of #1</div>
+                        <div className="text-[10px] text-[#9ab5a7]">{pctOfLeader}% of #1</div>
                       </div>
                     </div>
 
@@ -602,7 +602,7 @@ export function ProductionTab({
                     <div className="relative mx-auto mt-2 h-[146px] w-[146px]">
                       {/* Dashed reference ring matching #1 scoring team's outer radius */}
                       <div
-                        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-slate-700/80"
+                        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-amber-500/30"
                         style={{
                           width: MAX_MINI_PIE_RADIUS * 2,
                           height: MAX_MINI_PIE_RADIUS * 2,
@@ -619,7 +619,7 @@ export function ProductionTab({
                             innerRadius={innerRadius}
                             outerRadius={outerRadius}
                             paddingAngle={1.5}
-                            stroke="#060a13"
+                            stroke="#07140f"
                             strokeWidth={1.2}
                             isAnimationActive={false}
                           >
@@ -632,13 +632,13 @@ export function ProductionTab({
                               if (!active || !payload || payload.length === 0) return null;
                               const s = payload[0].payload as PieSliceDatum;
                               return (
-                                <div className="z-50 rounded-lg border border-slate-700 bg-slate-950/95 px-2.5 py-2 text-[11px] shadow-2xl">
-                                  <div className="font-semibold text-white">{s.name}</div>
-                                  <div className="mt-0.5 font-mono text-slate-300">
+                                <div className="z-50 rounded-lg border border-amber-500/40 bg-[#07150f]/95 px-2.5 py-2 text-[11px] shadow-2xl">
+                                  <div className="font-semibold text-[#fbf5e8]">{s.name}</div>
+                                  <div className="mt-0.5 font-mono text-[#d8d0c0]">
                                     {s.value.toFixed(1)} pts ({s.pct.toFixed(1)}%)
                                   </div>
                                   {s.starts ? (
-                                    <div className="font-mono text-[10px] text-slate-400">
+                                    <div className="font-mono text-[10px] text-[#9ab5a7]">
                                       {s.starts} starts · {(s.ppg ?? 0).toFixed(1)} PPG
                                     </div>
                                   ) : null}
@@ -651,22 +651,22 @@ export function ProductionTab({
                     </div>
 
                     {/* Compact bottom position summary */}
-                    <div className="mt-1 grid grid-cols-4 gap-1 border-t border-slate-800/70 pt-2 text-center font-mono text-[10px]">
+                    <div className="mt-1 grid grid-cols-4 gap-1 border-t border-emerald-900/60 pt-2 text-center font-mono text-[10px]">
                       <div>
                         <div className="text-rose-300">QB</div>
-                        <div className="text-slate-300">{team.qbPct.toFixed(0)}%</div>
+                        <div className="text-[#d8d0c0]">{team.qbPct.toFixed(0)}%</div>
                       </div>
                       <div>
                         <div className="text-emerald-300">RB</div>
-                        <div className="text-slate-300">{team.rbPct.toFixed(0)}%</div>
+                        <div className="text-[#d8d0c0]">{team.rbPct.toFixed(0)}%</div>
                       </div>
                       <div>
                         <div className="text-sky-300">WR</div>
-                        <div className="text-slate-300">{team.wrPct.toFixed(0)}%</div>
+                        <div className="text-[#d8d0c0]">{team.wrPct.toFixed(0)}%</div>
                       </div>
                       <div>
                         <div className="text-amber-300">TE</div>
-                        <div className="text-slate-300">{team.tePct.toFixed(0)}%</div>
+                        <div className="text-[#d8d0c0]">{team.tePct.toFixed(0)}%</div>
                       </div>
                     </div>
                   </div>
@@ -682,12 +682,12 @@ export function ProductionTab({
                     layout="vertical"
                     margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" horizontal={false} />
                     <XAxis
                       type="number"
                       domain={posChartMode === 'share' ? [0, 100] : ['auto', 'auto']}
-                      stroke="#64748b"
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      stroke="#5e8270"
+                      tick={{ fill: '#9ab5a7', fontSize: 11 }}
                       tickFormatter={(v: number) =>
                         posChartMode === 'share' ? `${v.toFixed(0)}%` : formatValue(v)
                       }
@@ -696,13 +696,13 @@ export function ProductionTab({
                       type="category"
                       dataKey="owner"
                       width={100}
-                      stroke="#64748b"
-                      tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                      stroke="#5e8270"
+                      tick={{ fill: '#e8decb', fontSize: 11 }}
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#020617',
-                        borderColor: '#334155',
+                        backgroundColor: '#07150f',
+                        borderColor: '#9c7d36',
                         borderRadius: '0.75rem',
                         fontSize: '12px',
                       }}
@@ -729,7 +729,7 @@ export function ProductionTab({
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                    <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
                       <th className="py-2 pr-2 font-medium">
                         <SortHeader
                           label="Owner"
@@ -776,7 +776,7 @@ export function ProductionTab({
                           onSort={togglePosTableSort}
                         />
                       </th>
-                      <th className="pl-2 py-2 font-medium text-white">
+                      <th className="pl-2 py-2 font-medium text-[#fbf5e8]">
                         <SortHeader
                           label="Total"
                           columnKey="total"
@@ -787,7 +787,7 @@ export function ProductionTab({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60 font-mono">
+                  <tbody className="divide-y divide-emerald-900/55 font-mono">
                     {sortedPosTeams.map((t) => {
                       const isSelected = activeOwner === t.owner;
                       return (
@@ -795,10 +795,10 @@ export function ProductionTab({
                           key={t.roster_id}
                           onClick={() => setSelectedOwner(t.owner)}
                           className={`cursor-pointer transition ${
-                            isSelected ? 'bg-sky-500/15' : 'hover:bg-slate-800/40'
+                            isSelected ? 'bg-amber-500/15' : 'hover:bg-emerald-900/35'
                           }`}
                         >
-                          <td className="py-2 pr-2 font-sans font-medium text-white">
+                          <td className="py-2 pr-2 font-sans font-medium text-[#fbf5e8]">
                             <span className="inline-flex items-center gap-1.5">
                               <span
                                 className="h-2 w-2 rounded-full"
@@ -816,14 +816,14 @@ export function ProductionTab({
                             ] as Array<[number, number]>
                           ).map(([pts, diff], idx) => (
                             <td key={idx} className="px-2 py-2 text-right">
-                              <div className="text-slate-200">{pts.toFixed(0)}</div>
+                              <div className="text-[#f0e8da]">{pts.toFixed(0)}</div>
                               <div className={`text-[10px] ${deltaColorClass(diff)}`}>
                                 {formatDelta(diff)}
                               </div>
                             </td>
                           ))}
                           <td className="pl-2 py-2 text-right">
-                            <div className="font-semibold text-white">{t.total.toFixed(1)}</div>
+                            <div className="font-semibold text-[#fbf5e8]">{t.total.toFixed(1)}</div>
                             <div
                               className={`text-[10px] ${deltaColorClass(
                                 t.total - leagueAvg.total
@@ -845,16 +845,16 @@ export function ProductionTab({
 
       {/* SECTION 2: Detailed Player Point Contributions (Pie or Bar + Table) */}
       {sleeperPlayerProduction.length > 0 ? (
-        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                 Player Point Contributions —{' '}
                 {activeOwner === 'ALL'
                   ? `League Top Scorers (${season})`
                   : `${activeOwner} (${selectedTeamPosSummary?.team_name ?? activeOwner})`}
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#9ab5a7]">
                 Breakdown of every player&apos;s share of season starter points
                 {playerVizMode === 'bar' && playerChartMode === 'stacked'
                   ? ' vs. points scored on the bench'
@@ -867,7 +867,7 @@ export function ProductionTab({
                 aria-label="Filter player production by team"
                 value={activeOwner}
                 onChange={(e) => setSelectedOwner(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-medium text-white focus:border-sky-500 focus:outline-none"
+                className="rounded-lg border border-amber-500/30 bg-[#07150f] px-2.5 py-1.5 font-medium text-[#fbf5e8] focus:border-amber-400 focus:outline-none"
               >
                 <option value="ALL">All League (Top Scorers)</option>
                 {posTeams.map((t) => (
@@ -877,7 +877,7 @@ export function ProductionTab({
                 ))}
               </select>
 
-              <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5">
                 {['ALL', 'QB', 'RB', 'WR', 'TE'].map((pos) => (
                   <button
                     key={pos}
@@ -885,8 +885,8 @@ export function ProductionTab({
                     onClick={() => setPosFilter(pos)}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       posFilter === pos
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#173829] text-[#fbf5e8]'
+                        : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                     }`}
                   >
                     {pos}
@@ -894,14 +894,14 @@ export function ProductionTab({
                 ))}
               </div>
 
-              <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5">
                 <button
                   type="button"
                   onClick={() => setPlayerVizMode('pie')}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
                     playerVizMode === 'pie'
-                      ? 'bg-sky-500/20 text-sky-300'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-amber-500/20 text-amber-200'
+                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                   }`}
                 >
                   Pie Chart
@@ -911,8 +911,8 @@ export function ProductionTab({
                   onClick={() => setPlayerVizMode('bar')}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
                     playerVizMode === 'bar'
-                      ? 'bg-sky-500/20 text-sky-300'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-amber-500/20 text-amber-200'
+                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                   }`}
                 >
                   Bar Chart
@@ -920,14 +920,14 @@ export function ProductionTab({
               </div>
 
               {playerVizMode === 'bar' ? (
-                <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5">
                   <button
                     type="button"
                     onClick={() => setPlayerChartMode('starter')}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       playerChartMode === 'starter'
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#173829] text-[#fbf5e8]'
+                        : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                     }`}
                   >
                     Starters
@@ -937,8 +937,8 @@ export function ProductionTab({
                     onClick={() => setPlayerChartMode('stacked')}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       playerChartMode === 'stacked'
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#173829] text-[#fbf5e8]'
+                        : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                     }`}
                   >
                     + Bench
@@ -965,24 +965,24 @@ export function ProductionTab({
                   onClick={() => setPosFilter((prev) => (prev === pos ? 'ALL' : pos))}
                   className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${
                     posFilter === pos
-                      ? 'border-sky-500/60 bg-sky-500/15'
-                      : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                      ? 'border-amber-400/60 bg-amber-500/15'
+                      : 'border-emerald-900/70 bg-[#081711]/75 hover:border-amber-500/30'
                   }`}
                 >
                   <PositionBadge position={pos} />
                   <div className="text-right font-mono">
-                    <div className="font-semibold text-white">{pts.toFixed(1)}</div>
-                    <div className="text-[10px] text-slate-400">{pct.toFixed(1)}%</div>
+                    <div className="font-semibold text-[#fbf5e8]">{pts.toFixed(1)}</div>
+                    <div className="text-[10px] text-[#9ab5a7]">{pct.toFixed(1)}%</div>
                   </div>
                 </button>
               ))}
-              <div className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2 text-xs">
-                <span className="font-semibold text-slate-300">TOTAL</span>
+              <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-[#07150f]/85 px-3 py-2 text-xs">
+                <span className="font-semibold text-[#d8d0c0]">TOTAL</span>
                 <div className="text-right font-mono">
-                  <div className="font-bold text-white">
+                  <div className="font-bold text-[#fbf5e8]">
                     {selectedTeamPosSummary.total.toFixed(1)}
                   </div>
-                  <div className="text-[10px] text-slate-400">Starter pts</div>
+                  <div className="text-[10px] text-[#9ab5a7]">Starter pts</div>
                 </div>
               </div>
             </div>
@@ -993,16 +993,16 @@ export function ProductionTab({
             <div className="mt-5 grid items-center gap-6 lg:grid-cols-5">
               <div className="relative h-[360px] w-full lg:col-span-3">
                 {spotlightPieData.slices.length === 0 ? (
-                  <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                  <div className="flex h-full items-center justify-center text-sm text-[#739282]">
                     No matching player scoring data for this filter.
                   </div>
                 ) : (
                   <>
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                      <div className="font-mono text-2xl font-bold text-white">
+                      <div className="font-mono text-2xl font-bold text-[#fbf5e8]">
                         {spotlightPieData.totalPts.toFixed(0)}
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-[#9ab5a7]">
                         {posFilter === 'ALL' ? 'Starter Pts' : `${posFilter} Starter Pts`}
                       </div>
                     </div>
@@ -1017,7 +1017,7 @@ export function ProductionTab({
                           innerRadius={82}
                           outerRadius={148}
                           paddingAngle={1.5}
-                          stroke="#060a13"
+                          stroke="#07140f"
                           strokeWidth={1.5}
                           isAnimationActive={false}
                         >
@@ -1030,26 +1030,26 @@ export function ProductionTab({
                             if (!active || !payload || payload.length === 0) return null;
                             const s = payload[0].payload as PieSliceDatum;
                             return (
-                              <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl">
+                              <div className="rounded-xl border border-amber-500/40 bg-[#07150f]/95 p-3 text-xs shadow-2xl">
                                 <div className="flex items-center gap-2">
                                   {s.position !== 'OTHER' ? (
                                     <PositionBadge position={s.position} />
                                   ) : null}
-                                  <span className="font-semibold text-white">{s.name}</span>
+                                  <span className="font-semibold text-[#fbf5e8]">{s.name}</span>
                                 </div>
                                 <div className="mt-1.5 space-y-0.5 font-mono">
-                                  <div className="text-white">
+                                  <div className="text-[#fbf5e8]">
                                     <strong>{s.value.toFixed(1)} pts</strong> ({s.pct.toFixed(1)}%
                                     of slice total)
                                   </div>
                                   {s.starts ? (
-                                    <div className="text-slate-300">
+                                    <div className="text-[#d8d0c0]">
                                       {s.starts} starts · {(s.ppg ?? 0).toFixed(1)} PPG · Best:{' '}
                                       {(s.bestWeek ?? 0).toFixed(1)}
                                     </div>
                                   ) : null}
                                   {s.benchPts !== undefined ? (
-                                    <div className="text-slate-400">
+                                    <div className="text-[#9ab5a7]">
                                       Bench Pts: {s.benchPts.toFixed(1)}
                                     </div>
                                   ) : null}
@@ -1069,18 +1069,18 @@ export function ProductionTab({
                 {spotlightPieData.slices.map((s, idx) => (
                   <div
                     key={`leg-${s.name}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/60 bg-slate-950/60 px-3 py-1.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-emerald-900/60 bg-[#081711]/75 px-3 py-1.5 text-xs"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-sm"
                         style={{ backgroundColor: s.fill }}
                       />
-                      <span className="truncate font-medium text-slate-200">{s.name}</span>
+                      <span className="truncate font-medium text-[#f0e8da]">{s.name}</span>
                     </div>
                     <div className="shrink-0 font-mono">
-                      <span className="font-semibold text-white">{s.value.toFixed(1)}</span>
-                      <span className="ml-1.5 text-[11px] text-slate-400">
+                      <span className="font-semibold text-[#fbf5e8]">{s.value.toFixed(1)}</span>
+                      <span className="ml-1.5 text-[11px] text-[#9ab5a7]">
                         ({s.pct.toFixed(1)}%)
                       </span>
                     </div>
@@ -1091,7 +1091,7 @@ export function ProductionTab({
           ) : (
             <div className="mt-5 h-[420px] w-full">
               {topPlayerChartData.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                <div className="flex h-full items-center justify-center text-sm text-[#739282]">
                   No matching player scoring data for this filter.
                 </div>
               ) : (
@@ -1101,45 +1101,45 @@ export function ProductionTab({
                     layout="vertical"
                     margin={{ top: 4, right: 24, left: 12, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" horizontal={false} />
                     <XAxis
                       type="number"
-                      stroke="#64748b"
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      stroke="#5e8270"
+                      tick={{ fill: '#9ab5a7', fontSize: 11 }}
                     />
                     <YAxis
                       type="category"
                       dataKey="chartLabel"
                       width={activeOwner === 'ALL' ? 185 : 145}
-                      stroke="#64748b"
-                      tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                      stroke="#5e8270"
+                      tick={{ fill: '#e8decb', fontSize: 11 }}
                     />
                     <Tooltip
                       content={({ active, payload }) => {
                         if (!active || !payload || payload.length === 0) return null;
                         const row = payload[0].payload as (typeof topPlayerChartData)[number];
                         return (
-                          <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl">
+                          <div className="rounded-xl border border-amber-500/40 bg-[#07150f]/95 p-3 text-xs shadow-2xl">
                             <div className="flex items-center gap-2">
                               <PositionBadge position={row.position} />
-                              <span className="font-semibold text-white">{row.player_name}</span>
+                              <span className="font-semibold text-[#fbf5e8]">{row.player_name}</span>
                               {row.nfl_team ? (
-                                <span className="text-slate-400">{row.nfl_team}</span>
+                                <span className="text-[#9ab5a7]">{row.nfl_team}</span>
                               ) : null}
                             </div>
-                            <div className="mt-1 text-[11px] text-slate-400">
+                            <div className="mt-1 text-[11px] text-[#9ab5a7]">
                               {row.team_name} (@{row.owner})
                             </div>
                             <div className="mt-2 space-y-0.5 font-mono">
-                              <div className="text-white">
+                              <div className="text-[#fbf5e8]">
                                 Starter Pts: <strong>{row.starter_points.toFixed(1)}</strong> (
                                 {row.sharePct.toFixed(1)}% of team)
                               </div>
-                              <div className="text-slate-300">
+                              <div className="text-[#d8d0c0]">
                                 Starts: {row.starts} · PPG: {row.ppg.toFixed(1)} · Best:{' '}
                                 {row.max_week_points.toFixed(1)}
                               </div>
-                              <div className="text-slate-400">
+                              <div className="text-[#9ab5a7]">
                                 Bench Pts: {row.bench_points.toFixed(1)}
                               </div>
                             </div>
@@ -1166,7 +1166,7 @@ export function ProductionTab({
                         dataKey="bench_points"
                         name="Bench Points"
                         stackId="pts"
-                        fill="#334155"
+                        fill="#244234"
                         radius={[0, 4, 4, 0]}
                         isAnimationActive={false}
                       />
@@ -1178,10 +1178,10 @@ export function ProductionTab({
           )}
 
           {/* Detailed Player Scoring Table */}
-          <div className="mt-5 overflow-x-auto rounded-xl border border-slate-800/80 bg-slate-950/50">
+          <div className="mt-5 overflow-x-auto rounded-xl border border-emerald-900/70 bg-[#081711]/70">
             <table className="w-full min-w-[700px] text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
                   <th className="px-3 py-2 font-medium">
                     <SortHeader
                       label="Player"
@@ -1213,7 +1213,7 @@ export function ProductionTab({
                       onSort={togglePlayerTableSort}
                     />
                   </th>
-                  <th className="px-2 py-2 font-medium text-white">
+                  <th className="px-2 py-2 font-medium text-[#fbf5e8]">
                     <SortHeader
                       label="Starter Pts"
                       columnKey="starter_points"
@@ -1249,7 +1249,7 @@ export function ProductionTab({
                       onSort={togglePlayerTableSort}
                     />
                   </th>
-                  <th className="px-3 py-2 font-medium text-slate-400">
+                  <th className="px-3 py-2 font-medium text-[#9ab5a7]">
                     <SortHeader
                       label="Bench Pts"
                       columnKey="bench_points"
@@ -1260,29 +1260,29 @@ export function ProductionTab({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-emerald-900/55">
                 {sortedPlayerTableRows.slice(0, 30).map((r) => (
                   <tr
                     key={`${r.roster_id}-${r.sleeper_player_id}`}
-                    className="hover:bg-slate-800/30"
+                    className="hover:bg-emerald-900/30"
                   >
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <PositionBadge position={r.position} />
-                        <span className="font-medium text-white">{r.player_name}</span>
+                        <span className="font-medium text-[#fbf5e8]">{r.player_name}</span>
                         {r.nfl_team ? (
-                          <span className="text-[11px] text-slate-500">{r.nfl_team}</span>
+                          <span className="text-[11px] text-[#739282]">{r.nfl_team}</span>
                         ) : null}
                       </div>
                     </td>
                     {activeOwner === 'ALL' ? (
-                      <td className="px-2 py-2 text-slate-300">{r.owner}</td>
+                      <td className="px-2 py-2 text-[#d8d0c0]">{r.owner}</td>
                     ) : null}
-                    <td className="px-2 py-2 text-right font-mono text-slate-300">{r.starts}</td>
-                    <td className="px-2 py-2 text-right font-mono font-semibold text-white">
+                    <td className="px-2 py-2 text-right font-mono text-[#d8d0c0]">{r.starts}</td>
+                    <td className="px-2 py-2 text-right font-mono font-semibold text-[#fbf5e8]">
                       {r.starter_points.toFixed(1)}
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-slate-300">
+                    <td className="px-2 py-2 text-right font-mono text-[#d8d0c0]">
                       {r.starts > 0 ? r.ppg.toFixed(1) : '—'}
                     </td>
                     <td className="px-2 py-2 text-right font-mono text-sky-300">
@@ -1291,7 +1291,7 @@ export function ProductionTab({
                     <td className="px-2 py-2 text-right font-mono text-emerald-300">
                       {r.max_week_points > 0 ? r.max_week_points.toFixed(1) : '—'}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono text-slate-400">
+                    <td className="px-3 py-2 text-right font-mono text-[#9ab5a7]">
                       {r.bench_points.toFixed(1)}
                     </td>
                   </tr>
@@ -1305,20 +1305,20 @@ export function ProductionTab({
       {/* SECTION 3: Yards vs. Touchdowns Scatter + Linear Regression */}
       {sleeperProduction.length > 0 ? (
         <>
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+          <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-white">
+                <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                   Starter Yards vs. Touchdowns — {season} Regular Season (Weeks 1–
                   {sleeperProduction[0].last_scored_week})
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#9ab5a7]">
                   Passing + rushing + receiving stats from actual weekly starting lineups · Above
                   trendline = TD efficiency; below = positive TD regression candidate
                 </p>
               </div>
               {regression ? (
-                <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-300">
+                <div className="rounded-lg border border-emerald-900/80 bg-[#07150f] px-3 py-1.5 font-mono text-xs text-[#d8d0c0]">
                   R² = {regression.rSquared.toFixed(3)} · {(regression.slope * 1000).toFixed(2)} TDs
                   / 1,000 yds
                 </div>
@@ -1328,20 +1328,20 @@ export function ProductionTab({
             <div className="mt-4 h-[400px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 24, right: 32, bottom: 24, left: 12 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" />
                   <XAxis
                     type="number"
                     dataKey="total_yards"
                     name="Total Yards"
                     domain={xDomain}
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
+                    stroke="#5e8270"
+                    tick={{ fill: '#9ab5a7', fontSize: 11 }}
                     tickFormatter={(v: number) => `${(v / 1000).toFixed(1)}k`}
                     label={{
                       value: 'Starter Total Yards (Pass + Rush + Rec)',
                       position: 'insideBottom',
                       offset: -12,
-                      fill: '#94a3b8',
+                      fill: '#9ab5a7',
                       fontSize: 11,
                     }}
                   />
@@ -1350,13 +1350,13 @@ export function ProductionTab({
                     dataKey="total_tds"
                     name="Total TDs"
                     domain={yDomain}
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
+                    stroke="#5e8270"
+                    tick={{ fill: '#9ab5a7', fontSize: 11 }}
                     label={{
                       value: 'Starter Total Touchdowns',
                       angle: -90,
                       position: 'insideLeft',
-                      fill: '#94a3b8',
+                      fill: '#9ab5a7',
                       fontSize: 11,
                     }}
                   />
@@ -1377,16 +1377,16 @@ export function ProductionTab({
                       const row = payload[0].payload as (typeof enriched)[number];
                       if (!row || !('team_name' in row)) return null;
                       return (
-                        <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl">
-                          <div className="font-semibold text-white">{row.team_name}</div>
+                        <div className="rounded-xl border border-amber-500/40 bg-[#07150f]/95 p-3 text-xs shadow-2xl">
+                          <div className="font-semibold text-[#fbf5e8]">{row.team_name}</div>
                           {row.owner ? (
-                            <div className="mb-1.5 text-slate-400">@{row.owner}</div>
+                            <div className="mb-1.5 text-[#9ab5a7]">@{row.owner}</div>
                           ) : null}
                           <div className="space-y-0.5 font-mono">
                             <div>Total Yards: {formatValue(row.total_yards)}</div>
                             <div>Total TDs: {formatDecimal(row.total_tds, 0)}</div>
                             {row.expectedTds !== null ? (
-                              <div className="text-slate-400">
+                              <div className="text-[#9ab5a7]">
                                 Expected TDs: {row.expectedTds.toFixed(1)}
                               </div>
                             ) : null}
@@ -1414,7 +1414,7 @@ export function ProductionTab({
                       <Cell
                         key={row.roster_id}
                         fill={(row.owner && colorMap[row.owner]) || '#38bdf8'}
-                        stroke="#0f172a"
+                        stroke="#07140f"
                         strokeWidth={1.5}
                       />
                     ))}
@@ -1422,7 +1422,7 @@ export function ProductionTab({
                       dataKey="label"
                       position="top"
                       offset={8}
-                      fill="#cbd5e1"
+                      fill="#e8decb"
                       fontSize={10}
                     />
                   </Scatter>
@@ -1437,7 +1437,7 @@ export function ProductionTab({
                   key={row.roster_id}
                   type="button"
                   onClick={() => row.owner && onSelectTeam(row.owner)}
-                  className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white"
+                  className="inline-flex items-center gap-1.5 text-[#d8d0c0] hover:text-[#fbf5e8]"
                 >
                   <span
                     className="h-2.5 w-2.5 rounded-full"
@@ -1497,14 +1497,14 @@ function YardsBreakdownTable<
   );
 
   return (
-    <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-      <h2 className="mb-3 text-lg font-semibold text-white">
+    <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+      <h2 className="mb-3 font-serif text-lg font-semibold text-[#fbf5e8]">
         Starter Yards &amp; TDs Breakdown ({season}, Weeks 1–{lastWeek})
       </h2>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+            <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
               <th className="py-2 pr-3 font-medium">
                 <SortHeader
                   label="Team"
@@ -1542,7 +1542,7 @@ function YardsBreakdownTable<
                   onSort={toggleSort}
                 />
               </th>
-              <th className="px-2 py-2 font-medium text-white">
+              <th className="px-2 py-2 font-medium text-[#fbf5e8]">
                 <SortHeader
                   label="Total Yds"
                   columnKey="total_yards"
@@ -1578,7 +1578,7 @@ function YardsBreakdownTable<
                   onSort={toggleSort}
                 />
               </th>
-              <th className="px-2 py-2 font-medium text-white">
+              <th className="px-2 py-2 font-medium text-[#fbf5e8]">
                 <SortHeader
                   label="Total TDs"
                   columnKey="total_tds"
@@ -1598,39 +1598,39 @@ function YardsBreakdownTable<
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60 font-mono">
+          <tbody className="divide-y divide-emerald-900/55 font-mono">
             {sortedRows.map((r) => (
               <tr
                 key={r.roster_id}
                 onClick={() => r.owner && onSelectTeam(r.owner)}
-                className="cursor-pointer transition hover:bg-slate-800/40"
+                className="cursor-pointer transition hover:bg-emerald-900/35"
               >
                 <td className="py-2.5 pr-3 font-sans">
-                  <div className="font-medium text-white">{r.team_name}</div>
-                  {r.owner ? <div className="text-[11px] text-slate-400">@{r.owner}</div> : null}
+                  <div className="font-medium text-[#fbf5e8]">{r.team_name}</div>
+                  {r.owner ? <div className="text-[11px] text-[#9ab5a7]">@{r.owner}</div> : null}
                 </td>
-                <td className="px-2 py-2.5 text-right text-slate-300">
+                <td className="px-2 py-2.5 text-right text-[#d8d0c0]">
                   {formatValue(r.pass_yards)}
                 </td>
-                <td className="px-2 py-2.5 text-right text-slate-300">
+                <td className="px-2 py-2.5 text-right text-[#d8d0c0]">
                   {formatValue(r.rush_yards)}
                 </td>
-                <td className="px-2 py-2.5 text-right text-slate-300">
+                <td className="px-2 py-2.5 text-right text-[#d8d0c0]">
                   {formatValue(r.rec_yards)}
                 </td>
-                <td className="px-2 py-2.5 text-right font-semibold text-white">
+                <td className="px-2 py-2.5 text-right font-semibold text-[#fbf5e8]">
                   {formatValue(r.total_yards)}
                 </td>
-                <td className="px-2 py-2.5 text-right text-slate-300">
+                <td className="px-2 py-2.5 text-right text-[#d8d0c0]">
                   {formatDecimal(r.pass_tds, 0)}
                 </td>
-                <td className="px-2 py-2.5 text-right text-slate-300">
+                <td className="px-2 py-2.5 text-right text-[#d8d0c0]">
                   {formatDecimal(r.rush_tds, 0)}
                 </td>
-                <td className="px-2 py-2.5 text-right text-slate-300">
+                <td className="px-2 py-2.5 text-right text-[#d8d0c0]">
                   {formatDecimal(r.rec_tds, 0)}
                 </td>
-                <td className="px-2 py-2.5 text-right font-semibold text-white">
+                <td className="px-2 py-2.5 text-right font-semibold text-[#fbf5e8]">
                   {formatDecimal(r.total_tds, 0)}
                 </td>
                 <td

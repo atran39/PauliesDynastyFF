@@ -162,10 +162,10 @@ export function TenuresTradeTab({
   return (
     <div className="space-y-6">
       {/* Scope Switcher + Explainer */}
-      <section className="rounded-2xl border border-sky-500/25 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-sky-950/30 p-5 shadow-xl">
+      <section className="rounded-2xl border border-amber-400/30 bg-gradient-to-br from-[#122c20]/95 via-[#0c2017]/90 to-[#36141d]/50 p-5 shadow-xl">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#fbf5e8]">
               <HelpCircle className="h-4 w-4 text-sky-400" />
               <span>
                 {scope === 'full'
@@ -174,38 +174,38 @@ export function TenuresTradeTab({
               </span>
             </div>
             {scope === 'full' ? (
-              <p className="max-w-3xl text-xs leading-relaxed text-slate-300">
+              <p className="max-w-3xl text-xs leading-relaxed text-[#d8d0c0]">
                 Powered by complete Sleeper trade transactions ({fullSummary.totalTrades} deals,{' '}
                 {fullSummary.tradesWithPicks} including draft picks). Future picks are valued at
                 FantasyCalc market value on trade day vs. today; already-drafted{' '}
-                <strong className="text-white">2026 picks resolve to the exact rookie drafted</strong>
+                <strong className="text-[#fbf5e8]">2026 picks resolve to the exact rookie drafted</strong>
                 . <span className="font-semibold text-sky-300">Sell Alpha</span> = value saved on
                 assets sent away;{' '}
                 <span className="font-semibold text-violet-300">Buy Alpha</span> = value gained on
                 assets acquired;{' '}
-                <strong className="text-white">Net Swing (Sell + Buy)</strong> = post-trade timing
+                <strong className="text-[#fbf5e8]">Net Swing (Sell + Buy)</strong> = post-trade timing
                 alpha (strictly zero-sum across the league).
               </p>
             ) : (
-              <p className="max-w-3xl text-xs leading-relaxed text-slate-300">
+              <p className="max-w-3xl text-xs leading-relaxed text-[#d8d0c0]">
                 Tracks individual player transfers across consecutive snapshots (excluding draft
                 picks). <span className="font-semibold text-sky-300">Sell Alpha</span> = value at
                 trade minus value after;{' '}
                 <span className="font-semibold text-violet-300">Buy Alpha</span> = value after
                 minus value at trade;{' '}
-                <strong className="text-white">Combined Net Alpha</strong> is strictly zero-sum.
+                <strong className="text-[#fbf5e8]">Combined Net Alpha</strong> is strictly zero-sum.
               </p>
             )}
           </div>
 
-          <div className="inline-flex shrink-0 rounded-xl border border-slate-700/80 bg-slate-950 p-1 text-xs">
+          <div className="inline-flex shrink-0 rounded-xl border border-amber-500/30 bg-[#07150f] p-1 text-xs">
             <button
               type="button"
               onClick={() => setScope('full')}
               className={`rounded-lg px-3 py-1.5 font-medium transition ${
                 scope === 'full'
-                  ? 'bg-sky-500/20 text-sky-200 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500/20 text-amber-100 shadow-sm'
+                  : 'text-[#9ab5a7] hover:text-[#f0e8da]'
               }`}
             >
               Players + Picks ({fullSummary.totalTrades})
@@ -215,8 +215,8 @@ export function TenuresTradeTab({
               onClick={() => setScope('players')}
               className={`rounded-lg px-3 py-1.5 font-medium transition ${
                 scope === 'players'
-                  ? 'bg-sky-500/20 text-sky-200 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500/20 text-amber-100 shadow-sm'
+                  : 'text-[#9ab5a7] hover:text-[#f0e8da]'
               }`}
             >
               Players Only
@@ -229,23 +229,23 @@ export function TenuresTradeTab({
         <>
           {/* Pick-Inclusive Trade Leaderboard & Chart */}
           <div className="grid gap-6 xl:grid-cols-2">
-            <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+            <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
               <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 className="text-lg font-semibold text-white">
+                  <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                     {fullChartMetric === 'sell_buy'
                       ? 'Sell Alpha vs. Buy Alpha (Players + Picks)'
                       : fullChartMetric === 'net_alpha'
                       ? 'Post-Trade Timing Swing (Net Alpha)'
                       : 'Cumulative Hindsight Trade Value (Today)'}
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-[#9ab5a7]">
                     {fullChartMetric === 'net_now'
                       ? 'Total value of assets acquired today minus assets sent away today'
                       : 'Includes players, future draft picks, and resolved 2026 rookies'}
                   </p>
                 </div>
-                <div className="inline-flex shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-[11px]">
+                <div className="inline-flex shrink-0 rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5 text-[11px]">
                   {(
                     [
                       { id: 'sell_buy', label: 'Sell vs Buy' },
@@ -259,8 +259,8 @@ export function TenuresTradeTab({
                       onClick={() => setFullChartMetric(m.id)}
                       className={`rounded-md px-2 py-1 font-medium transition ${
                         fullChartMetric === m.id
-                          ? 'bg-sky-500/20 text-sky-300'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-amber-500/20 text-amber-200'
+                          : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                       }`}
                     >
                       {m.label}
@@ -276,25 +276,25 @@ export function TenuresTradeTab({
                     layout="vertical"
                     margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" horizontal={false} />
                     <XAxis
                       type="number"
-                      stroke="#64748b"
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      stroke="#5e8270"
+                      tick={{ fill: '#9ab5a7', fontSize: 11 }}
                       tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                     />
                     <YAxis
                       type="category"
                       dataKey="owner"
                       width={100}
-                      stroke="#64748b"
-                      tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                      stroke="#5e8270"
+                      tick={{ fill: '#e8decb', fontSize: 11 }}
                     />
-                    <ReferenceLine x={0} stroke="#64748b" />
+                    <ReferenceLine x={0} stroke="#5e8270" />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#020617',
-                        borderColor: '#334155',
+                        backgroundColor: '#07150f',
+                        borderColor: '#9c7d36',
                         borderRadius: '0.75rem',
                         fontSize: '12px',
                       }}
@@ -334,17 +334,17 @@ export function TenuresTradeTab({
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-              <h2 className="text-lg font-semibold text-white">
+            <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+              <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                 Full-Deal Trade Leaderboard (Players + Picks)
               </h2>
-              <p className="mb-4 text-xs text-slate-400">
+              <p className="mb-4 text-xs text-[#9ab5a7]">
                 Click any manager to filter the trade ledger below · Click headers to sort
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-400">
+                    <tr className="border-b border-emerald-900/70 text-[10px] uppercase text-[#9ab5a7]">
                       <th className="py-2 pr-2 font-medium">
                         <SortHeader
                           label="Owner"
@@ -402,7 +402,7 @@ export function TenuresTradeTab({
                           onSort={handleFullSort}
                         />
                       </th>
-                      <th className="pl-1.5 py-2 font-medium text-white">
+                      <th className="pl-1.5 py-2 font-medium text-[#fbf5e8]">
                         <SortHeader
                           label="Net Swing"
                           title="Post-trade timing swing: Today - At Trade = Sell Alpha + Buy Alpha"
@@ -414,7 +414,7 @@ export function TenuresTradeTab({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60 font-mono">
+                  <tbody className="divide-y divide-emerald-900/55 font-mono">
                     {sortedFullLeaderboard.map((row: FullTradeLeader) => {
                       const isFiltered = ledgerOwner === row.owner;
                       return (
@@ -424,13 +424,13 @@ export function TenuresTradeTab({
                             setLedgerOwner((prev) => (prev === row.owner ? 'ALL' : row.owner))
                           }
                           className={`cursor-pointer transition ${
-                            isFiltered ? 'bg-sky-500/15' : 'hover:bg-slate-800/40'
+                            isFiltered ? 'bg-amber-500/15' : 'hover:bg-emerald-900/35'
                           }`}
                         >
-                          <td className="py-2.5 pr-2 font-sans font-medium text-white">
+                          <td className="py-2.5 pr-2 font-sans font-medium text-[#fbf5e8]">
                             {row.owner}
                           </td>
-                          <td className="px-1.5 py-2.5 text-right text-slate-400">{row.trades}</td>
+                          <td className="px-1.5 py-2.5 text-right text-[#9ab5a7]">{row.trades}</td>
                           <td
                             className={`px-1.5 py-2.5 text-right ${deltaColorClass(
                               row.netAtTrade
@@ -472,13 +472,13 @@ export function TenuresTradeTab({
           </div>
 
           {/* Full Trade Ledger (Players + Picks) */}
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+          <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-white">
+                <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                   Complete Trade Ledger ({filteredLedger.length} Deals)
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#9ab5a7]">
                   Side-by-side breakdown of every player, future pick, and resolved 2026 rookie
                 </p>
               </div>
@@ -487,7 +487,7 @@ export function TenuresTradeTab({
                   aria-label="Filter trade ledger by manager"
                   value={ledgerOwner}
                   onChange={(e) => setLedgerOwner(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-200 focus:border-sky-500 focus:outline-none"
+                  className="rounded-lg border border-amber-500/30 bg-[#07150f] px-2.5 py-1.5 text-[#f0e8da] focus:border-amber-400 focus:outline-none"
                 >
                   <option value="ALL">All Managers</option>
                   {owners.map((o) => (
@@ -502,7 +502,7 @@ export function TenuresTradeTab({
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition ${
                     picksOnly
                       ? 'border-violet-500/50 bg-violet-500/15 text-violet-200'
-                      : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+                      : 'border-amber-500/30 bg-[#07150f] text-[#9ab5a7] hover:text-[#f0e8da]'
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
@@ -517,14 +517,14 @@ export function TenuresTradeTab({
                 return (
                   <div
                     key={tr.transaction_id}
-                    className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-4"
+                    className="rounded-xl border border-emerald-900/70 bg-[#081711]/75 p-4"
                   >
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 pb-2 text-xs">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-emerald-900/60 pb-2 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-white">
+                        <span className="font-semibold text-[#fbf5e8]">
                           {formatFullDate(tr.trade_date)}
                         </span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                        <span className="rounded bg-[#153325] px-1.5 py-0.5 font-mono text-[10px] text-[#d8d0c0]">
                           {tr.season} · Wk {tr.week}
                         </span>
                         {tr.has_picks ? (
@@ -547,21 +547,21 @@ export function TenuresTradeTab({
                           key={`${tr.transaction_id}-${side.roster_id}`}
                           className={`rounded-lg border p-3 ${
                             ledgerOwner === side.owner
-                              ? 'border-sky-500/40 bg-sky-950/15'
-                              : 'border-slate-800/70 bg-slate-900/50'
+                              ? 'border-amber-400/45 bg-amber-950/20'
+                              : 'border-emerald-900/80 bg-[#0d2219]/75'
                           }`}
                         >
                           <div className="mb-2 flex items-center justify-between gap-2">
                             <div>
-                              <span className="text-xs font-semibold text-white">
+                              <span className="text-xs font-semibold text-[#fbf5e8]">
                                 {side.owner} received
                               </span>
-                              <span className="ml-1.5 text-[11px] text-slate-500">
+                              <span className="ml-1.5 text-[11px] text-[#739282]">
                                 ({side.team_name})
                               </span>
                             </div>
                             <div className="flex items-center gap-2 font-mono text-[11px]">
-                              <span className="text-slate-400" title="Net value on trade day">
+                              <span className="text-[#9ab5a7]" title="Net value on trade day">
                                 Day 0: {formatDelta(side.netAtTrade)}
                               </span>
                               <span
@@ -575,7 +575,7 @@ export function TenuresTradeTab({
 
                           <div className="space-y-1.5">
                             {side.acquired.length === 0 ? (
-                              <div className="text-[11px] text-slate-500 italic">FAAB / Cash</div>
+                              <div className="text-[11px] text-[#739282] italic">FAAB / Cash</div>
                             ) : (
                               side.acquired.map((asset, idx) => (
                                 <div
@@ -586,15 +586,15 @@ export function TenuresTradeTab({
                                     <PositionBadge
                                       position={asset.kind === 'pick' ? 'PICK' : asset.position}
                                     />
-                                    <span className="truncate text-slate-200">{asset.name}</span>
+                                    <span className="truncate text-[#f0e8da]">{asset.name}</span>
                                     {asset.kind === 'pick' && asset.resolvedPosition ? (
-                                      <span className="text-[10px] text-slate-500">
+                                      <span className="text-[10px] text-[#739282]">
                                         {asset.resolvedPosition}
                                       </span>
                                     ) : null}
                                   </div>
                                   <div className="shrink-0 font-mono text-[11px]">
-                                    <span className="text-slate-400">
+                                    <span className="text-[#9ab5a7]">
                                       {formatValue(asset.valueAtTrade)} →{' '}
                                       {formatValue(asset.valueNow)}
                                     </span>
@@ -623,7 +623,7 @@ export function TenuresTradeTab({
         <>
           {/* Players-Only View Toggle */}
           <div className="flex justify-end">
-            <div className="inline-flex rounded-xl border border-slate-700/80 bg-slate-950 p-1 text-xs">
+            <div className="inline-flex rounded-xl border border-amber-500/30 bg-[#07150f] p-1 text-xs">
               {(
                 [
                   { id: 'combined', label: 'Combined (Net)' },
@@ -637,8 +637,8 @@ export function TenuresTradeTab({
                   onClick={() => setTradeView(opt.id)}
                   className={`rounded-lg px-3 py-1.5 font-medium transition ${
                     tradeView === opt.id
-                      ? 'bg-sky-500/20 text-sky-200 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-amber-500/20 text-amber-100 shadow-sm'
+                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                   }`}
                 >
                   {opt.label}
@@ -650,11 +650,11 @@ export function TenuresTradeTab({
           {tradeView === 'combined' ? (
             <>
               <div className="grid gap-6 xl:grid-cols-2">
-                <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-                  <h2 className="text-lg font-semibold text-white">
+                <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+                  <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                     Sell Alpha vs. Buy Alpha (Players Only)
                   </h2>
-                  <p className="mb-4 text-xs text-slate-400">
+                  <p className="mb-4 text-xs text-[#9ab5a7]">
                     Ordered by Net Trade Alpha (Sell + Buy) · Zero-sum across all player transfers
                   </p>
                   <div className="h-[370px] w-full">
@@ -664,25 +664,25 @@ export function TenuresTradeTab({
                         layout="vertical"
                         margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" horizontal={false} />
                         <XAxis
                           type="number"
-                          stroke="#64748b"
-                          tick={{ fill: '#94a3b8', fontSize: 11 }}
+                          stroke="#5e8270"
+                          tick={{ fill: '#9ab5a7', fontSize: 11 }}
                           tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                         />
                         <YAxis
                           type="category"
                           dataKey="owner"
                           width={100}
-                          stroke="#64748b"
-                          tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                          stroke="#5e8270"
+                          tick={{ fill: '#e8decb', fontSize: 11 }}
                         />
-                        <ReferenceLine x={0} stroke="#64748b" />
+                        <ReferenceLine x={0} stroke="#5e8270" />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#020617',
-                            borderColor: '#334155',
+                            backgroundColor: '#07150f',
+                            borderColor: '#9c7d36',
                             borderRadius: '0.75rem',
                             fontSize: '12px',
                           }}
@@ -696,17 +696,17 @@ export function TenuresTradeTab({
                   </div>
                 </section>
 
-                <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-                  <h2 className="text-lg font-semibold text-white">
+                <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+                  <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
                     Player-Only Trade Alpha Leaderboard
                   </h2>
-                  <p className="mb-4 text-xs text-slate-400">
+                  <p className="mb-4 text-xs text-[#9ab5a7]">
                     Click column headers to sort by Net, Sell, Buy, or Volume
                   </p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                        <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
                           <th className="py-2 pr-2 font-medium">
                             <SortHeader
                               label="Owner"
@@ -744,7 +744,7 @@ export function TenuresTradeTab({
                               onSort={handleCombinedSort}
                             />
                           </th>
-                          <th className="pl-2 py-2 font-medium text-white">
+                          <th className="pl-2 py-2 font-medium text-[#fbf5e8]">
                             <SortHeader
                               label="Net Alpha"
                               columnKey="netAlpha"
@@ -755,13 +755,13 @@ export function TenuresTradeTab({
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/60 font-mono">
+                      <tbody className="divide-y divide-emerald-900/55 font-mono">
                         {sortedCombined.map((row: CombinedTradeAlphaLeader) => (
-                          <tr key={row.owner} className="hover:bg-slate-800/30">
-                            <td className="py-2.5 pr-2 font-sans font-medium text-white">
+                          <tr key={row.owner} className="hover:bg-emerald-900/30">
+                            <td className="py-2.5 pr-2 font-sans font-medium text-[#fbf5e8]">
                               {row.owner}
                             </td>
-                            <td className="px-2 py-2.5 text-right text-slate-400">
+                            <td className="px-2 py-2.5 text-right text-[#9ab5a7]">
                               {row.sells} / {row.buys}
                             </td>
                             <td
@@ -861,13 +861,13 @@ export function TenuresTradeTab({
       )}
 
       {/* Player Tenures: Biggest Gainers & Losers */}
-      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
               Player Tenures — Biggest Gainers & Losers
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#9ab5a7]">
               Value created or lost while a player stayed continuously with one owner
             </p>
           </div>
@@ -875,7 +875,7 @@ export function TenuresTradeTab({
             <select
               value={ownerFilter}
               onChange={(e) => setOwnerFilter(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-200 focus:border-sky-500 focus:outline-none"
+              className="rounded-lg border border-amber-500/30 bg-[#07150f] px-2.5 py-1.5 text-[#f0e8da] focus:border-amber-400 focus:outline-none"
             >
               <option value="ALL">All Owners</option>
               {owners.map((o) => (
@@ -884,7 +884,7 @@ export function TenuresTradeTab({
                 </option>
               ))}
             </select>
-            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+            <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5">
               {['ALL', 'QB', 'RB', 'WR', 'TE'].map((pos) => (
                 <button
                   key={pos}
@@ -892,8 +892,8 @@ export function TenuresTradeTab({
                   onClick={() => setPosFilter(pos)}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
                     posFilter === pos
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#173829] text-[#fbf5e8]'
+                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
                   }`}
                 >
                   {pos}
@@ -937,9 +937,9 @@ function SingleSideSection({
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
-      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-        <h2 className="text-lg font-semibold text-white">{title}</h2>
-        <p className="mb-4 text-xs text-slate-400">{subtitle}</p>
+      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+        <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">{title}</h2>
+        <p className="mb-4 text-xs text-[#9ab5a7]">{subtitle}</p>
         <div className="h-[340px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
@@ -947,25 +947,25 @@ function SingleSideSection({
               layout="vertical"
               margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" horizontal={false} />
               <XAxis
                 type="number"
-                stroke="#64748b"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
+                stroke="#5e8270"
+                tick={{ fill: '#9ab5a7', fontSize: 11 }}
                 tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
               />
               <YAxis
                 type="category"
                 dataKey="owner"
                 width={100}
-                stroke="#64748b"
-                tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                stroke="#5e8270"
+                tick={{ fill: '#e8decb', fontSize: 11 }}
               />
-              <ReferenceLine x={0} stroke="#64748b" />
+              <ReferenceLine x={0} stroke="#5e8270" />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#020617',
-                  borderColor: '#334155',
+                  backgroundColor: '#07150f',
+                  borderColor: '#9c7d36',
                   borderRadius: '0.75rem',
                   fontSize: '12px',
                 }}
@@ -981,15 +981,15 @@ function SingleSideSection({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-        <h2 className="text-lg font-semibold text-white">{tableTitle}</h2>
-        <p className="mb-4 text-xs text-slate-400">
+      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+        <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">{tableTitle}</h2>
+        <p className="mb-4 text-xs text-[#9ab5a7]">
           Direct player transfers detected across consecutive snapshots (All History)
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+              <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
                 <th className="py-2 pr-2 font-medium">
                   <SortHeader
                     label="Owner"
@@ -1038,11 +1038,11 @@ function SingleSideSection({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono">
+            <tbody className="divide-y divide-emerald-900/55 font-mono">
               {sortedRows.map((row) => (
-                <tr key={row.owner} className="hover:bg-slate-800/30">
-                  <td className="py-2.5 pr-2 font-sans font-medium text-white">{row.owner}</td>
-                  <td className="px-2 py-2.5 text-right text-slate-300">{row.trades}</td>
+                <tr key={row.owner} className="hover:bg-emerald-900/30">
+                  <td className="py-2.5 pr-2 font-sans font-medium text-[#fbf5e8]">{row.owner}</td>
+                  <td className="px-2 py-2.5 text-right text-[#d8d0c0]">{row.trades}</td>
                   <td
                     className={`px-2 py-2.5 text-right font-semibold ${deltaColorClass(
                       row.totalAlpha
@@ -1100,13 +1100,13 @@ function TradeListCard({
   >(trades, 'alpha', defaultDir, getVal, ['player', 'actor']);
 
   return (
-    <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-      <h3 className="text-base font-semibold text-white">{title}</h3>
-      <p className="mb-3 text-xs text-slate-400">{subtitle}</p>
+    <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+      <h3 className="font-serif text-base font-semibold text-[#fbf5e8]">{title}</h3>
+      <p className="mb-3 text-xs text-[#9ab5a7]">{subtitle}</p>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+            <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
               <th className="py-2 pr-2 font-medium">
                 <SortHeader
                   label="Player"
@@ -1147,7 +1147,7 @@ function TradeListCard({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-emerald-900/55">
             {sortedRows.map((t) => {
               const alpha =
                 perspective === 'sell'
@@ -1158,37 +1158,37 @@ function TradeListCard({
               return (
                 <tr
                   key={`${perspective}-${t.player_id}-${t.tenure_index}`}
-                  className="hover:bg-slate-800/30"
+                  className="hover:bg-emerald-900/30"
                 >
                   <td className="py-2.5 pr-2">
                     <div className="flex items-center gap-2">
                       <PositionBadge position={t.player?.position ?? '—'} />
                       <div>
-                        <div className="font-medium text-white">
+                        <div className="font-medium text-[#fbf5e8]">
                           {t.player?.name ?? `#${t.player_id}`}
                         </div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[10px] text-[#739282]">
                           {formatFullDate(t.tenure_end)}
                         </div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-2 py-2.5 text-slate-300">
+                  <td className="px-2 py-2.5 text-[#d8d0c0]">
                     {perspective === 'sell' ? (
                       <>
-                        <span className="font-medium text-white">{t.owner}</span>
-                        <span className="mx-1 text-slate-500">→</span>
-                        <span className="text-slate-400">{t.next_owner}</span>
+                        <span className="font-medium text-[#fbf5e8]">{t.owner}</span>
+                        <span className="mx-1 text-[#739282]">→</span>
+                        <span className="text-[#9ab5a7]">{t.next_owner}</span>
                       </>
                     ) : (
                       <>
-                        <span className="font-medium text-white">{t.next_owner}</span>
-                        <span className="mx-1 text-slate-500">←</span>
-                        <span className="text-slate-400">{t.owner}</span>
+                        <span className="font-medium text-[#fbf5e8]">{t.next_owner}</span>
+                        <span className="mx-1 text-[#739282]">←</span>
+                        <span className="text-[#9ab5a7]">{t.owner}</span>
                       </>
                     )}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-300">
+                  <td className="px-2 py-2.5 text-right font-mono text-[#d8d0c0]">
                     {formatValue(t.end_value)} → {formatValue(t.next_end_value)}
                   </td>
                   <td
@@ -1224,11 +1224,11 @@ function TenureTable({ title, rows }: { title: string; rows: PlayerTenureRow[] }
 
   return (
     <div>
-      <h3 className="mb-2 text-sm font-semibold text-slate-200">{title}</h3>
-      <div className="overflow-x-auto rounded-xl border border-slate-800/80 bg-slate-950/50">
+      <h3 className="mb-2 text-sm font-semibold text-[#f0e8da]">{title}</h3>
+      <div className="overflow-x-auto rounded-xl border border-emerald-900/70 bg-[#081711]/70">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+            <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
               <th className="px-3 py-2 font-medium">
                 <SortHeader
                   label="Player"
@@ -1278,22 +1278,22 @@ function TenureTable({ title, rows }: { title: string; rows: PlayerTenureRow[] }
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-emerald-900/55">
             {sortedRows.map((t) => (
-              <tr key={`${t.player_id}-${t.tenure_index}`} className="hover:bg-slate-800/30">
+              <tr key={`${t.player_id}-${t.tenure_index}`} className="hover:bg-emerald-900/30">
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2">
                     <PositionBadge position={t.player?.position ?? '—'} />
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-[#fbf5e8]">
                       {t.player?.name ?? `#${t.player_id}`}
                     </span>
                   </div>
                 </td>
-                <td className="px-2 py-2 text-slate-300">{t.owner}</td>
-                <td className="px-2 py-2 text-right font-mono text-slate-400">
+                <td className="px-2 py-2 text-[#d8d0c0]">{t.owner}</td>
+                <td className="px-2 py-2 text-right font-mono text-[#9ab5a7]">
                   {formatValue(t.start_value)} → {formatValue(t.end_value)}
                 </td>
-                <td className="px-2 py-2 text-right font-mono text-slate-400">{t.days}d</td>
+                <td className="px-2 py-2 text-right font-mono text-[#9ab5a7]">{t.days}d</td>
                 <td
                   className={`px-3 py-2 text-right font-mono font-semibold ${deltaColorClass(
                     t.value_change
