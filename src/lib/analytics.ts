@@ -591,6 +591,21 @@ export function summarizePositionGroupProduction(
 }
 
 /**
+ * Compute an area-proportional pie radius so circle area (pi * r^2) scales
+ * linearly with a team's total season points relative to the league leader.
+ */
+export function computeScaledPieRadius(
+  teamTotalPoints: number,
+  maxTotalPoints: number,
+  maxRadius = 64,
+  minRadius = 24
+): number {
+  if (maxTotalPoints <= 0 || teamTotalPoints <= 0) return minRadius;
+  const ratio = Math.min(1, Math.max(0, teamTotalPoints / maxTotalPoints));
+  return Math.max(minRadius, Math.round(maxRadius * Math.sqrt(ratio)));
+}
+
+/**
  * Ordinary least-squares linear regression for Yards vs. Touchdowns scatter plot.
  */
 export function computeLinearRegression(

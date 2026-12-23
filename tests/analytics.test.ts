@@ -7,6 +7,7 @@ import {
   computeAttributionBenchmarks,
   computeAttributionStep,
   computeLinearRegression,
+  computeScaledPieRadius,
   getTopRosterMoveDays,
   parseFantasyCalcPayload,
   summarizeAttribution,
@@ -452,6 +453,11 @@ describe('summarizePositionGroupProduction', () => {
       rbPct: 41.7,
     });
     expect(leagueAvg).toEqual({ QB: 300, RB: 125, WR: 125, TE: 0, total: 550 });
+
+    // Area-proportional radius scaling: half the points => sqrt(0.5) * maxRadius
+    expect(computeScaledPieRadius(2000, 2000, 64)).toBe(64);
+    expect(computeScaledPieRadius(1000, 2000, 64)).toBe(Math.round(64 * Math.SQRT1_2));
+    expect(computeScaledPieRadius(0, 2000, 64, 24)).toBe(24);
   });
 });
 

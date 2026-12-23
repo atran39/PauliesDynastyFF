@@ -8,6 +8,8 @@ import {
   Cell,
   LabelList,
   Legend,
+  Pie,
+  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -20,6 +22,7 @@ import {
 import { PositionBadge } from './PositionBadge';
 import {
   computeLinearRegression,
+  computeScaledPieRadius,
   summarizePositionGroupProduction,
 } from '@/lib/analytics';
 import { POSITION_COLORS } from '@/lib/colors';
@@ -33,8 +36,33 @@ interface ProductionTabProps {
   onSelectTeam: (owner: string) => void;
 }
 
+type OverviewViz = 'pies' | 'bars';
+type PieSliceMode = 'position' | 'player';
 type PosChartMode = 'points' | 'share';
+type PlayerVizMode = 'pie' | 'bar';
 type PlayerChartMode = 'starter' | 'stacked';
+
+// Distinct shades per position so individual players in a pie chart remain visually grouped by position
+const POSITION_SHADES: Record<string, string[]> = {
+  QB: ['#fb7185', '#f43f5e', '#fda4af', '#e11d48', '#fecdd3'],
+  RB: ['#34d399', '#10b981', '#6ee7b7', '#059669', '#a7f3d0'],
+  WR: ['#38bdf8', '#0ea5e9', '#7dd3fc', '#0284c7', '#bae6fd'],
+  TE: ['#fbbf24', '#f59e0b', '#fcd34d', '#d97706', '#fde68a'],
+};
+
+interface PieSliceDatum {
+  name: string;
+  value: number;
+  pct: number;
+  position: string;
+  fill: string;
+  starts?: number;
+  ppg?: number;
+  bestWeek?: number;
+  benchPts?: number;
+}
+
+const MAX_MINI_PIE_RADIUS = 62;
 
 export function ProductionTab({
   sleeperProduction,
@@ -42,15 +70,32 @@ export function ProductionTab({
   colorMap,
   onSelectTeam,
 }: ProductionTabProps) {
+  const [overviewViz, setOverviewViz] = useState<OverviewViz>('pies');
+  const [miniPieMode, setMiniPieMode] = useState<PieSliceMode>('position');
   const [posChartMode, setPosChartMode] = useState<PosChartMode>('points');
-  const [selectedOwner, setSelectedOwner] = useState<string>('ALL');
-  const [posFilter, setPosFilter] = useState<string>('ALL');
-  const [playerChartMode, setPlayerChartMode] = useState<PlayerChartMode>('starter');
 
-  // 1. Position Group Aggregation
   const { teams: posTeams, leagueAvg } = useMemo(
     () => summarizePositionGroupProduction(sleeperPlayerProduction),
     [sleeperPlayerProduction]
+  );
+
+  const [selectedOwner, setSelectedOwner] = useState<string>(
+    () => posTeams[0]?.owner ?? 'ALL'
+  );
+  const [posFilter, setPosFilter] = useState<string>('ALL');
+  const [playerVizMode, setPlayerVizMode] = useState<PlayerVizMode>('pie');
+  const [playerChartMode, setPlayerChartMode] = useState<PlayerChartMode>('starter');
+
+  // Ensure selectedOwner stays valid when switching seasons
+  const activeOwner = useMemo(() => {
+    if (selectedOwner === 'ALL') return 'ALL';
+    if (posTeams.some((t) => t.owner === selectedOwner)) return selectedOwner;
+    return posTeams[0]?.owner ?? 'ALL';
+  }, [selectedOwner, posTeams]);
+
+  const maxTeamTotal = useMemo(
+    () => (posTeams.length > 0 ? Math.max(...posTeams.map((t) => t.total)) : 1),
+    [posTeams]
   );
 
   const teamTotalByOwner = useMemo(() => {
@@ -58,6 +103,60 @@ export function ProductionTab({
     for (const t of posTeams) map.set(t.owner, t.total);
     return map;
   }, [posTeams]);
+
+  // Build per-team player slices for the scaled mini-pies (Top 7 starters + Other)
+  const playerSlicesByOwner = useMemo(() => {
+    const grouped = new Map<string, SleeperPlayerProductionRow[]>();
+    for (const row of sleeperPlayerProduction) {
+      if (Number(row.starter_points || 0) <= 0) continue;
+      const key = row.owner || row.team_name;
+      const list = grouped.get(key) ?? [];
+      list.push(row);
+      grouped.set(key, list);
+    }
+
+    const result = new Map<string, PieSliceDatum[]>();
+    for (const [owner, rows] of grouped.entries()) {
+      const sorted = [...rows].sort(
+        (a, b) => Number(b.starter_points) - Number(a.starter_points)
+      );
+      const teamTotal = teamTotalByOwner.get(owner) || 1;
+      const posIndex: Record<string, number> = {};
+      const top: PieSliceDatum[] = sorted.slice(0, 7).map((r) => {
+        const idx = posIndex[r.position] ?? 0;
+        posIndex[r.position] = idx + 1;
+        const shades = POSITION_SHADES[r.position];
+        const fill = shades ? shades[idx % shades.length] : '#94a3b8';
+        const val = Number(Number(r.starter_points).toFixed(1));
+        return {
+          name: r.player_name,
+          value: val,
+          pct: Number(((val / teamTotal) * 100).toFixed(1)),
+          position: r.position,
+          fill,
+          starts: Number(r.starts),
+          ppg: Number(r.starts) > 0 ? val / Number(r.starts) : 0,
+        };
+      });
+      const restVal = Number(
+        sorted
+          .slice(7)
+          .reduce((s, r) => s + Number(r.starter_points || 0), 0)
+          .toFixed(1)
+      );
+      if (restVal > 0) {
+        top.push({
+          name: `Other (${sorted.length - 7} players)`,
+          value: restVal,
+          pct: Number(((restVal / teamTotal) * 100).toFixed(1)),
+          position: 'OTHER',
+          fill: '#475569',
+        });
+      }
+      result.set(owner, top);
+    }
+    return result;
+  }, [sleeperPlayerProduction, teamTotalByOwner]);
 
   const posBarData = useMemo(() => {
     return posTeams.map((t) =>
@@ -83,11 +182,11 @@ export function ProductionTab({
     );
   }, [posTeams, posChartMode]);
 
-  // 2. Player-Level Contributions
+  // 2. Player-Level Contributions (filtered)
   const filteredPlayers = useMemo(() => {
     return sleeperPlayerProduction
       .filter((r) => {
-        if (selectedOwner !== 'ALL' && r.owner !== selectedOwner) return false;
+        if (activeOwner !== 'ALL' && r.owner !== activeOwner) return false;
         if (posFilter !== 'ALL' && r.position !== posFilter) return false;
         if (playerChartMode === 'starter' && Number(r.starter_points) <= 0) return false;
         return true;
@@ -108,9 +207,7 @@ export function ProductionTab({
           ppg: starts > 0 ? starterPts / starts : 0,
           sharePct: teamTotal > 0 ? (starterPts / teamTotal) * 100 : 0,
           chartLabel:
-            selectedOwner === 'ALL'
-              ? `${r.player_name} (${ownerKey})`
-              : r.player_name,
+            activeOwner === 'ALL' ? `${r.player_name} (${ownerKey})` : r.player_name,
         };
       })
       .sort((a, b) =>
@@ -118,13 +215,58 @@ export function ProductionTab({
           ? b.total_roster_points - a.total_roster_points
           : b.starter_points - a.starter_points
       );
-  }, [sleeperPlayerProduction, selectedOwner, posFilter, playerChartMode, teamTotalByOwner]);
+  }, [sleeperPlayerProduction, activeOwner, posFilter, playerChartMode, teamTotalByOwner]);
 
   const topPlayerChartData = useMemo(() => filteredPlayers.slice(0, 16), [filteredPlayers]);
 
+  // Spotlight Donut/Pie slices for Section 2 (top 12 players + Other, colored by position shade)
+  const spotlightPieData = useMemo(() => {
+    const starterRows = filteredPlayers.filter((r) => r.starter_points > 0);
+    const totalPts = starterRows.reduce((s, r) => s + r.starter_points, 0);
+    if (totalPts <= 0) return { slices: [] as PieSliceDatum[], totalPts: 0 };
+
+    const posIndex: Record<string, number> = {};
+    const topN = activeOwner === 'ALL' ? 14 : 12;
+    const slices: PieSliceDatum[] = starterRows.slice(0, topN).map((r) => {
+      const idx = posIndex[r.position] ?? 0;
+      posIndex[r.position] = idx + 1;
+      const shades = POSITION_SHADES[r.position];
+      const fill = shades ? shades[idx % shades.length] : '#94a3b8';
+      return {
+        name: activeOwner === 'ALL' ? `${r.player_name} (${r.owner})` : r.player_name,
+        value: Number(r.starter_points.toFixed(1)),
+        pct: Number(((r.starter_points / totalPts) * 100).toFixed(1)),
+        position: r.position,
+        fill,
+        starts: r.starts,
+        ppg: r.ppg,
+        bestWeek: r.max_week_points,
+        benchPts: r.bench_points,
+      };
+    });
+
+    const restVal = Number(
+      starterRows
+        .slice(topN)
+        .reduce((s, r) => s + r.starter_points, 0)
+        .toFixed(1)
+    );
+    if (restVal > 0) {
+      slices.push({
+        name: `Other (${starterRows.length - topN} players)`,
+        value: restVal,
+        pct: Number(((restVal / totalPts) * 100).toFixed(1)),
+        position: 'OTHER',
+        fill: '#475569',
+      });
+    }
+
+    return { slices, totalPts: Number(totalPts.toFixed(1)) };
+  }, [filteredPlayers, activeOwner]);
+
   const selectedTeamPosSummary = useMemo(
-    () => (selectedOwner !== 'ALL' ? posTeams.find((t) => t.owner === selectedOwner) ?? null : null),
-    [posTeams, selectedOwner]
+    () => (activeOwner !== 'ALL' ? posTeams.find((t) => t.owner === activeOwner) ?? null : null),
+    [posTeams, activeOwner]
   );
 
   // 3. Yards vs. TDs Scatter + OLS Regression
@@ -206,195 +348,424 @@ export function ProductionTab({
 
   return (
     <div className="space-y-6">
-      {/* SECTION 1: Points by Position Group */}
+      {/* SECTION 1: Scaled Pie Charts (or Stacked Bars) Across All 12 Teams */}
       {posTeams.length > 0 ? (
-        <div className="grid gap-6 xl:grid-cols-2">
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-white">
-                  Season Starter Points by Position ({season}, Wks 1–{lastWeek})
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Exact league-scoring fantasy points contributed by each starting position group
-                </p>
-              </div>
-              <div className="inline-flex shrink-0 rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setPosChartMode('points')}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    posChartMode === 'points'
-                      ? 'bg-sky-500/20 text-sky-300'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Total Pts
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPosChartMode('share')}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    posChartMode === 'share'
-                      ? 'bg-sky-500/20 text-sky-300'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  % Share
-                </button>
-              </div>
+        <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-white">
+                Season Scoring Pies — Scaled by Total Points ({season}, Wks 1–{lastWeek})
+              </h2>
+              <p className="text-xs text-slate-400">
+                Each pie&apos;s area is proportional to total season starter points (dashed ring =
+                #1 scorer: {posTeams[0].owner} at {posTeams[0].total.toFixed(1)} pts) · Click any
+                team to inspect their detailed player pie below
+              </p>
             </div>
 
-            <div className="h-[380px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={posBarData}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    domain={posChartMode === 'share' ? [0, 100] : ['auto', 'auto']}
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    tickFormatter={(v: number) =>
-                      posChartMode === 'share' ? `${v.toFixed(0)}%` : formatValue(v)
-                    }
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="owner"
-                    width={100}
-                    stroke="#64748b"
-                    tick={{ fill: '#cbd5e1', fontSize: 11 }}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#020617',
-                      borderColor: '#334155',
-                      borderRadius: '0.75rem',
-                      fontSize: '12px',
-                    }}
-                    formatter={(val: number, name: string) =>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {overviewViz === 'pies' ? (
+                <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMiniPieMode('position')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      miniPieMode === 'position'
+                        ? 'bg-sky-500/20 text-sky-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    By Position
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMiniPieMode('player')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      miniPieMode === 'player'
+                        ? 'bg-sky-500/20 text-sky-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    By Player
+                  </button>
+                </div>
+              ) : (
+                <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPosChartMode('points')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      posChartMode === 'points'
+                        ? 'bg-sky-500/20 text-sky-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Total Pts
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPosChartMode('share')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
                       posChartMode === 'share'
-                        ? [`${Number(val).toFixed(1)}%`, name]
-                        : [`${Number(val).toFixed(1)} pts`, name]
-                    }
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar dataKey="QB" stackId="pos" fill={POSITION_COLORS.QB} />
-                  <Bar dataKey="RB" stackId="pos" fill={POSITION_COLORS.RB} />
-                  <Bar dataKey="WR" stackId="pos" fill={POSITION_COLORS.WR} />
-                  <Bar
-                    dataKey="TE"
-                    stackId="pos"
-                    fill={POSITION_COLORS.TE}
-                    radius={[0, 4, 4, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
+                        ? 'bg-sky-500/20 text-sky-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    % Share
+                  </button>
+                </div>
+              )}
 
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-            <h2 className="text-lg font-semibold text-white">
-              Position Group Points vs. League Avg
-            </h2>
-            <p className="mb-4 text-xs text-slate-400">
-              League avg: QB {leagueAvg.QB} · RB {leagueAvg.RB} · WR {leagueAvg.WR} · TE{' '}
-              {leagueAvg.TE} · Click a team to inspect their player breakdown below
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                    <th className="py-2 pr-2 font-medium">Owner</th>
-                    <th className="px-2 py-2 text-right font-medium text-rose-300">QB</th>
-                    <th className="px-2 py-2 text-right font-medium text-emerald-300">RB</th>
-                    <th className="px-2 py-2 text-right font-medium text-sky-300">WR</th>
-                    <th className="px-2 py-2 text-right font-medium text-amber-300">TE</th>
-                    <th className="pl-2 py-2 text-right font-medium text-white">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 font-mono">
-                  {posTeams.map((t) => {
-                    const isSelected = selectedOwner === t.owner;
-                    return (
-                      <tr
-                        key={t.roster_id}
-                        onClick={() =>
-                          setSelectedOwner((prev) => (prev === t.owner ? 'ALL' : t.owner))
-                        }
-                        className={`cursor-pointer transition ${
-                          isSelected ? 'bg-sky-500/15' : 'hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td className="py-2 pr-2 font-sans font-medium text-white">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span
-                              className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: colorMap[t.owner] || '#38bdf8' }}
-                            />
-                            {t.owner}
+              <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setOverviewViz('pies')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    overviewViz === 'pies'
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Scaled Pies
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOverviewViz('bars')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    overviewViz === 'bars'
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Stacked Bars
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Position Color Legend */}
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-300">
+            {(['QB', 'RB', 'WR', 'TE'] as const).map((pos) => (
+              <span key={pos} className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm"
+                  style={{ backgroundColor: POSITION_COLORS[pos] }}
+                />
+                <span>
+                  {pos}{' '}
+                  <span className="font-mono text-[11px] text-slate-500">
+                    (avg {leagueAvg[pos]})
+                  </span>
+                </span>
+              </span>
+            ))}
+            {overviewViz === 'pies' ? (
+              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <span className="h-3 w-3 rounded-full border border-dashed border-slate-500" />
+                <span>#1 Scorer Scale ({posTeams[0].total.toFixed(0)} pts)</span>
+              </span>
+            ) : null}
+          </div>
+
+          {overviewViz === 'pies' ? (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {posTeams.map((team, rankIdx) => {
+                const outerRadius = computeScaledPieRadius(
+                  team.total,
+                  maxTeamTotal,
+                  MAX_MINI_PIE_RADIUS,
+                  28
+                );
+                const innerRadius = Math.round(outerRadius * 0.42);
+                const isSelected = activeOwner === team.owner;
+
+                const slices: PieSliceDatum[] =
+                  miniPieMode === 'position'
+                    ? [
+                        {
+                          name: 'QB',
+                          value: team.QB,
+                          pct: team.qbPct,
+                          position: 'QB',
+                          fill: POSITION_COLORS.QB,
+                        },
+                        {
+                          name: 'RB',
+                          value: team.RB,
+                          pct: team.rbPct,
+                          position: 'RB',
+                          fill: POSITION_COLORS.RB,
+                        },
+                        {
+                          name: 'WR',
+                          value: team.WR,
+                          pct: team.wrPct,
+                          position: 'WR',
+                          fill: POSITION_COLORS.WR,
+                        },
+                        {
+                          name: 'TE',
+                          value: team.TE,
+                          pct: team.tePct,
+                          position: 'TE',
+                          fill: POSITION_COLORS.TE,
+                        },
+                      ].filter((s) => s.value > 0)
+                    : playerSlicesByOwner.get(team.owner) ?? [];
+
+                const pctOfLeader = Math.round((team.total / maxTeamTotal) * 100);
+
+                return (
+                  <div
+                    key={team.roster_id}
+                    onClick={() => setSelectedOwner(team.owner)}
+                    className={`cursor-pointer rounded-xl border p-3.5 transition ${
+                      isSelected
+                        ? 'border-sky-500/70 bg-sky-950/25 shadow-lg shadow-sky-950/40'
+                        : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-slate-500">
+                            #{rankIdx + 1}
                           </span>
-                        </td>
-                        {(
-                          [
-                            [t.QB, t.QB - leagueAvg.QB],
-                            [t.RB, t.RB - leagueAvg.RB],
-                            [t.WR, t.WR - leagueAvg.WR],
-                            [t.TE, t.TE - leagueAvg.TE],
-                          ] as Array<[number, number]>
-                        ).map(([pts, diff], idx) => (
-                          <td key={idx} className="px-2 py-2 text-right">
-                            <div className="text-slate-200">{pts.toFixed(0)}</div>
-                            <div className={`text-[10px] ${deltaColorClass(diff)}`}>
-                              {formatDelta(diff)}
+                          <span className="truncate text-sm font-semibold text-white">
+                            {team.owner}
+                          </span>
+                        </div>
+                        <div className="truncate text-[11px] text-slate-400">
+                          {team.team_name}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right font-mono">
+                        <div className="text-xs font-bold text-white">
+                          {team.total.toFixed(1)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">{pctOfLeader}% of #1</div>
+                      </div>
+                    </div>
+
+                    {/* Area-Scaled Pie inside a fixed-size reference ring */}
+                    <div className="relative mx-auto mt-2 h-[146px] w-[146px]">
+                      {/* Dashed reference ring matching #1 scoring team's outer radius */}
+                      <div
+                        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-slate-700/80"
+                        style={{
+                          width: MAX_MINI_PIE_RADIUS * 2,
+                          height: MAX_MINI_PIE_RADIUS * 2,
+                        }}
+                      />
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={slices}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={innerRadius}
+                            outerRadius={outerRadius}
+                            paddingAngle={1.5}
+                            stroke="#060a13"
+                            strokeWidth={1.2}
+                            isAnimationActive={false}
+                          >
+                            {slices.map((s, idx) => (
+                              <Cell key={`${team.owner}-${s.name}-${idx}`} fill={s.fill} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            content={({ active, payload }) => {
+                              if (!active || !payload || payload.length === 0) return null;
+                              const s = payload[0].payload as PieSliceDatum;
+                              return (
+                                <div className="z-50 rounded-lg border border-slate-700 bg-slate-950/95 px-2.5 py-2 text-[11px] shadow-2xl">
+                                  <div className="font-semibold text-white">{s.name}</div>
+                                  <div className="mt-0.5 font-mono text-slate-300">
+                                    {s.value.toFixed(1)} pts ({s.pct.toFixed(1)}%)
+                                  </div>
+                                  {s.starts ? (
+                                    <div className="font-mono text-[10px] text-slate-400">
+                                      {s.starts} starts · {(s.ppg ?? 0).toFixed(1)} PPG
+                                    </div>
+                                  ) : null}
+                                </div>
+                              );
+                            }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Compact bottom position summary */}
+                    <div className="mt-1 grid grid-cols-4 gap-1 border-t border-slate-800/70 pt-2 text-center font-mono text-[10px]">
+                      <div>
+                        <div className="text-rose-300">QB</div>
+                        <div className="text-slate-300">{team.qbPct.toFixed(0)}%</div>
+                      </div>
+                      <div>
+                        <div className="text-emerald-300">RB</div>
+                        <div className="text-slate-300">{team.rbPct.toFixed(0)}%</div>
+                      </div>
+                      <div>
+                        <div className="text-sky-300">WR</div>
+                        <div className="text-slate-300">{team.wrPct.toFixed(0)}%</div>
+                      </div>
+                      <div>
+                        <div className="text-amber-300">TE</div>
+                        <div className="text-slate-300">{team.tePct.toFixed(0)}%</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-6 xl:grid-cols-2">
+              <div className="h-[380px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={posBarData}
+                    layout="vertical"
+                    margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                    <XAxis
+                      type="number"
+                      domain={posChartMode === 'share' ? [0, 100] : ['auto', 'auto']}
+                      stroke="#64748b"
+                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      tickFormatter={(v: number) =>
+                        posChartMode === 'share' ? `${v.toFixed(0)}%` : formatValue(v)
+                      }
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="owner"
+                      width={100}
+                      stroke="#64748b"
+                      tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#020617',
+                        borderColor: '#334155',
+                        borderRadius: '0.75rem',
+                        fontSize: '12px',
+                      }}
+                      formatter={(val: number, name: string) =>
+                        posChartMode === 'share'
+                          ? [`${Number(val).toFixed(1)}%`, name]
+                          : [`${Number(val).toFixed(1)} pts`, name]
+                      }
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Bar dataKey="QB" stackId="pos" fill={POSITION_COLORS.QB} />
+                    <Bar dataKey="RB" stackId="pos" fill={POSITION_COLORS.RB} />
+                    <Bar dataKey="WR" stackId="pos" fill={POSITION_COLORS.WR} />
+                    <Bar
+                      dataKey="TE"
+                      stackId="pos"
+                      fill={POSITION_COLORS.TE}
+                      radius={[0, 4, 4, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                      <th className="py-2 pr-2 font-medium">Owner</th>
+                      <th className="px-2 py-2 text-right font-medium text-rose-300">QB</th>
+                      <th className="px-2 py-2 text-right font-medium text-emerald-300">RB</th>
+                      <th className="px-2 py-2 text-right font-medium text-sky-300">WR</th>
+                      <th className="px-2 py-2 text-right font-medium text-amber-300">TE</th>
+                      <th className="pl-2 py-2 text-right font-medium text-white">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 font-mono">
+                    {posTeams.map((t) => {
+                      const isSelected = activeOwner === t.owner;
+                      return (
+                        <tr
+                          key={t.roster_id}
+                          onClick={() => setSelectedOwner(t.owner)}
+                          className={`cursor-pointer transition ${
+                            isSelected ? 'bg-sky-500/15' : 'hover:bg-slate-800/40'
+                          }`}
+                        >
+                          <td className="py-2 pr-2 font-sans font-medium text-white">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: colorMap[t.owner] || '#38bdf8' }}
+                              />
+                              {t.owner}
+                            </span>
+                          </td>
+                          {(
+                            [
+                              [t.QB, t.QB - leagueAvg.QB],
+                              [t.RB, t.RB - leagueAvg.RB],
+                              [t.WR, t.WR - leagueAvg.WR],
+                              [t.TE, t.TE - leagueAvg.TE],
+                            ] as Array<[number, number]>
+                          ).map(([pts, diff], idx) => (
+                            <td key={idx} className="px-2 py-2 text-right">
+                              <div className="text-slate-200">{pts.toFixed(0)}</div>
+                              <div className={`text-[10px] ${deltaColorClass(diff)}`}>
+                                {formatDelta(diff)}
+                              </div>
+                            </td>
+                          ))}
+                          <td className="pl-2 py-2 text-right">
+                            <div className="font-semibold text-white">{t.total.toFixed(1)}</div>
+                            <div
+                              className={`text-[10px] ${deltaColorClass(
+                                t.total - leagueAvg.total
+                              )}`}
+                            >
+                              {formatDelta(t.total - leagueAvg.total)}
                             </div>
                           </td>
-                        ))}
-                        <td className="pl-2 py-2 text-right">
-                          <div className="font-semibold text-white">{t.total.toFixed(1)}</div>
-                          <div
-                            className={`text-[10px] ${deltaColorClass(
-                              t.total - leagueAvg.total
-                            )}`}
-                          >
-                            {formatDelta(t.total - leagueAvg.total)}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </section>
-        </div>
+          )}
+        </section>
       ) : null}
 
-      {/* SECTION 2: Individual Player Point Contributions */}
+      {/* SECTION 2: Detailed Player Point Contributions (Pie or Bar + Table) */}
       {sleeperPlayerProduction.length > 0 ? (
         <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-white">
                 Player Point Contributions —{' '}
-                {selectedOwner === 'ALL'
+                {activeOwner === 'ALL'
                   ? `League Top Scorers (${season})`
-                  : `${selectedOwner} (${selectedTeamPosSummary?.team_name ?? selectedOwner})`}
+                  : `${activeOwner} (${selectedTeamPosSummary?.team_name ?? activeOwner})`}
               </h2>
               <p className="text-xs text-slate-400">
-                How many in-season fantasy points came from each player in your starting lineup
-                {playerChartMode === 'stacked' ? ' vs. scored on the bench' : ''}
+                Breakdown of every player&apos;s share of season starter points
+                {playerVizMode === 'bar' && playerChartMode === 'stacked'
+                  ? ' vs. points scored on the bench'
+                  : ''}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <select
                 aria-label="Filter player production by team"
-                value={selectedOwner}
+                value={activeOwner}
                 onChange={(e) => setSelectedOwner(e.target.value)}
                 className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-medium text-white focus:border-sky-500 focus:outline-none"
               >
@@ -426,27 +797,54 @@ export function ProductionTab({
               <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
                 <button
                   type="button"
-                  onClick={() => setPlayerChartMode('starter')}
+                  onClick={() => setPlayerVizMode('pie')}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    playerChartMode === 'starter'
+                    playerVizMode === 'pie'
                       ? 'bg-sky-500/20 text-sky-300'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Starters Only
+                  Pie Chart
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPlayerChartMode('stacked')}
+                  onClick={() => setPlayerVizMode('bar')}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    playerChartMode === 'stacked'
+                    playerVizMode === 'bar'
                       ? 'bg-sky-500/20 text-sky-300'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  + Bench Pts
+                  Bar Chart
                 </button>
               </div>
+
+              {playerVizMode === 'bar' ? (
+                <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPlayerChartMode('starter')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      playerChartMode === 'starter'
+                        ? 'bg-slate-800 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Starters
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlayerChartMode('stacked')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      playerChartMode === 'stacked'
+                        ? 'bg-slate-800 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    + Bench
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -490,93 +888,194 @@ export function ProductionTab({
             </div>
           ) : null}
 
-          {/* Horizontal Bar Chart of Top Player Contributors */}
-          <div className="mt-5 h-[420px] w-full">
-            {topPlayerChartData.length === 0 ? (
-              <div className="flex h-full items-center justify-center text-sm text-slate-500">
-                No matching player scoring data for this filter.
+          {/* Pie Chart OR Bar Chart */}
+          {playerVizMode === 'pie' ? (
+            <div className="mt-5 grid items-center gap-6 lg:grid-cols-5">
+              <div className="relative h-[360px] w-full lg:col-span-3">
+                {spotlightPieData.slices.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                    No matching player scoring data for this filter.
+                  </div>
+                ) : (
+                  <>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <div className="font-mono text-2xl font-bold text-white">
+                        {spotlightPieData.totalPts.toFixed(0)}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {posFilter === 'ALL' ? 'Starter Pts' : `${posFilter} Starter Pts`}
+                      </div>
+                    </div>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={spotlightPieData.slices}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={82}
+                          outerRadius={148}
+                          paddingAngle={1.5}
+                          stroke="#060a13"
+                          strokeWidth={1.5}
+                          isAnimationActive={false}
+                        >
+                          {spotlightPieData.slices.map((s, idx) => (
+                            <Cell key={`spot-${s.name}-${idx}`} fill={s.fill} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          content={({ active, payload }) => {
+                            if (!active || !payload || payload.length === 0) return null;
+                            const s = payload[0].payload as PieSliceDatum;
+                            return (
+                              <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl">
+                                <div className="flex items-center gap-2">
+                                  {s.position !== 'OTHER' ? (
+                                    <PositionBadge position={s.position} />
+                                  ) : null}
+                                  <span className="font-semibold text-white">{s.name}</span>
+                                </div>
+                                <div className="mt-1.5 space-y-0.5 font-mono">
+                                  <div className="text-white">
+                                    <strong>{s.value.toFixed(1)} pts</strong> ({s.pct.toFixed(1)}%
+                                    of slice total)
+                                  </div>
+                                  {s.starts ? (
+                                    <div className="text-slate-300">
+                                      {s.starts} starts · {(s.ppg ?? 0).toFixed(1)} PPG · Best:{' '}
+                                      {(s.bestWeek ?? 0).toFixed(1)}
+                                    </div>
+                                  ) : null}
+                                  {s.benchPts !== undefined ? (
+                                    <div className="text-slate-400">
+                                      Bench Pts: {s.benchPts.toFixed(1)}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </div>
+                            );
+                          }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </>
+                )}
               </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={topPlayerChartData}
-                  layout="vertical"
-                  margin={{ top: 4, right: 24, left: 12, bottom: 4 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="chartLabel"
-                    width={selectedOwner === 'ALL' ? 185 : 145}
-                    stroke="#64748b"
-                    tick={{ fill: '#cbd5e1', fontSize: 11 }}
-                  />
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (!active || !payload || payload.length === 0) return null;
-                      const row = payload[0].payload as (typeof topPlayerChartData)[number];
-                      return (
-                        <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl">
-                          <div className="flex items-center gap-2">
-                            <PositionBadge position={row.position} />
-                            <span className="font-semibold text-white">{row.player_name}</span>
-                            {row.nfl_team ? (
-                              <span className="text-slate-400">{row.nfl_team}</span>
-                            ) : null}
-                          </div>
-                          <div className="mt-1 text-[11px] text-slate-400">
-                            {row.team_name} (@{row.owner})
-                          </div>
-                          <div className="mt-2 space-y-0.5 font-mono">
-                            <div className="text-white">
-                              Starter Pts: <strong>{row.starter_points.toFixed(1)}</strong> (
-                              {row.sharePct.toFixed(1)}% of team)
-                            </div>
-                            <div className="text-slate-300">
-                              Starts: {row.starts} · PPG: {row.ppg.toFixed(1)} · Best:{' '}
-                              {row.max_week_points.toFixed(1)}
-                            </div>
-                            <div className="text-slate-400">
-                              Bench Pts: {row.bench_points.toFixed(1)}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    }}
-                  />
-                  <Bar
-                    dataKey="starter_points"
-                    name="Starter Points"
-                    stackId="pts"
-                    radius={playerChartMode === 'stacked' ? [0, 0, 0, 0] : [0, 4, 4, 0]}
-                    isAnimationActive={false}
+
+              {/* Clean Legend List beside the Pie */}
+              <div className="space-y-1.5 lg:col-span-2">
+                {spotlightPieData.slices.map((s, idx) => (
+                  <div
+                    key={`leg-${s.name}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/60 bg-slate-950/60 px-3 py-1.5 text-xs"
                   >
-                    {topPlayerChartData.map((row) => (
-                      <Cell
-                        key={`${row.roster_id}-${row.sleeper_player_id}`}
-                        fill={POSITION_COLORS[row.position] || '#94a3b8'}
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                        style={{ backgroundColor: s.fill }}
                       />
-                    ))}
-                  </Bar>
-                  {playerChartMode === 'stacked' ? (
-                    <Bar
-                      dataKey="bench_points"
-                      name="Bench Points"
-                      stackId="pts"
-                      fill="#334155"
-                      radius={[0, 4, 4, 0]}
-                      isAnimationActive={false}
+                      <span className="truncate font-medium text-slate-200">{s.name}</span>
+                    </div>
+                    <div className="shrink-0 font-mono">
+                      <span className="font-semibold text-white">{s.value.toFixed(1)}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-400">
+                        ({s.pct.toFixed(1)}%)
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mt-5 h-[420px] w-full">
+              {topPlayerChartData.length === 0 ? (
+                <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                  No matching player scoring data for this filter.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={topPlayerChartData}
+                    layout="vertical"
+                    margin={{ top: 4, right: 24, left: 12, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
+                    <XAxis
+                      type="number"
+                      stroke="#64748b"
+                      tick={{ fill: '#94a3b8', fontSize: 11 }}
                     />
-                  ) : null}
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+                    <YAxis
+                      type="category"
+                      dataKey="chartLabel"
+                      width={activeOwner === 'ALL' ? 185 : 145}
+                      stroke="#64748b"
+                      tick={{ fill: '#cbd5e1', fontSize: 11 }}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const row = payload[0].payload as (typeof topPlayerChartData)[number];
+                        return (
+                          <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl">
+                            <div className="flex items-center gap-2">
+                              <PositionBadge position={row.position} />
+                              <span className="font-semibold text-white">{row.player_name}</span>
+                              {row.nfl_team ? (
+                                <span className="text-slate-400">{row.nfl_team}</span>
+                              ) : null}
+                            </div>
+                            <div className="mt-1 text-[11px] text-slate-400">
+                              {row.team_name} (@{row.owner})
+                            </div>
+                            <div className="mt-2 space-y-0.5 font-mono">
+                              <div className="text-white">
+                                Starter Pts: <strong>{row.starter_points.toFixed(1)}</strong> (
+                                {row.sharePct.toFixed(1)}% of team)
+                              </div>
+                              <div className="text-slate-300">
+                                Starts: {row.starts} · PPG: {row.ppg.toFixed(1)} · Best:{' '}
+                                {row.max_week_points.toFixed(1)}
+                              </div>
+                              <div className="text-slate-400">
+                                Bench Pts: {row.bench_points.toFixed(1)}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar
+                      dataKey="starter_points"
+                      name="Starter Points"
+                      stackId="pts"
+                      radius={playerChartMode === 'stacked' ? [0, 0, 0, 0] : [0, 4, 4, 0]}
+                      isAnimationActive={false}
+                    >
+                      {topPlayerChartData.map((row) => (
+                        <Cell
+                          key={`${row.roster_id}-${row.sleeper_player_id}`}
+                          fill={POSITION_COLORS[row.position] || '#94a3b8'}
+                        />
+                      ))}
+                    </Bar>
+                    {playerChartMode === 'stacked' ? (
+                      <Bar
+                        dataKey="bench_points"
+                        name="Bench Points"
+                        stackId="pts"
+                        fill="#334155"
+                        radius={[0, 4, 4, 0]}
+                        isAnimationActive={false}
+                      />
+                    ) : null}
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          )}
 
           {/* Detailed Player Scoring Table */}
           <div className="mt-5 overflow-x-auto rounded-xl border border-slate-800/80 bg-slate-950/50">
@@ -584,7 +1083,7 @@ export function ProductionTab({
               <thead>
                 <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
                   <th className="px-3 py-2 font-medium">Player</th>
-                  {selectedOwner === 'ALL' ? (
+                  {activeOwner === 'ALL' ? (
                     <th className="px-2 py-2 font-medium">Owner</th>
                   ) : null}
                   <th className="px-2 py-2 text-right font-medium">Starts</th>
@@ -610,7 +1109,7 @@ export function ProductionTab({
                         ) : null}
                       </div>
                     </td>
-                    {selectedOwner === 'ALL' ? (
+                    {activeOwner === 'ALL' ? (
                       <td className="px-2 py-2 text-slate-300">{r.owner}</td>
                     ) : null}
                     <td className="px-2 py-2 text-right font-mono text-slate-300">{r.starts}</td>
