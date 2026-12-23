@@ -4,10 +4,11 @@ import { useMemo } from 'react';
 import {
   CartesianGrid,
   Cell,
-  ComposedChart,
-  Line,
+  LabelList,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
@@ -28,7 +29,7 @@ export function ProductionTab({
   colorMap,
   onSelectTeam,
 }: ProductionTabProps) {
-  const { enriched, regression, regressionLine } = useMemo(() => {
+  const { enriched, regression, trendSegment, xDomain, yDomain } = useMemo(() => {
     const pts = sleeperProduction.map((r) => ({
       x: Number(r.total_yards),
       y: Number(r.total_tds),
@@ -42,25 +43,54 @@ export function ProductionTab({
         ...r,
         total_yards: Number(r.total_yards),
         total_tds: Number(r.total_tds),
+        label: r.owner || r.team_name,
         expectedTds,
         tdDiff,
       };
     });
 
-    const line = reg
+    const segment: [{ x: number; y: number }, { x: number; y: number }] | null = reg
       ? [
           {
-            total_yards: reg.minX,
-            regTds: Number((reg.slope * reg.minX + reg.intercept).toFixed(2)),
+            x: reg.minX,
+            y: Number((reg.slope * reg.minX + reg.intercept).toFixed(2)),
           },
           {
-            total_yards: reg.maxX,
-            regTds: Number((reg.slope * reg.maxX + reg.intercept).toFixed(2)),
+            x: reg.maxX,
+            y: Number((reg.slope * reg.maxX + reg.intercept).toFixed(2)),
           },
         ]
-      : [];
+      : null;
 
-    return { enriched: withExpected, regression: reg, regressionLine: line };
+    if (pts.length === 0) {
+      return {
+        enriched: withExpected,
+        regression: reg,
+        trendSegment: segment,
+        xDomain: [0, 10000] as [number, number],
+        yDomain: [0, 100] as [number, number],
+      };
+    }
+
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const padX = Math.max(250, Math.round((maxX - minX) * 0.08));
+    const padY = Math.max(4, Math.round((maxY - minY) * 0.12));
+
+    return {
+      enriched: withExpected,
+      regression: reg,
+      trendSegment: segment,
+      xDomain: [Math.floor((minX - padX) / 100) * 100, Math.ceil((maxX + padX) / 100) * 100] as [
+        number,
+        number,
+      ],
+      yDomain: [Math.max(0, Math.floor(minY - padY)), Math.ceil(maxY + padY)] as [number, number],
+    };
   }, [sleeperProduction]);
 
   if (sleeperProduction.length === 0) {
@@ -96,21 +126,22 @@ export function ProductionTab({
           ) : null}
         </div>
 
-        <div className="mt-4 h-[380px] w-full">
+        <div className="mt-4 h-[400px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart margin={{ top: 16, right: 24, bottom: 20, left: 12 }}>
+            <ScatterChart margin={{ top: 24, right: 32, bottom: 24, left: 12 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis
                 type="number"
                 dataKey="total_yards"
-                domain={['auto', 'auto']}
+                name="Total Yards"
+                domain={xDomain}
                 stroke="#64748b"
                 tick={{ fill: '#94a3b8', fontSize: 11 }}
                 tickFormatter={(v: number) => `${(v / 1000).toFixed(1)}k`}
                 label={{
                   value: 'Starter Total Yards (Pass + Rush + Rec)',
                   position: 'insideBottom',
-                  offset: -10,
+                  offset: -12,
                   fill: '#94a3b8',
                   fontSize: 11,
                 }}
@@ -118,7 +149,8 @@ export function ProductionTab({
               <YAxis
                 type="number"
                 dataKey="total_tds"
-                domain={['auto', 'auto']}
+                name="Total TDs"
+                domain={yDomain}
                 stroke="#64748b"
                 tick={{ fill: '#94a3b8', fontSize: 11 }}
                 label={{
@@ -130,13 +162,21 @@ export function ProductionTab({
                 }}
               />
               <ZAxis range={[130, 130]} />
+              {trendSegment ? (
+                <ReferenceLine
+                  segment={trendSegment}
+                  stroke="#94a3b8"
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
+                  ifOverflow="extendDomain"
+                />
+              ) : null}
               <Tooltip
                 cursor={{ strokeDasharray: '3 3', stroke: '#475569' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || payload.length === 0) return null;
-                  const scatterEntry = payload.find((p) => p.payload && 'team_name' in p.payload);
-                  if (!scatterEntry) return null;
-                  const row = scatterEntry.payload as (typeof enriched)[number];
+                  const row = payload[0].payload as (typeof enriched)[number];
+                  if (!row || !('team_name' in row)) return null;
                   return (
                     <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-2xl">
                       <div className="font-semibold text-white">{row.team_name}</div>
@@ -146,6 +186,11 @@ export function ProductionTab({
                       <div className="space-y-0.5 font-mono">
                         <div>Total Yards: {formatValue(row.total_yards)}</div>
                         <div>Total TDs: {formatDecimal(row.total_tds, 0)}</div>
+                        {row.expectedTds !== null ? (
+                          <div className="text-slate-400">
+                            Expected TDs: {row.expectedTds.toFixed(1)}
+                          </div>
+                        ) : null}
                         {row.tdDiff !== null ? (
                           <div className={deltaColorClass(row.tdDiff)}>
                             TDs vs. Expected: {row.tdDiff >= 0 ? '+' : ''}
@@ -157,26 +202,14 @@ export function ProductionTab({
                   );
                 }}
               />
-              {regressionLine.length === 2 ? (
-                <Line
-                  data={regressionLine}
-                  type="linear"
-                  dataKey="regTds"
-                  stroke="#94a3b8"
-                  strokeWidth={2}
-                  strokeDasharray="6 4"
-                  dot={false}
-                  activeDot={false}
-                  isAnimationActive={false}
-                />
-              ) : null}
               <Scatter
+                name="Teams"
                 data={enriched}
-                dataKey="total_tds"
                 onClick={(entry) => {
                   if (entry?.owner) onSelectTeam(String(entry.owner));
                 }}
                 className="cursor-pointer"
+                isAnimationActive={false}
               >
                 {enriched.map((row) => (
                   <Cell
@@ -186,8 +219,15 @@ export function ProductionTab({
                     strokeWidth={1.5}
                   />
                 ))}
+                <LabelList
+                  dataKey="label"
+                  position="top"
+                  offset={8}
+                  fill="#cbd5e1"
+                  fontSize={10}
+                />
               </Scatter>
-            </ComposedChart>
+            </ScatterChart>
           </ResponsiveContainer>
         </div>
 
