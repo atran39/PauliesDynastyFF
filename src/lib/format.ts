@@ -39,6 +39,6 @@ export function formatFullDate(isoDate: string): string {
 }
 
 export function deltaColorClass(value: number | null | undefined): string {
-  if (value === null || value === undefined || value === 0) return 'text-slate-400';
-  return value > 0 ? 'text-emerald-400' : 'text-rose-400';
+  if (value === null || value === undefined || value === 0) return 'text-[#787062]';
+  return value > 0 ? 'text-emerald-700' : 'text-rose-700';
 }

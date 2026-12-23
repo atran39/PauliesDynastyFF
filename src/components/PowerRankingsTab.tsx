@@ -42,11 +42,11 @@ type HeatmapSortKey =
   | 'dynasty_pick_value';
 
 function rankBadgeTone(rank: number | null): string {
-  if (rank === null) return 'bg-[#122a1f] text-[#8fad9d]';
-  if (rank <= 3) return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-  if (rank <= 6) return 'bg-amber-500/15 text-sky-300 border border-sky-500/25';
-  if (rank <= 9) return 'bg-amber-500/15 text-amber-300 border border-amber-500/25';
-  return 'bg-rose-500/15 text-rose-300 border border-rose-500/25';
+  if (rank === null) return 'bg-[#f4ede0] text-[#787062]';
+  if (rank <= 3) return 'bg-emerald-50 text-emerald-800 border border-emerald-200';
+  if (rank <= 6) return 'bg-sky-50 text-sky-800 border border-sky-200';
+  if (rank <= 9) return 'bg-amber-50 text-amber-800 border border-amber-200';
+  return 'bg-rose-50 text-rose-800 border border-rose-200';
 }
 
 export function PowerRankingsTab({
@@ -107,11 +107,11 @@ export function PowerRankingsTab({
   return (
     <div className="space-y-6">
       {/* Power Rankings & Standings Table */}
-      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
         <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">Power Rankings & Standings</h2>
-            <p className="text-xs text-[#9ab5a7]">
+            <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Power Rankings & Standings</h2>
+            <p className="text-xs text-[#645b4e]">
               Click any column header to sort · Click any team to open full roster breakdown
             </p>
           </div>
@@ -120,7 +120,7 @@ export function PowerRankingsTab({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead>
-              <tr className="border-b border-emerald-900/70 text-[11px] tracking-wider text-[#9ab5a7] uppercase">
+              <tr className="border-b border-[#e6dcc8] text-[11px] tracking-wider text-[#645b4e] uppercase">
                 <th className="py-2.5 pr-3 font-medium">
                   <SortHeader
                     label="Team"
@@ -208,12 +208,12 @@ export function PowerRankingsTab({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-emerald-900/55">
+            <tbody className="divide-y divide-[#ece3d1]">
               {sortedTeams.map((team) => (
                 <tr
                   key={team.owner}
                   onClick={() => onSelectTeam(team.owner)}
-                  className="cursor-pointer transition hover:bg-emerald-900/35"
+                  className="cursor-pointer transition hover:bg-[#f5efe2]"
                 >
                   <td className="py-3 pr-3">
                     <div className="flex items-center gap-2.5">
@@ -222,25 +222,25 @@ export function PowerRankingsTab({
                         style={{ backgroundColor: colorMap[team.owner] }}
                       />
                       <div>
-                        <div className="font-semibold text-[#fbf5e8]">{team.team_name}</div>
-                        <div className="text-[11px] text-[#9ab5a7]">@{team.owner}</div>
+                        <div className="font-semibold text-[#1c1915]">{team.team_name}</div>
+                        <div className="text-[11px] text-[#645b4e]">@{team.owner}</div>
                       </div>
                     </div>
                   </td>
                   <td className="px-3 py-3 text-right font-mono">
-                    <span className="font-semibold text-[#fbf5e8]">
+                    <span className="font-semibold text-[#1c1915]">
                       {formatValue(team.dynasty_overall_value)}
                     </span>
-                    <span className="ml-1.5 text-[11px] text-[#9ab5a7]">
+                    <span className="ml-1.5 text-[11px] text-[#645b4e]">
                       #{team.dynasty_overall_rank}
                     </span>
                   </td>
                   <td className="px-3 py-3 text-right font-mono">
-                    <span className="text-[#f0e8da]">
+                    <span className="text-[#2c261f]">
                       {formatValue(team.redraft_overall_value)}
                     </span>
                     {team.redraft_overall_rank ? (
-                      <span className="ml-1.5 text-[11px] text-[#9ab5a7]">
+                      <span className="ml-1.5 text-[11px] text-[#645b4e]">
                         #{team.redraft_overall_rank}
                       </span>
                     ) : null}
@@ -252,11 +252,11 @@ export function PowerRankingsTab({
                   >
                     {formatDelta(team.dynasty_trend_30_day)}
                   </td>
-                  <td className="px-3 py-3 text-center font-mono text-[#f0e8da]">
+                  <td className="px-3 py-3 text-center font-mono text-[#2c261f]">
                     {team.wins}-{team.losses}
                     {team.ties > 0 ? `-${team.ties}` : ''}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono text-[#f0e8da]">
+                  <td className="px-3 py-3 text-right font-mono text-[#2c261f]">
                     {formatValue(team.points_scored)}
                   </td>
                   <td className="px-3 py-3 text-center">
@@ -277,7 +277,7 @@ export function PowerRankingsTab({
                       {team.max_points_for_rank ?? '—'}
                     </span>
                   </td>
-                  <td className="pl-3 py-3 text-right font-mono text-[#f0e8da]">
+                  <td className="pl-3 py-3 text-right font-mono text-[#2c261f]">
                     {formatDecimal(team.adjusted_average_age, 1)}
                   </td>
                 </tr>
@@ -289,9 +289,9 @@ export function PowerRankingsTab({
 
       {/* Positional Breakdown: Stacked Bar Chart + Positional Rank Matrix */}
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
-          <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">Positional Value Composition</h2>
-          <p className="mb-4 text-xs text-[#9ab5a7]">
+        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+          <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Positional Value Composition</h2>
+          <p className="mb-4 text-xs text-[#645b4e]">
             Dynasty value split across QB, RB, WR, TE, and Draft Picks
           </p>
           <div className="h-[380px] w-full">
@@ -301,24 +301,25 @@ export function PowerRankingsTab({
                 layout="vertical"
                 margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                 <XAxis
                   type="number"
-                  stroke="#5e8270"
-                  tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                  stroke="#8c806d"
+                  tick={{ fill: '#645b4e', fontSize: 11 }}
                   tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                 />
                 <YAxis
                   type="category"
                   dataKey="owner"
                   width={100}
-                  stroke="#5e8270"
-                  tick={{ fill: '#e8decb', fontSize: 11 }}
+                  stroke="#8c806d"
+                  tick={{ fill: '#2c261f', fontSize: 11 }}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#07150f',
-                    borderColor: '#9c7d36',
+                    backgroundColor: '#fffdf9',
+                    borderColor: '#d6be88',
+                    color: '#1c1915',
                     borderRadius: '0.75rem',
                     fontSize: '12px',
                   }}
@@ -341,15 +342,15 @@ export function PowerRankingsTab({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
-          <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">Positional Rank Heatmap</h2>
-          <p className="mb-4 text-xs text-[#9ab5a7]">
+        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+          <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Positional Rank Heatmap</h2>
+          <p className="mb-4 text-xs text-[#645b4e]">
             Click any position header to rank teams by that position group
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
+                <tr className="border-b border-[#e6dcc8] text-[11px] uppercase text-[#645b4e]">
                   <th className="py-2 pr-2 font-medium">
                     <SortHeader
                       label="Owner"
@@ -360,7 +361,7 @@ export function PowerRankingsTab({
                       align="left"
                     />
                   </th>
-                  <th className="px-2 py-2 font-medium text-rose-300">
+                  <th className="px-2 py-2 font-medium text-rose-700">
                     <SortHeader
                       label="QB"
                       columnKey="dynasty_qb_value"
@@ -370,7 +371,7 @@ export function PowerRankingsTab({
                       align="center"
                     />
                   </th>
-                  <th className="px-2 py-2 font-medium text-emerald-300">
+                  <th className="px-2 py-2 font-medium text-emerald-700">
                     <SortHeader
                       label="RB"
                       columnKey="dynasty_rb_value"
@@ -380,7 +381,7 @@ export function PowerRankingsTab({
                       align="center"
                     />
                   </th>
-                  <th className="px-2 py-2 font-medium text-sky-300">
+                  <th className="px-2 py-2 font-medium text-sky-700">
                     <SortHeader
                       label="WR"
                       columnKey="dynasty_wr_value"
@@ -390,7 +391,7 @@ export function PowerRankingsTab({
                       align="center"
                     />
                   </th>
-                  <th className="px-2 py-2 font-medium text-amber-300">
+                  <th className="px-2 py-2 font-medium text-amber-700">
                     <SortHeader
                       label="TE"
                       columnKey="dynasty_te_value"
@@ -400,7 +401,7 @@ export function PowerRankingsTab({
                       align="center"
                     />
                   </th>
-                  <th className="pl-2 py-2 font-medium text-violet-300">
+                  <th className="pl-2 py-2 font-medium text-violet-700">
                     <SortHeader
                       label="Picks"
                       columnKey="dynasty_pick_value"
@@ -412,14 +413,14 @@ export function PowerRankingsTab({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-emerald-900/55">
+              <tbody className="divide-y divide-[#ece3d1]">
                 {sortedHeatmapTeams.map((t) => (
                   <tr
                     key={t.owner}
                     onClick={() => onSelectTeam(t.owner)}
-                    className="cursor-pointer transition hover:bg-emerald-900/35"
+                    className="cursor-pointer transition hover:bg-[#f5efe2]"
                   >
-                    <td className="py-2 pr-2 font-medium text-[#f0e8da]">{t.owner}</td>
+                    <td className="py-2 pr-2 font-medium text-[#2c261f]">{t.owner}</td>
                     {(
                       [
                         [t.dynasty_qb_rank, t.dynasty_qb_value],

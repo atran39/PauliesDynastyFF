@@ -68,7 +68,6 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
     router.push(`/?season=${encodeURIComponent(value)}`);
   };
 
-  // Top KPI callouts
   const kpis = useMemo(() => {
     const teams = data.latestTeamSnapshots;
     if (teams.length === 0) return null;
@@ -91,42 +90,42 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
 
   return (
     <div className="felt-backdrop min-h-screen">
-      {/* Subtle Italian tricolore top edge */}
-      <div className="tricolore-bar h-[3px] w-full opacity-90" />
+      {/* Classic Italian tricolore top edge */}
+      <div className="tricolore-bar h-[3px] w-full" />
 
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-amber-500/20 bg-[#071610]/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-[#dfd2b8] bg-[#fffdf9]/95 shadow-xs backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3.5">
-            {/* Poker Chip / Backroom Club Crest */}
-            <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/65 bg-gradient-to-br from-[#8c1d2c] via-[#5e141f] to-[#2e0a10] shadow-lg shadow-black/50">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full border border-amber-300/60 bg-[#0b1f16] font-serif text-base font-bold text-amber-300">
+            {/* Vintage Chianti & Gold Poker Chip Crest */}
+            <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-[#f3d485] bg-gradient-to-br from-[#a61c2b] via-[#841622] to-[#5e0f18] shadow-md shadow-[#5e0f18]/20">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[#f3d485]/80 bg-[#fffdf9] font-serif text-base font-bold text-[#1c1915]">
                 ♠
               </div>
             </div>
 
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-serif text-xl font-bold tracking-tight text-[#fbf5e8] sm:text-2xl">
+                <h1 className="font-serif text-xl font-bold tracking-tight text-[#1c1915] sm:text-2xl">
                   {activeLeague?.name ?? "Paulie's on 4th & 14"}
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.14em] text-amber-200 uppercase">
-                  <span>♦</span> Backroom Ledger
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#d6be88] bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.14em] text-[#855a10] uppercase">
+                  <span className="text-[#a61c2b]">♦</span> Backroom Ledger
                 </span>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#a5bdb0]">
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#645b4e]">
                 <span>{leagueSettings?.numTeams ?? 12}-Seat Table</span>
-                <span className="text-amber-500/50">•</span>
+                <span className="text-[#c5a467]">•</span>
                 <span>{leagueSettings?.ppr ?? 0.5} PPR</span>
                 {leagueSettings?.starters?.superflex ? (
                   <>
-                    <span className="text-amber-500/50">•</span>
+                    <span className="text-[#c5a467]">•</span>
                     <span>Superflex</span>
                   </>
                 ) : null}
                 {data.latestSnapshot ? (
                   <>
-                    <span className="text-amber-500/50">•</span>
+                    <span className="text-[#c5a467]">•</span>
                     <span>Dealt {formatFullDate(data.latestSnapshot.snapshot_date)}</span>
                   </>
                 ) : null}
@@ -138,7 +137,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
           <div className="flex items-center gap-2.5">
             <label
               htmlFor="season-select"
-              className="text-xs font-medium tracking-wide text-amber-200/80 uppercase"
+              className="text-xs font-semibold tracking-wide text-[#645b4e] uppercase"
             >
               Season
             </label>
@@ -146,7 +145,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
               id="season-select"
               value={String(data.selectedSeason)}
               onChange={(e) => handleSeasonChange(e.target.value)}
-              className="rounded-xl border border-amber-500/30 bg-[#0b1f16] px-3 py-1.5 text-xs font-semibold text-[#fbf5e8] shadow-sm focus:border-amber-400 focus:outline-none"
+              className="rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] shadow-xs focus:border-[#9e1f2e] focus:outline-none"
             >
               {data.leagues.map((l) => (
                 <option key={l.id} value={String(l.season)}>
@@ -169,10 +168,10 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-medium transition ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
                     isActive
-                      ? 'border-amber-400 text-amber-200'
-                      : 'border-transparent text-[#95b0a2] hover:border-amber-500/35 hover:text-[#f8f1e4]'
+                      ? 'border-[#9e1f2e] text-[#9e1f2e]'
+                      : 'border-transparent text-[#645b4e] hover:border-[#d4be92] hover:text-[#1c1915]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -185,12 +184,12 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-        {/* KPI Summary Ribbon (Playing Card Suit Style) */}
+        {/* KPI Summary Ribbon (Vintage Playing Card Stock) */}
         {kpis ? (
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               suit="♠"
-              suitClass="text-amber-300"
+              suitClass="text-[#1c1915]"
               label="Chip Leader (Dynasty)"
               title={kpis.topDynasty.team_name}
               metric={formatValue(kpis.topDynasty.dynasty_overall_value)}
@@ -201,7 +200,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
             />
             <KpiCard
               suit="♥"
-              suitClass="text-rose-400"
+              suitClass="text-[#a61c2b]"
               label="#1 Contender (Redraft)"
               title={kpis.topRedraft.team_name}
               metric={formatValue(kpis.topRedraft.redraft_overall_value)}
@@ -210,7 +209,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
             />
             <KpiCard
               suit="♦"
-              suitClass="text-emerald-400"
+              suitClass="text-[#a61c2b]"
               label="Hottest Heater (30D)"
               title={kpis.biggestMover.team_name}
               metric={formatDelta(kpis.biggestMover.dynasty_trend_30_day)}
@@ -221,7 +220,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
             {kpis.youngest ? (
               <KpiCard
                 suit="♣"
-                suitClass="text-amber-200"
+                suitClass="text-[#146c43]"
                 label="Youngest Stack"
                 title={kpis.youngest.team_name}
                 metric={`${formatDecimal(kpis.youngest.adjusted_average_age, 1)} yrs`}
@@ -291,20 +290,20 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
         ) : null}
       </main>
 
-      <footer className="mx-auto mt-10 max-w-7xl border-t border-amber-500/15 px-4 py-6 text-center text-xs text-[#89a596] sm:px-6">
+      <footer className="mx-auto mt-10 max-w-7xl border-t border-[#dfd2b8] px-4 py-6 text-center text-xs text-[#6f6658] sm:px-6">
         <div className="mb-1.5 flex items-center justify-center gap-3 font-serif text-sm tracking-widest">
-          <span className="text-amber-300/80">♠</span>
-          <span className="text-rose-400/80">♥</span>
-          <span className="text-amber-200/70 italic">Casa Paulie • 4th &amp; 14</span>
-          <span className="text-rose-400/80">♦</span>
-          <span className="text-amber-300/80">♣</span>
+          <span className="text-[#1c1915]">♠</span>
+          <span className="text-[#a61c2b]">♥</span>
+          <span className="font-semibold text-[#473f33] italic">Casa Paulie • 4th &amp; 14</span>
+          <span className="text-[#a61c2b]">♦</span>
+          <span className="text-[#146c43]">♣</span>
         </div>
         Data sourced from{' '}
         <a
           href="https://fantasycalc.com"
           target="_blank"
           rel="noreferrer"
-          className="text-amber-200/80 underline decoration-amber-400/40 hover:text-amber-200"
+          className="font-medium text-[#855a10] underline decoration-[#d6be88] hover:text-[#9e1f2e]"
         >
           FantasyCalc
         </a>{' '}
@@ -313,7 +312,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
           href="https://sleeper.com"
           target="_blank"
           rel="noreferrer"
-          className="text-amber-200/80 underline decoration-amber-400/40 hover:text-amber-200"
+          className="font-medium text-[#855a10] underline decoration-[#d6be88] hover:text-[#9e1f2e]"
         >
           Sleeper
         </a>{' '}
@@ -330,7 +329,7 @@ function KpiCard({
   title,
   metric,
   meta,
-  metricClass = 'text-[#fbf5e8]',
+  metricClass = 'text-[#1c1915]',
   onClick,
 }: {
   suit: string;
@@ -346,27 +345,27 @@ function KpiCard({
     <button
       type="button"
       onClick={onClick}
-      className="group relative overflow-hidden rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-4 text-left shadow-xl shadow-black/30 backdrop-blur transition hover:border-amber-400/50 hover:bg-[#10291e]"
+      className="group relative overflow-hidden rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 text-left shadow-sm shadow-[#3d2e17]/5 transition hover:border-[#b89b67] hover:shadow-md"
     >
-      {/* Subtle playing card suit corner watermark */}
+      {/* Playing-card suit corner watermark */}
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl opacity-[0.07] transition group-hover:opacity-[0.13] ${suitClass}`}
+        className={`pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl opacity-[0.06] transition group-hover:opacity-[0.11] ${suitClass}`}
       >
         {suit}
       </span>
 
-      <div className="flex items-center justify-between text-xs text-[#a5bdb0]">
+      <div className="flex items-center justify-between text-xs text-[#645b4e]">
         <span className="font-medium tracking-wide">{label}</span>
         <span className={`font-serif text-base leading-none ${suitClass}`}>{suit}</span>
       </div>
       <div className={`mt-2 font-mono text-2xl font-bold tracking-tight ${metricClass}`}>
         {metric}
       </div>
-      <div className="mt-1 truncate font-serif text-sm font-semibold text-[#f3ece0] group-hover:text-amber-200">
+      <div className="mt-1 truncate font-serif text-sm font-semibold text-[#1c1915] group-hover:text-[#9e1f2e]">
         {title}
       </div>
-      <div className="mt-0.5 truncate text-[11px] text-[#84a192]">{meta}</div>
+      <div className="mt-0.5 truncate text-[11px] text-[#787062]">{meta}</div>
     </button>
   );
 }

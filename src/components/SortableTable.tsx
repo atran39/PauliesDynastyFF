@@ -82,8 +82,8 @@ export function SortHeader<K extends string>({
       type="button"
       title={title}
       onClick={() => onSort(columnKey)}
-      className={`inline-flex w-full items-center gap-1 transition hover:text-[#f8f1e4] ${alignClass} ${
-        isActive ? 'text-amber-300' : ''
+      className={`inline-flex w-full items-center gap-1 transition hover:text-[#1c1915] ${alignClass} ${
+        isActive ? 'text-[#9e1f2e] font-semibold' : ''
       } ${className}`}
     >
       <span>{label}</span>

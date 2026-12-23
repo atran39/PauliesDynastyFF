@@ -14,7 +14,6 @@ import {
   XAxis,
   YAxis,
   ZAxis,
-  Cell,
 } from 'recharts';
 import {
   buildDailyTeamSeries,
@@ -150,26 +149,27 @@ export function TrendsTab({
     const points = latestTeamSnapshots.map((t) => ({
       owner: t.owner,
       teamName: t.team_name,
+      fillColor: colorMap[t.owner] || '#9e1f2e',
       dynasty: t.dynasty_overall_value,
       redraft: t.redraft_overall_value,
       age: t.adjusted_average_age ?? 26,
       rank: t.dynasty_overall_rank,
     }));
     return { points, avgDynasty, avgRedraft };
-  }, [latestTeamSnapshots]);
+  }, [latestTeamSnapshots, colorMap]);
 
   const activeModeInfo = MODE_OPTIONS.find((m) => m.id === mode);
 
   return (
     <div className="space-y-6">
       {/* Main Value Trend Card */}
-      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
+            <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
               {metric === 'dynasty' ? 'Dynasty' : 'Redraft'} Team Value — {activeModeInfo?.label}
             </h2>
-            <p className="text-xs text-[#9ab5a7]">
+            <p className="text-xs text-[#645b4e]">
               {activeModeInfo?.description}
               {filteredSeries.length > 0
                 ? ` · ${filteredSeries.length} daily snapshots (${formatFullDate(
@@ -181,7 +181,7 @@ export function TrendsTab({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Dynasty / Redraft Toggle */}
-            <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs">
               {(['dynasty', 'redraft'] as const).map((m) => (
                 <button
                   key={m}
@@ -189,8 +189,8 @@ export function TrendsTab({
                   onClick={() => setMetric(m)}
                   className={`rounded-md px-3 py-1.5 font-medium capitalize transition ${
                     metric === m
-                      ? 'bg-amber-500/20 text-amber-200 shadow-sm'
-                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
+                      ? 'bg-[#9e1f2e] text-[#fffdf9] shadow-xs'
+                      : 'text-[#645b4e] hover:text-[#2c261f]'
                   }`}
                 >
                   {m}
@@ -199,7 +199,7 @@ export function TrendsTab({
             </div>
 
             {/* Date Range Presets */}
-            <div className="inline-flex rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs">
               {(
                 [
                   { id: '30d', label: '30D' },
@@ -214,8 +214,8 @@ export function TrendsTab({
                   onClick={() => setDatePreset(preset.id)}
                   className={`rounded-md px-2.5 py-1.5 font-medium transition ${
                     datePreset === preset.id
-                      ? 'bg-[#173829] text-[#fbf5e8]'
-                      : 'text-[#9ab5a7] hover:text-[#f0e8da]'
+                      ? 'bg-[#146c43] text-[#fffdf9]'
+                      : 'text-[#645b4e] hover:text-[#2c261f]'
                   }`}
                 >
                   {preset.label}
@@ -234,8 +234,8 @@ export function TrendsTab({
               onClick={() => setMode(opt.id)}
               className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                 mode === opt.id
-                  ? 'border-amber-400/55 bg-amber-500/15 text-amber-200'
-                  : 'border-emerald-900/70 bg-[#081711]/75 text-[#9ab5a7] hover:border-amber-500/30 hover:text-[#f0e8da]'
+                  ? 'border-[#9e1f2e] bg-[#9e1f2e] text-[#fffdf9]'
+                  : 'border-[#e6dcc8] bg-[#faf6ee] text-[#645b4e] hover:border-[#c8b28a] hover:text-[#2c261f]'
               }`}
             >
               {opt.label}
@@ -246,23 +246,23 @@ export function TrendsTab({
         {/* Chart */}
         <div className="mt-5 h-[400px] w-full">
           {chartData.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-sm text-[#739282]">
+            <div className="flex h-full items-center justify-center text-sm text-[#787062]">
               No snapshot history available for this selection.
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 10, right: 20, left: 6, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatShortDate}
-                  stroke="#5e8270"
-                  tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                  stroke="#8c806d"
+                  tick={{ fill: '#645b4e', fontSize: 11 }}
                   minTickGap={32}
                 />
                 <YAxis
-                  stroke="#5e8270"
-                  tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                  stroke="#8c806d"
+                  tick={{ fill: '#645b4e', fontSize: 11 }}
                   domain={['auto', 'auto']}
                   tickFormatter={(v: number) =>
                     mode === 'raw' || mode === 'delta'
@@ -271,9 +271,9 @@ export function TrendsTab({
                   }
                 />
                 {mode === 'delta' ? (
-                  <ReferenceLine y={0} stroke="#5e8270" strokeDasharray="4 4" />
+                  <ReferenceLine y={0} stroke="#8c806d" strokeDasharray="4 4" />
                 ) : mode !== 'raw' ? (
-                  <ReferenceLine y={100} stroke="#5e8270" strokeDasharray="4 4" />
+                  <ReferenceLine y={100} stroke="#8c806d" strokeDasharray="4 4" />
                 ) : null}
                 <Tooltip
                   content={({ active, payload, label }) => {
@@ -282,8 +282,8 @@ export function TrendsTab({
                       (a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)
                     );
                     return (
-                      <div className="rounded-xl border border-amber-500/40 bg-[#07150f]/95 p-3 shadow-2xl backdrop-blur">
-                        <div className="mb-2 border-b border-emerald-900/70 pb-1.5 text-xs font-semibold text-[#f0e8da]">
+                      <div className="rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 text-[#1c1915] p-3 shadow-lg backdrop-blur">
+                        <div className="mb-2 border-b border-[#e6dcc8] pb-1.5 text-xs font-semibold text-[#2c261f]">
                           {formatFullDate(String(label))}
                         </div>
                         <div className="space-y-1">
@@ -295,14 +295,14 @@ export function TrendsTab({
                                 key={owner}
                                 className="flex items-center justify-between gap-5 text-xs"
                               >
-                                <span className="flex items-center gap-2 text-[#d8d0c0]">
+                                <span className="flex items-center gap-2 text-[#3b352c]">
                                   <span
                                     className="h-2 w-2 rounded-full"
                                     style={{ backgroundColor: entry.color }}
                                   />
                                   <span className="font-medium">{owner}</span>
                                 </span>
-                                <span className="font-mono font-semibold text-[#fbf5e8]">
+                                <span className="font-mono font-semibold text-[#1c1915]">
                                   {mode === 'delta'
                                     ? formatDelta(val)
                                     : mode === 'raw'
@@ -336,23 +336,23 @@ export function TrendsTab({
         </div>
 
         {/* Interactive Team Filter Bar */}
-        <div className="mt-4 border-t border-emerald-900/70 pt-4">
+        <div className="mt-4 border-t border-[#e6dcc8] pt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#9ab5a7]">
+            <span className="text-[#645b4e]">
               Click a team to toggle · Double-click to solo
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={selectAllOwners}
-                className="rounded border border-emerald-900/80 bg-[#07150f] px-2.5 py-1 text-[#d8d0c0] hover:border-amber-500/30 hover:text-[#fbf5e8]"
+                className="rounded border border-[#dfd2b8] bg-[#f4ede0] px-2.5 py-1 text-[#3b352c] hover:border-[#c8b28a] hover:text-[#1c1915]"
               >
                 All ({owners.length})
               </button>
               <button
                 type="button"
                 onClick={selectTopSix}
-                className="rounded border border-emerald-900/80 bg-[#07150f] px-2.5 py-1 text-[#d8d0c0] hover:border-amber-500/30 hover:text-[#fbf5e8]"
+                className="rounded border border-[#dfd2b8] bg-[#f4ede0] px-2.5 py-1 text-[#3b352c] hover:border-[#c8b28a] hover:text-[#1c1915]"
               >
                 Top 6
               </button>
@@ -370,8 +370,8 @@ export function TrendsTab({
                   title={`${teamNameByOwner[owner] ?? owner} (double-click to solo)`}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
                     active
-                      ? 'border-amber-500/35 bg-[#122e22] text-[#fbf5e8]'
-                      : 'border-emerald-900/50 bg-[#081711]/45 text-[#739282] opacity-60 hover:opacity-100'
+                      ? 'border-[#c8b28a] bg-[#faf4e8] text-[#1c1915]'
+                      : 'border-[#e6dcc8] bg-[#f8f3e9] text-[#787062] opacity-65 hover:opacity-100'
                   }`}
                 >
                   <span
@@ -387,40 +387,40 @@ export function TrendsTab({
       </section>
 
       {/* Dynasty vs Redraft Quadrant (Contenders vs Rebuilders) */}
-      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
+            <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
               League Competitive Window (Dynasty vs. Redraft Value)
             </h2>
-            <p className="text-xs text-[#9ab5a7]">
+            <p className="text-xs text-[#645b4e]">
               Top-right: Juggernauts · Top-left: Win-Now Contenders · Bottom-right: Rising Young
               Cores · Click a dot to inspect roster
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs text-[#9ab5a7]">
+          <div className="flex items-center gap-3 text-xs text-[#645b4e]">
             <span>Avg Dynasty: {formatValue(quadrantData.avgDynasty)}</span>
             <span>Avg Redraft: {formatValue(quadrantData.avgRedraft)}</span>
           </div>
         </div>
 
-        <div className="mt-4 h-[340px] w-full">
+        <div className="mt-4 h-[380px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <ScatterChart margin={{ top: 16, right: 24, bottom: 16, left: 12 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" />
+            <ScatterChart margin={{ top: 24, right: 48, bottom: 20, left: 24 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
               <XAxis
                 type="number"
                 dataKey="dynasty"
                 name="Dynasty Value"
                 domain={['auto', 'auto']}
-                stroke="#5e8270"
-                tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                stroke="#8c806d"
+                tick={{ fill: '#645b4e', fontSize: 11 }}
                 tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                 label={{
                   value: 'Dynasty Value',
                   position: 'insideBottom',
                   offset: -8,
-                  fill: '#9ab5a7',
+                  fill: '#645b4e',
                   fontSize: 11,
                 }}
               />
@@ -429,37 +429,37 @@ export function TrendsTab({
                 dataKey="redraft"
                 name="Redraft Value"
                 domain={['auto', 'auto']}
-                stroke="#5e8270"
-                tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                stroke="#8c806d"
+                tick={{ fill: '#645b4e', fontSize: 11 }}
                 tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                 label={{
                   value: 'Redraft Value',
                   angle: -90,
                   position: 'insideLeft',
-                  fill: '#9ab5a7',
+                  fill: '#645b4e',
                   fontSize: 11,
                 }}
               />
               <ZAxis range={[120, 120]} />
               <ReferenceLine
                 x={quadrantData.avgDynasty}
-                stroke="#4b6e5e"
+                stroke="#8c806d"
                 strokeDasharray="4 4"
               />
               <ReferenceLine
                 y={quadrantData.avgRedraft}
-                stroke="#4b6e5e"
+                stroke="#8c806d"
                 strokeDasharray="4 4"
               />
               <Tooltip
-                cursor={{ strokeDasharray: '3 3', stroke: '#475569' }}
+                cursor={{ strokeDasharray: '3 3', stroke: '#8c806d' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || payload.length === 0) return null;
                   const pt = payload[0].payload as (typeof quadrantData.points)[number];
                   return (
-                    <div className="rounded-xl border border-amber-500/40 bg-[#07150f]/95 p-3 text-xs shadow-2xl">
-                      <div className="font-semibold text-[#fbf5e8]">{pt.teamName}</div>
-                      <div className="mb-1.5 text-[#9ab5a7]">@{pt.owner}</div>
+                    <div className="rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 text-[#1c1915] p-3 text-xs shadow-lg">
+                      <div className="font-semibold text-[#1c1915]">{pt.teamName}</div>
+                      <div className="mb-1.5 text-[#645b4e]">@{pt.owner}</div>
                       <div className="space-y-0.5 font-mono">
                         <div>Dynasty: {formatValue(pt.dynasty)} (#{pt.rank})</div>
                         <div>Redraft: {formatValue(pt.redraft)}</div>
@@ -472,20 +472,12 @@ export function TrendsTab({
               <Legend content={() => null} />
               <Scatter
                 data={quadrantData.points}
+                shape={renderQuadrantPoint}
                 onClick={(entry) => {
                   if (entry?.owner) onSelectTeam(String(entry.owner));
                 }}
-                className="cursor-pointer"
-              >
-                {quadrantData.points.map((pt) => (
-                  <Cell
-                    key={pt.owner}
-                    fill={colorMap[pt.owner]}
-                    stroke="#07140f"
-                    strokeWidth={1.5}
-                  />
-                ))}
-              </Scatter>
+                isAnimationActive={false}
+              />
             </ScatterChart>
           </ResponsiveContainer>
         </div>
@@ -497,7 +489,7 @@ export function TrendsTab({
               key={pt.owner}
               type="button"
               onClick={() => onSelectTeam(pt.owner)}
-              className="inline-flex items-center gap-1.5 text-[#d8d0c0] hover:text-[#fbf5e8]"
+              className="inline-flex items-center gap-1.5 text-[#3b352c] hover:text-[#1c1915]"
             >
               <span
                 className="h-2.5 w-2.5 rounded-full"
@@ -509,5 +501,39 @@ export function TrendsTab({
         </div>
       </section>
     </div>
+  );
+}
+
+function renderQuadrantPoint(props: unknown) {
+  const { cx, cy, payload } = props as {
+    cx?: number;
+    cy?: number;
+    payload?: { owner?: string; fillColor?: string };
+  };
+  if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) return <g />;
+  return (
+    <g className="cursor-pointer">
+      <circle
+        cx={cx}
+        cy={cy}
+        r={6.5}
+        fill={payload.fillColor || '#9e1f2e'}
+        stroke="#fffdf9"
+        strokeWidth={1.75}
+      />
+      <text
+        x={cx}
+        y={cy - 11}
+        textAnchor="middle"
+        fill="#1c1915"
+        fontSize={10.5}
+        fontWeight={600}
+        stroke="#fffdf9"
+        strokeWidth={3.5}
+        paintOrder="stroke"
+      >
+        {payload.owner || ''}
+      </text>
+    </g>
   );
 }

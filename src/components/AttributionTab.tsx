@@ -50,10 +50,10 @@ interface AttributionTabProps {
 type ViewBasis = 'relative' | 'raw';
 
 const ARCHETYPE_BADGE_STYLES: Record<AttributionArchetype['id'], string> = {
-  outperformer: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
-  resilient_core: 'border-sky-500/35 bg-amber-500/15 text-sky-300',
-  deal_maker: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
-  headwind: 'border-rose-500/35 bg-rose-500/15 text-rose-300',
+  outperformer: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  resilient_core: 'border-sky-300 bg-sky-50 text-sky-800',
+  deal_maker: 'border-amber-300 bg-amber-50 text-amber-800',
+  headwind: 'border-rose-300 bg-rose-50 text-rose-800',
 };
 
 export function AttributionTab({
@@ -171,7 +171,7 @@ export function AttributionTab({
 
   if (summaries.length === 0) {
     return (
-      <div className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-10 text-center text-sm text-[#9ab5a7]">
+      <div className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-10 text-center shadow-sm shadow-[#3d2e17]/5 text-sm text-[#645b4e]">
         Not enough multi-day snapshots to compute asset repricing vs. roster move attribution yet.
       </div>
     );
@@ -198,35 +198,35 @@ export function AttributionTab({
   return (
     <div className="space-y-6">
       {/* Plain-English Explainer Banner */}
-      <section className="rounded-2xl border border-amber-400/30 bg-gradient-to-br from-[#122c20]/95 via-[#0c2017]/90 to-[#36141d]/50 p-5 shadow-xl">
+      <section className="rounded-2xl border border-[#d6be88] bg-gradient-to-br from-[#fffdf9] via-[#faf4e8] to-[#f8eaec] p-5 shadow-sm shadow-[#3d2e17]/5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#fbf5e8]">
-              <HelpCircle className="h-4 w-4 text-sky-400" />
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#1c1915]">
+              <HelpCircle className="h-4 w-4 text-sky-700" />
               <span>How to Read Value Attribution</span>
             </div>
-            <p className="max-w-3xl text-xs leading-relaxed text-[#d8d0c0]">
+            <p className="max-w-3xl text-xs leading-relaxed text-[#3b352c]">
               Every day a team&apos;s dynasty value changes for exactly two reasons:{' '}
-              <span className="font-semibold text-sky-300">Held Asset Repricing</span> (players
+              <span className="font-semibold text-sky-700">Held Asset Repricing</span> (players
               already on your roster going up or down in market value) and{' '}
-              <span className="font-semibold text-orange-300">Net Roster Moves</span> (trades,
+              <span className="font-semibold text-orange-700">Net Roster Moves</span> (trades,
               waivers, and draft picks entering minus leaving your roster). Because aging drags
               everyone&apos;s held assets down (league avg{' '}
-              <span className="font-mono text-sky-300">
+              <span className="font-mono text-sky-700">
                 {formatDelta(benchmarks.avgRepricing)}
               </span>
               ) while new draft picks lift everyone&apos;s net moves (league avg{' '}
-              <span className="font-mono text-orange-300">
+              <span className="font-mono text-orange-700">
                 {formatDelta(benchmarks.avgNetRosterChange)}
               </span>
-              ), profiles are scored <strong className="text-[#fbf5e8]">vs. League Average</strong> so
+              ), profiles are scored <strong className="text-[#1c1915]">vs. League Average</strong> so
               you can see who actually beat the field.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowExplainer((v) => !v)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-[#07150f]/80 px-3 py-1.5 text-xs font-medium text-[#f0e8da] transition hover:border-amber-400/50 hover:text-[#fbf5e8]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#2c261f] transition hover:border-[#b89b67] hover:text-[#1c1915]"
           >
             <span>{showExplainer ? 'Hide' : 'Worked'} Example</span>
             {showExplainer ? (
@@ -249,44 +249,44 @@ export function AttributionTab({
           ).map(([id, label, desc]) => (
             <div
               key={id}
-              className="rounded-xl border border-emerald-900/70 bg-[#081711]/75 px-3 py-2.5 text-xs"
+              className="rounded-xl border border-[#e6dcc8] bg-[#faf6ee] px-3 py-2.5 text-xs"
             >
               <span
                 className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ARCHETYPE_BADGE_STYLES[id]}`}
               >
                 {label}
               </span>
-              <p className="mt-1.5 text-[11px] text-[#9ab5a7]">{desc}</p>
+              <p className="mt-1.5 text-[11px] text-[#645b4e]">{desc}</p>
             </div>
           ))}
         </div>
 
         {/* Optional Collapsible Worked Example */}
         {showExplainer ? (
-          <div className="mt-3 rounded-xl border border-emerald-900/70 bg-[#081711]/85 p-3.5 text-xs text-[#d8d0c0]">
-            <div className="font-semibold text-[#fbf5e8]">Concrete 1-Day Example</div>
-            <p className="mt-1 leading-relaxed text-[#9ab5a7]">
-              Suppose your roster is worth <span className="font-mono text-[#fbf5e8]">15,000</span>{' '}
+          <div className="mt-3 rounded-xl border border-[#e2d6be] bg-[#faf6ee] p-3.5 text-xs text-[#3b352c]">
+            <div className="font-semibold text-[#1c1915]">Concrete 1-Day Example</div>
+            <p className="mt-1 leading-relaxed text-[#645b4e]">
+              Suppose your roster is worth <span className="font-mono text-[#1c1915]">15,000</span>{' '}
               (Player A: 10,000 + Player B: 5,000). The next day, Player A rises to{' '}
-              <span className="font-mono text-[#fbf5e8]">11,500</span>, and you trade Player B for
-              Player C worth <span className="font-mono text-[#fbf5e8]">7,000</span>. Your new team
-              value is <span className="font-mono text-[#fbf5e8]">18,500</span> (
-              <span className="font-mono text-emerald-400">+3,500</span> total):
+              <span className="font-mono text-[#1c1915]">11,500</span>, and you trade Player B for
+              Player C worth <span className="font-mono text-[#1c1915]">7,000</span>. Your new team
+              value is <span className="font-mono text-[#1c1915]">18,500</span> (
+              <span className="font-mono text-emerald-700">+3,500</span> total):
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              <span className="rounded bg-amber-500/15 px-2 py-1 text-sky-300">
+              <span className="rounded border border-sky-200 bg-sky-50 px-2 py-1 text-sky-800">
                 Repricing: +1,500 (Player A)
               </span>
-              <span className="text-[#739282]">+</span>
-              <span className="rounded bg-orange-500/15 px-2 py-1 text-orange-300">
+              <span className="text-[#787062]">+</span>
+              <span className="rounded border border-orange-200 bg-orange-50 px-2 py-1 text-orange-800">
                 Net Moves: +2,000 (+7,000 added − 5,000 departed)
               </span>
-              <span className="text-[#739282]">=</span>
-              <span className="rounded bg-emerald-500/15 px-2 py-1 font-semibold text-emerald-300">
+              <span className="text-[#787062]">=</span>
+              <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 font-semibold text-emerald-800">
                 Total: +3,500
               </span>
             </div>
-            <p className="mt-2 text-[11px] text-[#739282]">
+            <p className="mt-2 text-[11px] text-[#787062]">
               Why compare vs. League Avg? Over a full season, player aging naturally pushes
               everyone&apos;s raw repricing negative while annual rookie draft picks push
               everyone&apos;s raw net moves positive. Subtracting the league average removes that
@@ -302,23 +302,23 @@ export function AttributionTab({
           <button
             type="button"
             onClick={() => setSpotlightOwner(highlights.bestRepricing.owner)}
-            className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-4 text-left shadow-lg transition hover:border-amber-400/45"
+            className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 text-left shadow-sm shadow-[#3d2e17]/5 transition hover:border-[#b89b67]"
           >
-            <div className="flex items-center justify-between text-xs text-[#9ab5a7]">
+            <div className="flex items-center justify-between text-xs text-[#645b4e]">
               <span>#1 Held-Asset Repricing</span>
-              <TrendingUp className="h-4 w-4 text-sky-400" />
+              <TrendingUp className="h-4 w-4 text-sky-700" />
             </div>
             <div className="mt-1.5 flex items-baseline gap-2 font-mono">
-              <span className="text-xl font-bold text-sky-300">
+              <span className="text-xl font-bold text-sky-700">
                 {formatDelta(highlights.bestRepricing.repricing - benchmarks.avgRepricing)}
               </span>
-              <span className="text-xs text-[#9ab5a7]">
+              <span className="text-xs text-[#645b4e]">
                 vs avg (raw {formatDelta(highlights.bestRepricing.repricing)})
               </span>
             </div>
-            <div className="mt-0.5 text-sm font-semibold text-[#fbf5e8]">
+            <div className="mt-0.5 text-sm font-semibold text-[#1c1915]">
               {highlights.bestRepricing.owner}{' '}
-              <span className="text-xs font-normal text-[#9ab5a7]">
+              <span className="text-xs font-normal text-[#645b4e]">
                 ({teamNameByOwner[highlights.bestRepricing.owner]})
               </span>
             </div>
@@ -327,23 +327,23 @@ export function AttributionTab({
           <button
             type="button"
             onClick={() => setSpotlightOwner(highlights.bestMoves.owner)}
-            className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-4 text-left shadow-lg transition hover:border-orange-500/40"
+            className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 text-left shadow-sm shadow-[#3d2e17]/5 transition hover:border-orange-500/40"
           >
-            <div className="flex items-center justify-between text-xs text-[#9ab5a7]">
+            <div className="flex items-center justify-between text-xs text-[#645b4e]">
               <span>#1 Net Roster Moves</span>
-              <Repeat2 className="h-4 w-4 text-orange-400" />
+              <Repeat2 className="h-4 w-4 text-orange-700" />
             </div>
             <div className="mt-1.5 flex items-baseline gap-2 font-mono">
-              <span className="text-xl font-bold text-orange-300">
+              <span className="text-xl font-bold text-orange-700">
                 {formatDelta(highlights.bestMoves.netRosterChange - benchmarks.avgNetRosterChange)}
               </span>
-              <span className="text-xs text-[#9ab5a7]">
+              <span className="text-xs text-[#645b4e]">
                 vs avg (raw {formatDelta(highlights.bestMoves.netRosterChange)})
               </span>
             </div>
-            <div className="mt-0.5 text-sm font-semibold text-[#fbf5e8]">
+            <div className="mt-0.5 text-sm font-semibold text-[#1c1915]">
               {highlights.bestMoves.owner}{' '}
-              <span className="text-xs font-normal text-[#9ab5a7]">
+              <span className="text-xs font-normal text-[#645b4e]">
                 ({teamNameByOwner[highlights.bestMoves.owner]})
               </span>
             </div>
@@ -352,11 +352,11 @@ export function AttributionTab({
           <button
             type="button"
             onClick={() => setSpotlightOwner(highlights.biggestGainer.owner)}
-            className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-4 text-left shadow-lg transition hover:border-emerald-500/40"
+            className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 text-left shadow-sm shadow-[#3d2e17]/5 transition hover:border-emerald-500/40"
           >
-            <div className="flex items-center justify-between text-xs text-[#9ab5a7]">
+            <div className="flex items-center justify-between text-xs text-[#645b4e]">
               <span>#1 Overall Value Change</span>
-              <Sparkles className="h-4 w-4 text-emerald-400" />
+              <Sparkles className="h-4 w-4 text-emerald-700" />
             </div>
             <div className="mt-1.5 flex items-baseline gap-2 font-mono">
               <span
@@ -368,13 +368,13 @@ export function AttributionTab({
                   highlights.biggestGainer.totalValueChange - benchmarks.avgTotalValueChange
                 )}
               </span>
-              <span className="text-xs text-[#9ab5a7]">
+              <span className="text-xs text-[#645b4e]">
                 vs avg (raw {formatDelta(highlights.biggestGainer.totalValueChange)})
               </span>
             </div>
-            <div className="mt-0.5 text-sm font-semibold text-[#fbf5e8]">
+            <div className="mt-0.5 text-sm font-semibold text-[#1c1915]">
               {highlights.biggestGainer.owner}{' '}
-              <span className="text-xs font-normal text-[#9ab5a7]">
+              <span className="text-xs font-normal text-[#645b4e]">
                 ({teamNameByOwner[highlights.biggestGainer.owner]})
               </span>
             </div>
@@ -384,18 +384,18 @@ export function AttributionTab({
 
       {/* Interactive Team Spotlight Explainer */}
       {activeSummary && activeArchetype ? (
-        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
-          <div className="flex flex-col gap-3 border-b border-emerald-900/70 pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+          <div className="flex flex-col gap-3 border-b border-[#e6dcc8] pb-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className="h-3 w-3 rounded-full"
                   style={{ backgroundColor: colorMap[activeSummary.owner] }}
                 />
-                <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
+                <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
                   Team Spotlight: {teamNameByOwner[activeSummary.owner] ?? activeSummary.owner}
                 </h2>
-                <span className="font-mono text-xs text-[#9ab5a7]">@{activeSummary.owner}</span>
+                <span className="font-mono text-xs text-[#645b4e]">@{activeSummary.owner}</span>
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                     ARCHETYPE_BADGE_STYLES[activeArchetype.id]
@@ -404,16 +404,16 @@ export function AttributionTab({
                   {activeArchetype.label}
                 </span>
               </div>
-              <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-[#d8d0c0]">
+              <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-[#3b352c]">
                 {dateWindow
                   ? `From ${formatFullDate(dateWindow.start)} to ${formatFullDate(dateWindow.end)}, `
                   : ''}
-                <strong className="text-[#fbf5e8]">{activeSummary.owner}</strong> finished{' '}
+                <strong className="text-[#1c1915]">{activeSummary.owner}</strong> finished{' '}
                 <strong className={`font-mono ${deltaColorClass(activeRelTotal)}`}>
                   {formatDelta(activeRelTotal)}
                 </strong>{' '}
                 relative to the league average (raw change:{' '}
-                <span className="font-mono text-[#f0e8da]">
+                <span className="font-mono text-[#2c261f]">
                   {formatDelta(activeSummary.totalValueChange)}
                 </span>
                 ):{' '}
@@ -433,7 +433,7 @@ export function AttributionTab({
                 aria-label="Select team to spotlight"
                 value={activeOwner}
                 onChange={(e) => setSpotlightOwner(e.target.value)}
-                className="rounded-lg border border-amber-500/30 bg-[#07150f] px-3 py-1.5 text-xs font-medium text-[#fbf5e8] focus:border-amber-400 focus:outline-none"
+                className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
               >
                 {summaries.map((s) => (
                   <option key={s.owner} value={s.owner}>
@@ -445,7 +445,7 @@ export function AttributionTab({
               <button
                 type="button"
                 onClick={() => onSelectTeam(activeSummary.owner)}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#9e1f2e]/35 bg-[#9e1f2e]/10 px-3 py-1.5 text-xs font-medium text-[#9e1f2e] transition hover:bg-[#9e1f2e]/15"
               >
                 <span>Open Roster</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -458,25 +458,25 @@ export function AttributionTab({
             <EquationTile
               label="Held Repricing"
               value={formatDelta(activeSummary.repricing)}
-              tone="text-sky-300"
+              tone="text-sky-700"
               sub={`${formatDelta(activeRelRepricing)} vs league avg`}
             />
             <EquationTile
               label="Assets Added"
               value={formatDelta(activeSummary.additions)}
-              tone="text-emerald-300"
+              tone="text-emerald-700"
               sub="Trades in, waivers, rookie picks"
             />
             <EquationTile
               label="Assets Departed"
               value={formatDelta(activeSummary.departures)}
-              tone="text-rose-300"
+              tone="text-rose-700"
               sub="Trades out, drops, spent picks"
             />
             <EquationTile
               label="Net Roster Moves"
               value={formatDelta(activeSummary.netRosterChange)}
-              tone="text-orange-300"
+              tone="text-orange-700"
               sub={`${formatDelta(activeRelMoves)} vs league avg`}
             />
             <EquationTile
@@ -492,45 +492,46 @@ export function AttributionTab({
           <div className="mt-5 grid gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-medium text-[#d8d0c0]">
+                <span className="font-medium text-[#3b352c]">
                   Cumulative Attribution Over Time (Raw Dynasty Value)
                 </span>
-                <div className="flex items-center gap-3 text-[11px] text-[#9ab5a7]">
+                <div className="flex items-center gap-3 text-[11px] text-[#645b4e]">
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-0.5 w-3 bg-sky-400" /> Repricing
+                    <span className="h-0.5 w-3 bg-sky-600" /> Repricing
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-0.5 w-3 bg-orange-400" /> Net Moves
+                    <span className="h-0.5 w-3 bg-orange-600" /> Net Moves
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-0.5 w-3 border-t border-dashed border-slate-200" /> Total
+                    <span className="h-0.5 w-3 border-t border-dashed border-[#1c1915]" /> Total
                   </span>
                 </div>
               </div>
-              <div className="h-[260px] w-full rounded-xl border border-emerald-900/70 bg-[#081711]/75 p-2">
+              <div className="h-[260px] w-full rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-2">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={activeSeries}
                     margin={{ top: 10, right: 16, left: 0, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                     <XAxis
                       dataKey="date"
                       tickFormatter={formatShortDate}
-                      stroke="#5e8270"
-                      tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                      stroke="#8c806d"
+                      tick={{ fill: '#645b4e', fontSize: 11 }}
                       minTickGap={28}
                     />
                     <YAxis
-                      stroke="#5e8270"
-                      tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                      stroke="#8c806d"
+                      tick={{ fill: '#645b4e', fontSize: 11 }}
                       tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                     />
-                    <ReferenceLine y={0} stroke="#5e8270" />
+                    <ReferenceLine y={0} stroke="#8c806d" />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#07150f',
-                        borderColor: '#9c7d36',
+                        backgroundColor: '#fffdf9',
+                        borderColor: '#d6be88',
+                        color: '#1c1915',
                         borderRadius: '0.75rem',
                         fontSize: '12px',
                       }}
@@ -541,7 +542,7 @@ export function AttributionTab({
                       type="monotone"
                       dataKey="repricing"
                       name="Held Asset Repricing"
-                      stroke="#38bdf8"
+                      stroke="#0284c7"
                       strokeWidth={2.2}
                       dot={false}
                       isAnimationActive={false}
@@ -550,7 +551,7 @@ export function AttributionTab({
                       type="monotone"
                       dataKey="netRosterChange"
                       name="Net Roster Moves"
-                      stroke="#f97316"
+                      stroke="#ea580c"
                       strokeWidth={2.2}
                       dot={false}
                       isAnimationActive={false}
@@ -559,7 +560,7 @@ export function AttributionTab({
                       type="monotone"
                       dataKey="totalValueChange"
                       name="Total Value Change"
-                      stroke="#e2e8f0"
+                      stroke="#1c1915"
                       strokeWidth={1.8}
                       strokeDasharray="5 3"
                       dot={false}
@@ -572,23 +573,23 @@ export function AttributionTab({
 
             {/* Biggest Single-Day Move Events */}
             <div>
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#d8d0c0]">
-                <Calendar className="h-3.5 w-3.5 text-orange-400" />
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#3b352c]">
+                <Calendar className="h-3.5 w-3.5 text-orange-700" />
                 <span>Biggest Single-Day Move Swings</span>
               </div>
-              <div className="space-y-2 rounded-xl border border-emerald-900/70 bg-[#081711]/75 p-3">
+              <div className="space-y-2 rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-3">
                 {topMoveDays.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-[#739282]">
+                  <div className="py-8 text-center text-xs text-[#787062]">
                     No single-day roster moves recorded in this window.
                   </div>
                 ) : (
                   topMoveDays.map((day) => (
                     <div
                       key={`${day.snapshot_id}-${day.snapshot_date}`}
-                      className="rounded-lg border border-emerald-900/80 bg-[#0d2219]/80 px-3 py-2 text-xs"
+                      className="rounded-lg border border-[#e6dcc8] bg-[#fffdf9] px-3 py-2 text-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-[#f0e8da]">
+                        <span className="font-medium text-[#2c261f]">
                           {formatFullDate(day.snapshot_date)}
                         </span>
                         <span
@@ -599,18 +600,18 @@ export function AttributionTab({
                           {formatDelta(day.net_roster_change)} net
                         </span>
                       </div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-[#9ab5a7]">
+                      <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-[#645b4e]">
                         <span>
-                          <span className="text-emerald-400">
+                          <span className="text-emerald-700">
                             {formatDelta(day.additions_value)}
                           </span>{' '}
                           in /{' '}
-                          <span className="text-rose-400">
+                          <span className="text-rose-700">
                             {formatDelta(day.departures_value)}
                           </span>{' '}
                           out
                         </span>
-                        <span className="text-sky-300">
+                        <span className="text-sky-700">
                           {formatDelta(day.retained_asset_repricing)} repricing
                         </span>
                       </div>
@@ -625,13 +626,13 @@ export function AttributionTab({
 
       {/* League-Wide Grouped Bar + Summary Table */}
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
           <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
+              <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
                 League-Wide: Repricing vs. Net Moves
               </h2>
-              <p className="text-xs text-[#9ab5a7]">
+              <p className="text-xs text-[#645b4e]">
                 {basis === 'relative'
                   ? `Shown relative to league average (Repricing ${formatDelta(
                       benchmarks.avgRepricing
@@ -639,14 +640,14 @@ export function AttributionTab({
                   : 'Shown as raw cumulative dynasty value change'}
               </p>
             </div>
-            <div className="inline-flex shrink-0 rounded-lg border border-emerald-900/80 bg-[#07150f] p-0.5 text-xs">
+            <div className="inline-flex shrink-0 rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setBasis('relative')}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   basis === 'relative'
-                    ? 'bg-amber-500/20 text-amber-200'
-                    : 'text-[#9ab5a7] hover:text-[#f0e8da]'
+                    ? 'bg-[#9e1f2e] text-[#fffdf9]'
+                    : 'text-[#645b4e] hover:text-[#2c261f]'
                 }`}
               >
                 vs. League Avg
@@ -656,8 +657,8 @@ export function AttributionTab({
                 onClick={() => setBasis('raw')}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   basis === 'raw'
-                    ? 'bg-amber-500/20 text-amber-200'
-                    : 'text-[#9ab5a7] hover:text-[#f0e8da]'
+                    ? 'bg-[#9e1f2e] text-[#fffdf9]'
+                    : 'text-[#645b4e] hover:text-[#2c261f]'
                 }`}
               >
                 Raw Values
@@ -672,43 +673,44 @@ export function AttributionTab({
                 layout="vertical"
                 margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                 <XAxis
                   type="number"
-                  stroke="#5e8270"
-                  tick={{ fill: '#9ab5a7', fontSize: 11 }}
+                  stroke="#8c806d"
+                  tick={{ fill: '#645b4e', fontSize: 11 }}
                   tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                 />
                 <YAxis
                   type="category"
                   dataKey="owner"
                   width={100}
-                  stroke="#5e8270"
-                  tick={{ fill: '#e8decb', fontSize: 11 }}
+                  stroke="#8c806d"
+                  tick={{ fill: '#2c261f', fontSize: 11 }}
                 />
-                <ReferenceLine x={0} stroke="#5e8270" />
+                <ReferenceLine x={0} stroke="#8c806d" />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#07150f',
-                    borderColor: '#9c7d36',
+                    backgroundColor: '#fffdf9',
+                    borderColor: '#d6be88',
+                    color: '#1c1915',
                     borderRadius: '0.75rem',
                     fontSize: '12px',
                   }}
                   formatter={(val: number) => formatDelta(val)}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="Held Asset Repricing" fill="#38bdf8" radius={[0, 3, 3, 0]} />
-                <Bar dataKey="Net Roster Moves" fill="#f97316" radius={[0, 3, 3, 0]} />
+                <Bar dataKey="Held Asset Repricing" fill="#0284c7" radius={[0, 3, 3, 0]} />
+                <Bar dataKey="Net Roster Moves" fill="#ea580c" radius={[0, 3, 3, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">Attribution Breakdown Table</h2>
-              <p className="text-xs text-[#9ab5a7]">
+              <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Attribution Breakdown Table</h2>
+              <p className="text-xs text-[#645b4e]">
                 {basis === 'relative'
                   ? 'Values shown vs. league average · Click any manager to spotlight'
                   : 'Raw cumulative values · Click any manager to spotlight'}
@@ -718,7 +720,7 @@ export function AttributionTab({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-emerald-900/70 text-[11px] uppercase text-[#9ab5a7]">
+                <tr className="border-b border-[#e6dcc8] text-[11px] uppercase text-[#645b4e]">
                   <th className="py-2 pr-2 font-medium">
                     <SortHeader
                       label="Owner"
@@ -739,7 +741,7 @@ export function AttributionTab({
                       align="left"
                     />
                   </th>
-                  <th className="px-2 py-2 font-medium text-sky-300">
+                  <th className="px-2 py-2 font-medium text-sky-700">
                     <SortHeader
                       label="Repricing"
                       columnKey="repricing"
@@ -748,7 +750,7 @@ export function AttributionTab({
                       onSort={toggleAttrSort}
                     />
                   </th>
-                  <th className="px-2 py-2 font-medium text-orange-300">
+                  <th className="px-2 py-2 font-medium text-orange-700">
                     <SortHeader
                       label="Net Moves"
                       columnKey="netRosterChange"
@@ -757,7 +759,7 @@ export function AttributionTab({
                       onSort={toggleAttrSort}
                     />
                   </th>
-                  <th className="pl-2 py-2 font-medium text-[#fbf5e8]">
+                  <th className="pl-2 py-2 font-medium text-[#1c1915]">
                     <SortHeader
                       label="Total"
                       columnKey="totalValueChange"
@@ -768,7 +770,7 @@ export function AttributionTab({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-emerald-900/55">
+              <tbody className="divide-y divide-[#ece3d1]">
                 {sortedSummaries.map((s) => {
                   const arch = classifyAttributionArchetype(
                     s.repricing,
@@ -791,10 +793,10 @@ export function AttributionTab({
                       key={s.owner}
                       onClick={() => setSpotlightOwner(s.owner)}
                       className={`cursor-pointer transition ${
-                        isSelected ? 'bg-amber-500/10' : 'hover:bg-emerald-900/35'
+                        isSelected ? 'bg-amber-50/90' : 'hover:bg-[#f5efe2]'
                       }`}
                     >
-                      <td className="py-2.5 pr-2 font-medium text-[#f0e8da]">
+                      <td className="py-2.5 pr-2 font-medium text-[#2c261f]">
                         <span className="inline-flex items-center gap-2">
                           <span
                             className="h-2 w-2 rounded-full"
@@ -839,25 +841,25 @@ export function AttributionTab({
       </div>
 
       {/* 12-Team Small Multiples Grid */}
-      <section className="rounded-2xl border border-amber-500/20 bg-[#0c2017]/85 p-5 shadow-xl">
+      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-serif text-lg font-semibold text-[#fbf5e8]">
+            <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
               All 12 Teams — Cumulative Attribution
             </h2>
-            <p className="text-xs text-[#9ab5a7]">
+            <p className="text-xs text-[#645b4e]">
               Click any card to spotlight that manager&apos;s detailed breakdown above
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[#d8d0c0]">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[#3b352c]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 bg-sky-400" /> Held Repricing
+              <span className="h-0.5 w-4 bg-sky-600" /> Held Repricing
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 bg-orange-400" /> Net Roster Moves
+              <span className="h-0.5 w-4 bg-orange-600" /> Net Roster Moves
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t border-dashed border-slate-200" /> Total Change
+              <span className="h-0.5 w-4 border-t border-dashed border-[#1c1915]" /> Total Change
             </span>
           </div>
         </div>
@@ -877,14 +879,14 @@ export function AttributionTab({
                 onClick={() => setSpotlightOwner(s.owner)}
                 className={`cursor-pointer rounded-xl border p-3.5 transition ${
                   isSelected
-                    ? 'border-amber-400/60 bg-amber-950/20'
-                    : 'border-emerald-900/70 bg-[#081711]/75 hover:border-amber-500/30'
+                    ? 'border-[#c8a253] bg-amber-50/75'
+                    : 'border-[#e6dcc8] bg-[#faf6ee] hover:border-[#c8b28a]'
                 }`}
               >
                 <div className="mb-1.5 flex items-baseline justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-[#fbf5e8]">{s.owner}</span>
+                      <span className="text-sm font-semibold text-[#1c1915]">{s.owner}</span>
                       <span
                         className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${
                           ARCHETYPE_BADGE_STYLES[arch.id]
@@ -893,7 +895,7 @@ export function AttributionTab({
                         {arch.label}
                       </span>
                     </div>
-                    <div className="truncate text-[11px] text-[#9ab5a7]">
+                    <div className="truncate text-[11px] text-[#645b4e]">
                       {teamNameByOwner[s.owner] ?? s.owner}
                     </div>
                   </div>
@@ -908,24 +910,25 @@ export function AttributionTab({
                 <div className="h-[145px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data} margin={{ top: 6, right: 8, left: -14, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1a392b" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                       <XAxis
                         dataKey="date"
                         tickFormatter={formatShortDate}
-                        stroke="#4b6e5e"
-                        tick={{ fill: '#789989', fontSize: 10 }}
+                        stroke="#8c806d"
+                        tick={{ fill: '#787062', fontSize: 10 }}
                         minTickGap={28}
                       />
                       <YAxis
-                        stroke="#4b6e5e"
-                        tick={{ fill: '#789989', fontSize: 10 }}
+                        stroke="#8c806d"
+                        tick={{ fill: '#787062', fontSize: 10 }}
                         tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                       />
-                      <ReferenceLine y={0} stroke="#4b6e5e" />
+                      <ReferenceLine y={0} stroke="#8c806d" />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#07150f',
-                          borderColor: '#9c7d36',
+                          backgroundColor: '#fffdf9',
+                          borderColor: '#d6be88',
+                          color: '#1c1915',
                           borderRadius: '0.5rem',
                           fontSize: '11px',
                         }}
@@ -936,7 +939,7 @@ export function AttributionTab({
                         type="monotone"
                         dataKey="repricing"
                         name="Held Repricing"
-                        stroke="#38bdf8"
+                        stroke="#0284c7"
                         strokeWidth={1.75}
                         dot={false}
                         isAnimationActive={false}
@@ -945,7 +948,7 @@ export function AttributionTab({
                         type="monotone"
                         dataKey="netRosterChange"
                         name="Net Moves"
-                        stroke="#f97316"
+                        stroke="#ea580c"
                         strokeWidth={1.75}
                         dot={false}
                         isAnimationActive={false}
@@ -954,7 +957,7 @@ export function AttributionTab({
                         type="monotone"
                         dataKey="totalValueChange"
                         name="Total"
-                        stroke="#e2e8f0"
+                        stroke="#1c1915"
                         strokeWidth={1.5}
                         strokeDasharray="4 3"
                         dot={false}
@@ -989,15 +992,15 @@ function EquationTile({
     <div
       className={`rounded-xl border px-3 py-2.5 ${
         highlight
-          ? 'border-amber-400/35 bg-[#122c20]/95'
-          : 'border-emerald-900/70 bg-[#081711]/75'
+          ? 'border-[#c8a253] bg-[#faf4e8]'
+          : 'border-[#e6dcc8] bg-[#faf6ee]'
       }`}
     >
-      <div className="text-[10px] font-medium uppercase tracking-wider text-[#9ab5a7]">
+      <div className="text-[10px] font-medium uppercase tracking-wider text-[#645b4e]">
         {label}
       </div>
       <div className={`mt-0.5 font-mono text-base font-bold ${tone}`}>{value}</div>
-      <div className="mt-0.5 text-[10px] text-[#739282]">{sub}</div>
+      <div className="mt-0.5 text-[10px] text-[#787062]">{sub}</div>
     </div>
   );
 }

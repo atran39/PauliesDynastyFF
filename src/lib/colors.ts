@@ -1,25 +1,25 @@
-// 12 high-contrast casino-chip colors tuned for dark poker felt
+// 12 rich, high-contrast casino-chip colors tuned for light parchment & ivory surfaces
 export const TEAM_PALETTE = [
-  '#f0c75e', // casino gold
-  '#e85d6b', // chianti crimson
-  '#34d399', // baize emerald
-  '#5cc8ff', // riviera sky
-  '#f59e0b', // amaretto amber
-  '#c084fc', // royal plum
-  '#fb923c', // terracotta
-  '#2dd4bf', // seafoam teal
-  '#f472b6', // rosewood pink
-  '#a3e635', // olive lime
-  '#60a5fa', // sapphire chip
-  '#e2d5b8', // ivory cream
+  '#b42336', // chianti crimson
+  '#146c43', // casino felt green
+  '#1d4ed8', // royal sapphire
+  '#c26d0a', // espresso amber
+  '#7c3aed', // royal plum
+  '#0f766e', // mediterranean teal
+  '#be185d', // barolo rose
+  '#4d7c0f', // tuscan olive
+  '#c2410c', // terracotta
+  '#0369a1', // amalfi blue
+  '#854d0e', // antique bronze
+  '#374151', // charcoal spade
 ] as const;
 
 export const POSITION_COLORS: Record<string, string> = {
-  QB: '#e85d6b', // chianti red
-  RB: '#34d399', // emerald felt
-  WR: '#5cc8ff', // riviera blue
-  TE: '#f0c75e', // antique gold
-  PICK: '#c084fc', // royal purple chip
+  QB: '#b42336', // chianti red
+  RB: '#15803d', // felt emerald
+  WR: '#0369a1', // riviera blue
+  TE: '#b45309', // antique gold-amber
+  PICK: '#7c3aed', // royal purple chip
 };
 
 export function buildOwnerColorMap(owners: string[]): Record<string, string> {
