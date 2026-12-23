@@ -204,6 +204,8 @@ export async function syncSleeperProductionForLeague(league: League): Promise<nu
   interface SleeperMatchup {
     roster_id: number;
     starters?: string[];
+    starters_points?: number[];
+    players_points?: Record<string, number>;
   }
 
   const leagueInfo = await fetchJson<SleeperLeagueInfo>(
@@ -271,22 +273,142 @@ export async function syncSleeperProductionForLeague(league: League): Promise<nu
     })
   );
 
+  // Also aggregate per-player starter & bench fantasy points for in-season breakdowns
+  const { data: knownPlayers } = await supabase
+    .from('players')
+    .select('sleeper_id, name, position, nfl_team')
+    .not('sleeper_id', 'is', null);
+
+  const playerMetaBySid = new Map<
+    string,
+    { name: string; position: string; nfl_team: string | null }
+  >();
+  for (const kp of knownPlayers || []) {
+    if (kp.sleeper_id) {
+      playerMetaBySid.set(String(kp.sleeper_id), {
+        name: kp.name,
+        position: kp.position,
+        nfl_team: kp.nfl_team ?? null,
+      });
+    }
+  }
+
+  const playerAgg = new Map<
+    string,
+    {
+      roster_id: number;
+      owner: string | null;
+      team_name: string;
+      sleeper_player_id: string;
+      player_name: string;
+      position: string;
+      nfl_team: string | null;
+      starts: number;
+      starter_points: number;
+      bench_points: number;
+      max_week_points: number;
+    }
+  >();
+
   for (const { stats, matchups } of weeklyPayloads) {
     for (const matchup of matchups || []) {
       const entry = totals.get(matchup.roster_id);
       if (!entry) continue;
-      for (const playerId of matchup.starters || []) {
-        if (!playerId || playerId === '0') continue;
-        const ps = stats?.[String(playerId)];
-        if (!ps) continue;
-        entry.pass_yards += Number(ps.pass_yd || 0);
-        entry.rush_yards += Number(ps.rush_yd || 0);
-        entry.rec_yards += Number(ps.rec_yd || 0);
-        entry.pass_tds += Number(ps.pass_td || 0);
-        entry.rush_tds += Number(ps.rush_td || 0);
-        entry.rec_tds += Number(ps.rec_td || 0);
+      const starters = (matchup.starters || []).map(String);
+      const startersSet = new Set(starters.filter((id) => id && id !== '0'));
+      const starterPtsArr = matchup.starters_points || [];
+      const playersPts = matchup.players_points || {};
+
+      starters.forEach((playerId, idx) => {
+        if (!playerId || playerId === '0') return;
+        const ps = stats?.[playerId];
+        if (ps) {
+          entry.pass_yards += Number(ps.pass_yd || 0);
+          entry.rush_yards += Number(ps.rush_yd || 0);
+          entry.rec_yards += Number(ps.rec_yd || 0);
+          entry.pass_tds += Number(ps.pass_td || 0);
+          entry.rush_tds += Number(ps.rush_td || 0);
+          entry.rec_tds += Number(ps.rec_td || 0);
+        }
+
+        const pts = Number(starterPtsArr[idx] ?? playersPts[playerId] ?? 0);
+        const key = `${matchup.roster_id}:${playerId}`;
+        let pEntry = playerAgg.get(key);
+        if (!pEntry) {
+          const meta = playerMetaBySid.get(playerId);
+          pEntry = {
+            roster_id: matchup.roster_id,
+            owner: entry.owner,
+            team_name: entry.team_name,
+            sleeper_player_id: playerId,
+            player_name: meta?.name ?? `Player ${playerId}`,
+            position: meta?.position ?? 'UNK',
+            nfl_team: meta?.nfl_team ?? null,
+            starts: 0,
+            starter_points: 0,
+            bench_points: 0,
+            max_week_points: 0,
+          };
+          playerAgg.set(key, pEntry);
+        }
+        pEntry.starts += 1;
+        pEntry.starter_points += pts;
+        if (pts > pEntry.max_week_points) pEntry.max_week_points = pts;
+      });
+
+      for (const [playerId, rawPts] of Object.entries(playersPts)) {
+        if (!playerId || playerId === '0' || startersSet.has(playerId)) continue;
+        const pts = Number(rawPts || 0);
+        if (pts === 0) continue;
+        const key = `${matchup.roster_id}:${playerId}`;
+        let pEntry = playerAgg.get(key);
+        if (!pEntry) {
+          const meta = playerMetaBySid.get(playerId);
+          pEntry = {
+            roster_id: matchup.roster_id,
+            owner: entry.owner,
+            team_name: entry.team_name,
+            sleeper_player_id: playerId,
+            player_name: meta?.name ?? `Player ${playerId}`,
+            position: meta?.position ?? 'UNK',
+            nfl_team: meta?.nfl_team ?? null,
+            starts: 0,
+            starter_points: 0,
+            bench_points: 0,
+            max_week_points: 0,
+          };
+          playerAgg.set(key, pEntry);
+        }
+        pEntry.bench_points += pts;
       }
     }
+  }
+
+  const playerProdRows = [...playerAgg.values()]
+    .filter((r) => r.starts > 0 || Math.abs(r.bench_points) >= 1)
+    .map((r) => ({
+      league_id: league.id,
+      season,
+      last_scored_week: lastScoredWeek,
+      roster_id: r.roster_id,
+      owner: r.owner,
+      team_name: r.team_name,
+      sleeper_player_id: r.sleeper_player_id,
+      player_name: r.player_name,
+      position: r.position,
+      nfl_team: r.nfl_team,
+      starts: r.starts,
+      starter_points: Number(r.starter_points.toFixed(2)),
+      bench_points: Number(r.bench_points.toFixed(2)),
+      total_roster_points: Number((r.starter_points + r.bench_points).toFixed(2)),
+      max_week_points: Number(r.max_week_points.toFixed(2)),
+      updated_at: new Date().toISOString(),
+    }));
+
+  if (playerProdRows.length > 0) {
+    await supabase
+      .from('sleeper_player_production')
+      .upsert(playerProdRows, { onConflict: 'league_id,roster_id,sleeper_player_id' });
   }
 
   const rows = [...totals.values()].map((t) => ({

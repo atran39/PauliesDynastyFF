@@ -184,6 +184,40 @@ export interface SleeperProductionRow {
   rec_tds: number;
 }
 
+export interface SleeperPlayerProductionRow {
+  league_id: number;
+  season: number;
+  last_scored_week: number;
+  roster_id: number;
+  owner: string | null;
+  team_name: string;
+  sleeper_player_id: string;
+  player_name: string;
+  position: string;
+  nfl_team: string | null;
+  starts: number;
+  starter_points: number;
+  bench_points: number;
+  total_roster_points: number;
+  max_week_points: number;
+}
+
+export interface TeamPositionProductionSummary {
+  roster_id: number;
+  owner: string;
+  team_name: string;
+  QB: number;
+  RB: number;
+  WR: number;
+  TE: number;
+  OTHER: number;
+  total: number;
+  qbPct: number;
+  rbPct: number;
+  wrPct: number;
+  tePct: number;
+}
+
 export interface DailySeriesPoint {
   date: string;
   leagueId: number;
@@ -312,6 +346,7 @@ export interface DashboardPayload {
   playerTenures: PlayerTenureRow[];
   sleeperTrades: SleeperTradeRecord[];
   sleeperProduction: SleeperProductionRow[];
+  sleeperPlayerProduction: SleeperPlayerProductionRow[];
   latestRosterAssets: RosterAssetWithPlayer[];
   owners: string[];
   teamNameByOwner: Record<string, string>;

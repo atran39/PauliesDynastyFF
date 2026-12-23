@@ -256,6 +256,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
         {activeTab === 'production' ? (
           <ProductionTab
             sleeperProduction={data.sleeperProduction}
+            sleeperPlayerProduction={data.sleeperPlayerProduction}
             colorMap={colorMap}
             onSelectTeam={handleSelectTeam}
           />

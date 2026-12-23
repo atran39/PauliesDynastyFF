@@ -8,9 +8,11 @@ import type {
   LinearRegressionResult,
   PlayerInfo,
   PlayerTenureRow,
+  SleeperPlayerProductionRow,
   SleeperTradeRecord,
   TeamAttributionSummary,
   TeamHistoryPoint,
+  TeamPositionProductionSummary,
   TeamSnapshot,
   TradeAlphaLeader,
   WaiverPlayer,
@@ -499,6 +501,93 @@ export function summarizeFullTrades(trades: SleeperTradeRecord[]): {
     totalTrades: trades.length,
     tradesWithPicks,
   };
+}
+
+/**
+ * Aggregate seasonal starter fantasy points by position group (QB, RB, WR, TE)
+ * for every team, along with % shares and league averages per position.
+ */
+export function summarizePositionGroupProduction(
+  rows: SleeperPlayerProductionRow[]
+): {
+  teams: TeamPositionProductionSummary[];
+  leagueAvg: { QB: number; RB: number; WR: number; TE: number; total: number };
+} {
+  const byTeam = new Map<
+    number,
+    {
+      roster_id: number;
+      owner: string;
+      team_name: string;
+      QB: number;
+      RB: number;
+      WR: number;
+      TE: number;
+      OTHER: number;
+    }
+  >();
+
+  for (const row of rows) {
+    const pts = Number(row.starter_points || 0);
+    let entry = byTeam.get(row.roster_id);
+    if (!entry) {
+      entry = {
+        roster_id: row.roster_id,
+        owner: row.owner || row.team_name,
+        team_name: row.team_name,
+        QB: 0,
+        RB: 0,
+        WR: 0,
+        TE: 0,
+        OTHER: 0,
+      };
+      byTeam.set(row.roster_id, entry);
+    }
+
+    if (row.position === 'QB') entry.QB += pts;
+    else if (row.position === 'RB') entry.RB += pts;
+    else if (row.position === 'WR') entry.WR += pts;
+    else if (row.position === 'TE') entry.TE += pts;
+    else entry.OTHER += pts;
+  }
+
+  const teams: TeamPositionProductionSummary[] = [...byTeam.values()]
+    .map((t) => {
+      const QB = Number(t.QB.toFixed(1));
+      const RB = Number(t.RB.toFixed(1));
+      const WR = Number(t.WR.toFixed(1));
+      const TE = Number(t.TE.toFixed(1));
+      const OTHER = Number(t.OTHER.toFixed(1));
+      const total = Number((QB + RB + WR + TE + OTHER).toFixed(1));
+      const denom = total > 0 ? total : 1;
+      return {
+        roster_id: t.roster_id,
+        owner: t.owner,
+        team_name: t.team_name,
+        QB,
+        RB,
+        WR,
+        TE,
+        OTHER,
+        total,
+        qbPct: Number(((QB / denom) * 100).toFixed(1)),
+        rbPct: Number(((RB / denom) * 100).toFixed(1)),
+        wrPct: Number(((WR / denom) * 100).toFixed(1)),
+        tePct: Number(((TE / denom) * 100).toFixed(1)),
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+
+  const n = Math.max(teams.length, 1);
+  const leagueAvg = {
+    QB: Number((teams.reduce((s, t) => s + t.QB, 0) / n).toFixed(1)),
+    RB: Number((teams.reduce((s, t) => s + t.RB, 0) / n).toFixed(1)),
+    WR: Number((teams.reduce((s, t) => s + t.WR, 0) / n).toFixed(1)),
+    TE: Number((teams.reduce((s, t) => s + t.TE, 0) / n).toFixed(1)),
+    total: Number((teams.reduce((s, t) => s + t.total, 0) / n).toFixed(1)),
+  };
+
+  return { teams, leagueAvg };
 }
 
 /**

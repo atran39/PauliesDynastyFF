@@ -11,6 +11,7 @@ import {
   parseFantasyCalcPayload,
   summarizeAttribution,
   summarizeFullTrades,
+  summarizePositionGroupProduction,
   summarizeTradeAlpha,
   transformTeamSeries,
   type SnapshotTeamAssets,
@@ -19,6 +20,7 @@ import type {
   DailyAttributionRow,
   FantasyCalcApiResponse,
   PlayerTenureRow,
+  SleeperPlayerProductionRow,
   SleeperTradeRecord,
   TeamSnapshot,
 } from '@/lib/types';
@@ -363,6 +365,93 @@ describe('summarizeTradeAlpha', () => {
     });
     expect(summary.leaderboard.reduce((s, r) => s + r.netAlpha, 0)).toBe(0);
     expect(summary.leaderboard.reduce((s, r) => s + r.netNow, 0)).toBe(0);
+  });
+});
+
+describe('summarizePositionGroupProduction', () => {
+  it('aggregates starter points and percentage shares by position group and league average', () => {
+    const rows: SleeperPlayerProductionRow[] = [
+      {
+        league_id: 1,
+        season: 2026,
+        last_scored_week: 15,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        sleeper_player_id: '4984',
+        player_name: 'Josh Allen',
+        position: 'QB',
+        nfl_team: 'BUF',
+        starts: 14,
+        starter_points: 350,
+        bench_points: 0,
+        total_roster_points: 350,
+        max_week_points: 42,
+      },
+      {
+        league_id: 1,
+        season: 2026,
+        last_scored_week: 15,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        sleeper_player_id: '4034',
+        player_name: 'Christian McCaffrey',
+        position: 'RB',
+        nfl_team: 'SF',
+        starts: 14,
+        starter_points: 250,
+        bench_points: 0,
+        total_roster_points: 250,
+        max_week_points: 31,
+      },
+      {
+        league_id: 1,
+        season: 2026,
+        last_scored_week: 15,
+        roster_id: 2,
+        owner: 'bob',
+        team_name: 'Team Bob',
+        sleeper_player_id: '6797',
+        player_name: 'Justin Herbert',
+        position: 'QB',
+        nfl_team: 'LAC',
+        starts: 14,
+        starter_points: 250,
+        bench_points: 10,
+        total_roster_points: 260,
+        max_week_points: 29,
+      },
+      {
+        league_id: 1,
+        season: 2026,
+        last_scored_week: 15,
+        roster_id: 2,
+        owner: 'bob',
+        team_name: 'Team Bob',
+        sleeper_player_id: '6794',
+        player_name: 'Justin Jefferson',
+        position: 'WR',
+        nfl_team: 'MIN',
+        starts: 14,
+        starter_points: 250,
+        bench_points: 0,
+        total_roster_points: 250,
+        max_week_points: 30,
+      },
+    ];
+
+    const { teams, leagueAvg } = summarizePositionGroupProduction(rows);
+    expect(teams).toHaveLength(2);
+    expect(teams[0]).toMatchObject({
+      owner: 'alice',
+      QB: 350,
+      RB: 250,
+      total: 600,
+      qbPct: 58.3,
+      rbPct: 41.7,
+    });
+    expect(leagueAvg).toEqual({ QB: 300, RB: 125, WR: 125, TE: 0, total: 550 });
   });
 });
 

@@ -7,6 +7,7 @@ import type {
   League,
   PlayerTenureRow,
   RosterAssetWithPlayer,
+  SleeperPlayerProductionRow,
   SleeperProductionRow,
   SleeperTradeRecord,
   SnapshotSummary,
@@ -63,6 +64,7 @@ export const getDashboardData = cache(
           playerTenures: [],
           sleeperTrades: [],
           sleeperProduction: [],
+          sleeperPlayerProduction: [],
           latestRosterAssets: [],
           owners: [],
           teamNameByOwner: {},
@@ -95,6 +97,7 @@ export const getDashboardData = cache(
         playerTenures,
         sleeperTradesRes,
         sleeperProdRes,
+        sleeperPlayerProdRes,
       ] = await Promise.all([
         supabase
           .from('snapshots')
@@ -153,15 +156,25 @@ export const getDashboardData = cache(
           )
           .eq('league_id', latestLeagueId)
           .order('total_yards', { ascending: false }),
+
+        supabase
+          .from('sleeper_player_production')
+          .select(
+            'league_id, season, last_scored_week, roster_id, owner, team_name, sleeper_player_id, player_name, position, nfl_team, starts, starter_points, bench_points, total_roster_points, max_week_points'
+          )
+          .eq('league_id', latestLeagueId)
+          .order('starter_points', { ascending: false }),
       ]);
 
       if (latestSnapRes.error) throw new Error(latestSnapRes.error.message);
       if (sleeperTradesRes.error) throw new Error(sleeperTradesRes.error.message);
       if (sleeperProdRes.error) throw new Error(sleeperProdRes.error.message);
+      if (sleeperPlayerProdRes.error) throw new Error(sleeperPlayerProdRes.error.message);
 
       const latestSnapshot = (latestSnapRes.data ?? null) as SnapshotSummary | null;
       const sleeperTrades = (sleeperTradesRes.data ?? []) as SleeperTradeRecord[];
       const sleeperProduction = (sleeperProdRes.data ?? []) as SleeperProductionRow[];
+      const sleeperPlayerProduction = (sleeperPlayerProdRes.data ?? []) as SleeperPlayerProductionRow[];
 
       // 3. Load latest team snapshots (full 35 columns for 12 teams) & latest roster assets in parallel
       let latestTeamSnapshots: TeamSnapshot[] = [];
@@ -218,6 +231,7 @@ export const getDashboardData = cache(
         playerTenures,
         sleeperTrades,
         sleeperProduction,
+        sleeperPlayerProduction,
         latestRosterAssets,
         owners,
         teamNameByOwner,
