@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   Bar,
   BarChart,
@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowUpDown } from 'lucide-react';
+import { SortHeader, useTableSort } from './SortableTable';
 import { POSITION_COLORS } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
 import type { TeamSnapshot } from '@/lib/types';
@@ -22,7 +22,8 @@ interface PowerRankingsTabProps {
   onSelectTeam: (owner: string) => void;
 }
 
-type SortKey =
+type StandingsSortKey =
+  | 'team_name'
   | 'dynasty_overall_value'
   | 'redraft_overall_value'
   | 'dynasty_trend_30_day'
@@ -31,6 +32,14 @@ type SortKey =
   | 'ppg_rank'
   | 'max_points_for_rank'
   | 'adjusted_average_age';
+
+type HeatmapSortKey =
+  | 'owner'
+  | 'dynasty_qb_value'
+  | 'dynasty_rb_value'
+  | 'dynasty_wr_value'
+  | 'dynasty_te_value'
+  | 'dynasty_pick_value';
 
 function rankBadgeTone(rank: number | null): string {
   if (rank === null) return 'bg-slate-800/60 text-slate-400';
@@ -45,27 +54,41 @@ export function PowerRankingsTab({
   colorMap,
   onSelectTeam,
 }: PowerRankingsTabProps) {
-  const [sortKey, setSortKey] = useState<SortKey>('dynasty_overall_value');
-  const [sortAsc, setSortAsc] = useState(false);
+  const getStandingsValue = useCallback(
+    (team: TeamSnapshot, key: StandingsSortKey) => team[key],
+    []
+  );
 
-  const handleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortAsc(!sortAsc);
-    } else {
-      setSortKey(key);
-      setSortAsc(
-        key === 'ppg_rank' || key === 'max_points_for_rank' || key === 'adjusted_average_age'
-      );
-    }
-  };
+  const {
+    sortedRows: sortedTeams,
+    sortKey,
+    sortDir,
+    toggleSort,
+  } = useTableSort<TeamSnapshot, StandingsSortKey>(
+    latestTeamSnapshots,
+    'dynasty_overall_value',
+    'desc',
+    getStandingsValue,
+    ['team_name', 'ppg_rank', 'max_points_for_rank', 'adjusted_average_age']
+  );
 
-  const sortedTeams = useMemo(() => {
-    return [...latestTeamSnapshots].sort((a, b) => {
-      const av = Number(a[sortKey] ?? (sortAsc ? 999999 : -999999));
-      const bv = Number(b[sortKey] ?? (sortAsc ? 999999 : -999999));
-      return sortAsc ? av - bv : bv - av;
-    });
-  }, [latestTeamSnapshots, sortKey, sortAsc]);
+  const getHeatmapValue = useCallback(
+    (team: TeamSnapshot, key: HeatmapSortKey) => team[key],
+    []
+  );
+
+  const {
+    sortedRows: sortedHeatmapTeams,
+    sortKey: heatmapSortKey,
+    sortDir: heatmapSortDir,
+    toggleSort: toggleHeatmapSort,
+  } = useTableSort<TeamSnapshot, HeatmapSortKey>(
+    latestTeamSnapshots,
+    'dynasty_qb_value',
+    'desc',
+    getHeatmapValue,
+    ['owner']
+  );
 
   const positionalChartData = useMemo(() => {
     return [...latestTeamSnapshots]
@@ -89,7 +112,7 @@ export function PowerRankingsTab({
           <div>
             <h2 className="text-lg font-semibold text-white">Power Rankings & Standings</h2>
             <p className="text-xs text-slate-400">
-              Click column headers to sort · Click any team to open full roster breakdown
+              Click any column header to sort · Click any team to open full roster breakdown
             </p>
           </div>
         </div>
@@ -98,78 +121,90 @@ export function PowerRankingsTab({
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead>
               <tr className="border-b border-slate-800 text-[11px] tracking-wider text-slate-400 uppercase">
-                <th className="py-2.5 pr-3 font-medium">Team</th>
-                <th className="px-3 py-2.5 text-right font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('dynasty_overall_value')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    Dynasty <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="py-2.5 pr-3 font-medium">
+                  <SortHeader
+                    label="Team"
+                    columnKey="team_name"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                    align="left"
+                  />
                 </th>
-                <th className="px-3 py-2.5 text-right font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('redraft_overall_value')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    Redraft <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="Dynasty"
+                    columnKey="dynasty_overall_value"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
                 </th>
-                <th className="px-3 py-2.5 text-right font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('dynasty_trend_30_day')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    30D Trend <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="Redraft"
+                    columnKey="redraft_overall_value"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
                 </th>
-                <th className="px-3 py-2.5 text-center font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('wins')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    Record <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="30D Trend"
+                    columnKey="dynasty_trend_30_day"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
                 </th>
-                <th className="px-3 py-2.5 text-right font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('points_scored')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    Points <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="Record"
+                    columnKey="wins"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                    align="center"
+                  />
                 </th>
-                <th className="px-3 py-2.5 text-center font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('ppg_rank')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    PPG Rk <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="Points"
+                    columnKey="points_scored"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
                 </th>
-                <th className="px-3 py-2.5 text-center font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('max_points_for_rank')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    Max PF Rk <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="PPG Rk"
+                    columnKey="ppg_rank"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                    align="center"
+                  />
                 </th>
-                <th className="pl-3 py-2.5 text-right font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('adjusted_average_age')}
-                    className="inline-flex items-center gap-1 hover:text-white"
-                  >
-                    Adj. Age <ArrowUpDown className="h-3 w-3" />
-                  </button>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="Max PF Rk"
+                    columnKey="max_points_for_rank"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                    align="center"
+                  />
+                </th>
+                <th className="pl-3 py-2.5 font-medium">
+                  <SortHeader
+                    label="Adj. Age"
+                    columnKey="adjusted_average_age"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
                 </th>
               </tr>
             </thead>
@@ -309,52 +344,104 @@ export function PowerRankingsTab({
         <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
           <h2 className="text-lg font-semibold text-white">Positional Rank Heatmap</h2>
           <p className="mb-4 text-xs text-slate-400">
-            Dynasty rank (1 = strongest) and value by position group
+            Click any position header to rank teams by that position group
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                  <th className="py-2 pr-2 font-medium">Owner</th>
-                  <th className="px-2 py-2 text-center font-medium text-rose-300">QB</th>
-                  <th className="px-2 py-2 text-center font-medium text-emerald-300">RB</th>
-                  <th className="px-2 py-2 text-center font-medium text-sky-300">WR</th>
-                  <th className="px-2 py-2 text-center font-medium text-amber-300">TE</th>
-                  <th className="pl-2 py-2 text-center font-medium text-violet-300">Picks</th>
+                  <th className="py-2 pr-2 font-medium">
+                    <SortHeader
+                      label="Owner"
+                      columnKey="owner"
+                      activeKey={heatmapSortKey}
+                      direction={heatmapSortDir}
+                      onSort={toggleHeatmapSort}
+                      align="left"
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium text-rose-300">
+                    <SortHeader
+                      label="QB"
+                      columnKey="dynasty_qb_value"
+                      activeKey={heatmapSortKey}
+                      direction={heatmapSortDir}
+                      onSort={toggleHeatmapSort}
+                      align="center"
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium text-emerald-300">
+                    <SortHeader
+                      label="RB"
+                      columnKey="dynasty_rb_value"
+                      activeKey={heatmapSortKey}
+                      direction={heatmapSortDir}
+                      onSort={toggleHeatmapSort}
+                      align="center"
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium text-sky-300">
+                    <SortHeader
+                      label="WR"
+                      columnKey="dynasty_wr_value"
+                      activeKey={heatmapSortKey}
+                      direction={heatmapSortDir}
+                      onSort={toggleHeatmapSort}
+                      align="center"
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium text-amber-300">
+                    <SortHeader
+                      label="TE"
+                      columnKey="dynasty_te_value"
+                      activeKey={heatmapSortKey}
+                      direction={heatmapSortDir}
+                      onSort={toggleHeatmapSort}
+                      align="center"
+                    />
+                  </th>
+                  <th className="pl-2 py-2 font-medium text-violet-300">
+                    <SortHeader
+                      label="Picks"
+                      columnKey="dynasty_pick_value"
+                      activeKey={heatmapSortKey}
+                      direction={heatmapSortDir}
+                      onSort={toggleHeatmapSort}
+                      align="center"
+                    />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {[...latestTeamSnapshots]
-                  .sort((a, b) => a.dynasty_overall_rank - b.dynasty_overall_rank)
-                  .map((t) => (
-                    <tr
-                      key={t.owner}
-                      onClick={() => onSelectTeam(t.owner)}
-                      className="cursor-pointer transition hover:bg-slate-800/40"
-                    >
-                      <td className="py-2 pr-2 font-medium text-slate-200">{t.owner}</td>
-                      {(
-                        [
-                          [t.dynasty_qb_rank, t.dynasty_qb_value],
-                          [t.dynasty_rb_rank, t.dynasty_rb_value],
-                          [t.dynasty_wr_rank, t.dynasty_wr_value],
-                          [t.dynasty_te_rank, t.dynasty_te_value],
-                          [t.dynasty_pick_rank, t.dynasty_pick_value],
-                        ] as Array<[number | null, number]>
-                      ).map(([rank, val], idx) => (
-                        <td key={idx} className="px-1.5 py-2 text-center">
-                          <div
-                            className={`rounded-md px-1.5 py-1 font-mono ${rankBadgeTone(rank)}`}
-                          >
-                            <div className="text-[11px] font-bold">#{rank ?? '—'}</div>
-                            <div className="text-[10px] opacity-80">
-                              {(val / 1000).toFixed(1)}k
-                            </div>
+                {sortedHeatmapTeams.map((t) => (
+                  <tr
+                    key={t.owner}
+                    onClick={() => onSelectTeam(t.owner)}
+                    className="cursor-pointer transition hover:bg-slate-800/40"
+                  >
+                    <td className="py-2 pr-2 font-medium text-slate-200">{t.owner}</td>
+                    {(
+                      [
+                        [t.dynasty_qb_rank, t.dynasty_qb_value],
+                        [t.dynasty_rb_rank, t.dynasty_rb_value],
+                        [t.dynasty_wr_rank, t.dynasty_wr_value],
+                        [t.dynasty_te_rank, t.dynasty_te_value],
+                        [t.dynasty_pick_rank, t.dynasty_pick_value],
+                      ] as Array<[number | null, number]>
+                    ).map(([rank, val], idx) => (
+                      <td key={idx} className="px-1.5 py-2 text-center">
+                        <div
+                          className={`rounded-md px-1.5 py-1 font-mono ${rankBadgeTone(rank)}`}
+                        >
+                          <div className="text-[11px] font-bold">#{rank ?? '—'}</div>
+                          <div className="text-[10px] opacity-80">
+                            {(val / 1000).toFixed(1)}k
                           </div>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

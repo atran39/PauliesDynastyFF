@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -20,6 +20,7 @@ import {
   ZAxis,
 } from 'recharts';
 import { PositionBadge } from './PositionBadge';
+import { SortHeader, useTableSort } from './SortableTable';
 import {
   computeLinearRegression,
   computeScaledPieRadius,
@@ -27,7 +28,11 @@ import {
 } from '@/lib/analytics';
 import { POSITION_COLORS } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
-import type { SleeperPlayerProductionRow, SleeperProductionRow } from '@/lib/types';
+import type {
+  SleeperPlayerProductionRow,
+  SleeperProductionRow,
+  TeamPositionProductionSummary,
+} from '@/lib/types';
 
 interface ProductionTabProps {
   sleeperProduction: SleeperProductionRow[];
@@ -267,6 +272,52 @@ export function ProductionTab({
   const selectedTeamPosSummary = useMemo(
     () => (activeOwner !== 'ALL' ? posTeams.find((t) => t.owner === activeOwner) ?? null : null),
     [posTeams, activeOwner]
+  );
+
+  // Table sort hooks for all 3 tables in ProductionTab
+  type PosTableSortKey = 'owner' | 'QB' | 'RB' | 'WR' | 'TE' | 'total';
+  const getPosTableVal = useCallback(
+    (t: TeamPositionProductionSummary, key: PosTableSortKey) => t[key],
+    []
+  );
+  const {
+    sortedRows: sortedPosTeams,
+    sortKey: posTableSortKey,
+    sortDir: posTableSortDir,
+    toggleSort: togglePosTableSort,
+  } = useTableSort<TeamPositionProductionSummary, PosTableSortKey>(
+    posTeams,
+    'total',
+    'desc',
+    getPosTableVal,
+    ['owner']
+  );
+
+  type PlayerTableRow = (typeof filteredPlayers)[number];
+  type PlayerTableSortKey =
+    | 'player_name'
+    | 'owner'
+    | 'starts'
+    | 'starter_points'
+    | 'ppg'
+    | 'sharePct'
+    | 'max_week_points'
+    | 'bench_points';
+  const getPlayerTableVal = useCallback(
+    (r: PlayerTableRow, key: PlayerTableSortKey) => r[key],
+    []
+  );
+  const {
+    sortedRows: sortedPlayerTableRows,
+    sortKey: playerTableSortKey,
+    sortDir: playerTableSortDir,
+    toggleSort: togglePlayerTableSort,
+  } = useTableSort<PlayerTableRow, PlayerTableSortKey>(
+    filteredPlayers,
+    'starter_points',
+    'desc',
+    getPlayerTableVal,
+    ['player_name', 'owner']
   );
 
   // 3. Yards vs. TDs Scatter + OLS Regression
@@ -679,16 +730,65 @@ export function ProductionTab({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                      <th className="py-2 pr-2 font-medium">Owner</th>
-                      <th className="px-2 py-2 text-right font-medium text-rose-300">QB</th>
-                      <th className="px-2 py-2 text-right font-medium text-emerald-300">RB</th>
-                      <th className="px-2 py-2 text-right font-medium text-sky-300">WR</th>
-                      <th className="px-2 py-2 text-right font-medium text-amber-300">TE</th>
-                      <th className="pl-2 py-2 text-right font-medium text-white">Total</th>
+                      <th className="py-2 pr-2 font-medium">
+                        <SortHeader
+                          label="Owner"
+                          columnKey="owner"
+                          activeKey={posTableSortKey}
+                          direction={posTableSortDir}
+                          onSort={togglePosTableSort}
+                          align="left"
+                        />
+                      </th>
+                      <th className="px-2 py-2 font-medium text-rose-300">
+                        <SortHeader
+                          label="QB"
+                          columnKey="QB"
+                          activeKey={posTableSortKey}
+                          direction={posTableSortDir}
+                          onSort={togglePosTableSort}
+                        />
+                      </th>
+                      <th className="px-2 py-2 font-medium text-emerald-300">
+                        <SortHeader
+                          label="RB"
+                          columnKey="RB"
+                          activeKey={posTableSortKey}
+                          direction={posTableSortDir}
+                          onSort={togglePosTableSort}
+                        />
+                      </th>
+                      <th className="px-2 py-2 font-medium text-sky-300">
+                        <SortHeader
+                          label="WR"
+                          columnKey="WR"
+                          activeKey={posTableSortKey}
+                          direction={posTableSortDir}
+                          onSort={togglePosTableSort}
+                        />
+                      </th>
+                      <th className="px-2 py-2 font-medium text-amber-300">
+                        <SortHeader
+                          label="TE"
+                          columnKey="TE"
+                          activeKey={posTableSortKey}
+                          direction={posTableSortDir}
+                          onSort={togglePosTableSort}
+                        />
+                      </th>
+                      <th className="pl-2 py-2 font-medium text-white">
+                        <SortHeader
+                          label="Total"
+                          columnKey="total"
+                          activeKey={posTableSortKey}
+                          direction={posTableSortDir}
+                          onSort={togglePosTableSort}
+                        />
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-mono">
-                    {posTeams.map((t) => {
+                    {sortedPosTeams.map((t) => {
                       const isSelected = activeOwner === t.owner;
                       return (
                         <tr
@@ -1082,20 +1182,86 @@ export function ProductionTab({
             <table className="w-full min-w-[700px] text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                  <th className="px-3 py-2 font-medium">Player</th>
+                  <th className="px-3 py-2 font-medium">
+                    <SortHeader
+                      label="Player"
+                      columnKey="player_name"
+                      activeKey={playerTableSortKey}
+                      direction={playerTableSortDir}
+                      onSort={togglePlayerTableSort}
+                      align="left"
+                    />
+                  </th>
                   {activeOwner === 'ALL' ? (
-                    <th className="px-2 py-2 font-medium">Owner</th>
+                    <th className="px-2 py-2 font-medium">
+                      <SortHeader
+                        label="Owner"
+                        columnKey="owner"
+                        activeKey={playerTableSortKey}
+                        direction={playerTableSortDir}
+                        onSort={togglePlayerTableSort}
+                        align="left"
+                      />
+                    </th>
                   ) : null}
-                  <th className="px-2 py-2 text-right font-medium">Starts</th>
-                  <th className="px-2 py-2 text-right font-medium text-white">Starter Pts</th>
-                  <th className="px-2 py-2 text-right font-medium">PPG</th>
-                  <th className="px-2 py-2 text-right font-medium">% of Team</th>
-                  <th className="px-2 py-2 text-right font-medium">Best Wk</th>
-                  <th className="px-3 py-2 text-right font-medium text-slate-400">Bench Pts</th>
+                  <th className="px-2 py-2 font-medium">
+                    <SortHeader
+                      label="Starts"
+                      columnKey="starts"
+                      activeKey={playerTableSortKey}
+                      direction={playerTableSortDir}
+                      onSort={togglePlayerTableSort}
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium text-white">
+                    <SortHeader
+                      label="Starter Pts"
+                      columnKey="starter_points"
+                      activeKey={playerTableSortKey}
+                      direction={playerTableSortDir}
+                      onSort={togglePlayerTableSort}
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium">
+                    <SortHeader
+                      label="PPG"
+                      columnKey="ppg"
+                      activeKey={playerTableSortKey}
+                      direction={playerTableSortDir}
+                      onSort={togglePlayerTableSort}
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium">
+                    <SortHeader
+                      label="% of Team"
+                      columnKey="sharePct"
+                      activeKey={playerTableSortKey}
+                      direction={playerTableSortDir}
+                      onSort={togglePlayerTableSort}
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium">
+                    <SortHeader
+                      label="Best Wk"
+                      columnKey="max_week_points"
+                      activeKey={playerTableSortKey}
+                      direction={playerTableSortDir}
+                      onSort={togglePlayerTableSort}
+                    />
+                  </th>
+                  <th className="px-3 py-2 font-medium text-slate-400">
+                    <SortHeader
+                      label="Bench Pts"
+                      columnKey="bench_points"
+                      activeKey={playerTableSortKey}
+                      direction={playerTableSortDir}
+                      onSort={togglePlayerTableSort}
+                    />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredPlayers.slice(0, 30).map((r) => (
+                {sortedPlayerTableRows.slice(0, 30).map((r) => (
                   <tr
                     key={`${r.roster_id}-${r.sleeper_player_id}`}
                     className="hover:bg-slate-800/30"
@@ -1284,81 +1450,199 @@ export function ProductionTab({
           </section>
 
           {/* Yards/TDs Breakdown Table */}
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
-            <h2 className="mb-3 text-lg font-semibold text-white">
-              Starter Yards &amp; TDs Breakdown ({season}, Weeks 1–
-              {sleeperProduction[0].last_scored_week})
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                    <th className="py-2 pr-3 font-medium">Team</th>
-                    <th className="px-2 py-2 text-right font-medium">Pass Yds</th>
-                    <th className="px-2 py-2 text-right font-medium">Rush Yds</th>
-                    <th className="px-2 py-2 text-right font-medium">Rec Yds</th>
-                    <th className="px-2 py-2 text-right font-medium text-white">Total Yds</th>
-                    <th className="px-2 py-2 text-right font-medium">Pass TDs</th>
-                    <th className="px-2 py-2 text-right font-medium">Rush TDs</th>
-                    <th className="px-2 py-2 text-right font-medium">Rec TDs</th>
-                    <th className="px-2 py-2 text-right font-medium text-white">Total TDs</th>
-                    <th className="pl-2 py-2 text-right font-medium">TDs vs Exp</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 font-mono">
-                  {enriched.map((r) => (
-                    <tr
-                      key={r.roster_id}
-                      onClick={() => r.owner && onSelectTeam(r.owner)}
-                      className="cursor-pointer transition hover:bg-slate-800/40"
-                    >
-                      <td className="py-2.5 pr-3 font-sans">
-                        <div className="font-medium text-white">{r.team_name}</div>
-                        {r.owner ? (
-                          <div className="text-[11px] text-slate-400">@{r.owner}</div>
-                        ) : null}
-                      </td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">
-                        {formatValue(r.pass_yards)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">
-                        {formatValue(r.rush_yards)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">
-                        {formatValue(r.rec_yards)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right font-semibold text-white">
-                        {formatValue(r.total_yards)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">
-                        {formatDecimal(r.pass_tds, 0)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">
-                        {formatDecimal(r.rush_tds, 0)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right text-slate-300">
-                        {formatDecimal(r.rec_tds, 0)}
-                      </td>
-                      <td className="px-2 py-2.5 text-right font-semibold text-white">
-                        {formatDecimal(r.total_tds, 0)}
-                      </td>
-                      <td
-                        className={`pl-2 py-2.5 text-right font-semibold ${deltaColorClass(
-                          r.tdDiff
-                        )}`}
-                      >
-                        {r.tdDiff !== null
-                          ? `${r.tdDiff >= 0 ? '+' : ''}${r.tdDiff.toFixed(1)}`
-                          : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <YardsBreakdownTable
+            rows={enriched}
+            season={season}
+            lastWeek={sleeperProduction[0].last_scored_week}
+            onSelectTeam={onSelectTeam}
+          />
         </>
       ) : null}
     </div>
+  );
+}
+
+type YardsSortKey =
+  | 'team_name'
+  | 'pass_yards'
+  | 'rush_yards'
+  | 'rec_yards'
+  | 'total_yards'
+  | 'pass_tds'
+  | 'rush_tds'
+  | 'rec_tds'
+  | 'total_tds'
+  | 'tdDiff';
+
+function YardsBreakdownTable<
+  T extends SleeperProductionRow & { expectedTds: number | null; tdDiff: number | null },
+>({
+  rows,
+  season,
+  lastWeek,
+  onSelectTeam,
+}: {
+  rows: T[];
+  season: number;
+  lastWeek: number;
+  onSelectTeam: (owner: string) => void;
+}) {
+  const getVal = useCallback((r: T, key: YardsSortKey) => r[key], []);
+  const { sortedRows, sortKey, sortDir, toggleSort } = useTableSort<T, YardsSortKey>(
+    rows,
+    'total_yards',
+    'desc',
+    getVal,
+    ['team_name']
+  );
+
+  return (
+    <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
+      <h2 className="mb-3 text-lg font-semibold text-white">
+        Starter Yards &amp; TDs Breakdown ({season}, Weeks 1–{lastWeek})
+      </h2>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-left text-xs">
+          <thead>
+            <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+              <th className="py-2 pr-3 font-medium">
+                <SortHeader
+                  label="Team"
+                  columnKey="team_name"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                  align="left"
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Pass Yds"
+                  columnKey="pass_yards"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Rush Yds"
+                  columnKey="rush_yards"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Rec Yds"
+                  columnKey="rec_yards"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium text-white">
+                <SortHeader
+                  label="Total Yds"
+                  columnKey="total_yards"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Pass TDs"
+                  columnKey="pass_tds"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Rush TDs"
+                  columnKey="rush_tds"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Rec TDs"
+                  columnKey="rec_tds"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium text-white">
+                <SortHeader
+                  label="Total TDs"
+                  columnKey="total_tds"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="pl-2 py-2 font-medium">
+                <SortHeader
+                  label="TDs vs Exp"
+                  columnKey="tdDiff"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/60 font-mono">
+            {sortedRows.map((r) => (
+              <tr
+                key={r.roster_id}
+                onClick={() => r.owner && onSelectTeam(r.owner)}
+                className="cursor-pointer transition hover:bg-slate-800/40"
+              >
+                <td className="py-2.5 pr-3 font-sans">
+                  <div className="font-medium text-white">{r.team_name}</div>
+                  {r.owner ? <div className="text-[11px] text-slate-400">@{r.owner}</div> : null}
+                </td>
+                <td className="px-2 py-2.5 text-right text-slate-300">
+                  {formatValue(r.pass_yards)}
+                </td>
+                <td className="px-2 py-2.5 text-right text-slate-300">
+                  {formatValue(r.rush_yards)}
+                </td>
+                <td className="px-2 py-2.5 text-right text-slate-300">
+                  {formatValue(r.rec_yards)}
+                </td>
+                <td className="px-2 py-2.5 text-right font-semibold text-white">
+                  {formatValue(r.total_yards)}
+                </td>
+                <td className="px-2 py-2.5 text-right text-slate-300">
+                  {formatDecimal(r.pass_tds, 0)}
+                </td>
+                <td className="px-2 py-2.5 text-right text-slate-300">
+                  {formatDecimal(r.rush_tds, 0)}
+                </td>
+                <td className="px-2 py-2.5 text-right text-slate-300">
+                  {formatDecimal(r.rec_tds, 0)}
+                </td>
+                <td className="px-2 py-2.5 text-right font-semibold text-white">
+                  {formatDecimal(r.total_tds, 0)}
+                </td>
+                <td
+                  className={`pl-2 py-2.5 text-right font-semibold ${deltaColorClass(r.tdDiff)}`}
+                >
+                  {r.tdDiff !== null ? `${r.tdDiff >= 0 ? '+' : ''}${r.tdDiff.toFixed(1)}` : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

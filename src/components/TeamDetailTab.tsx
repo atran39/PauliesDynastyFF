@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Flame, TrendingDown, Search } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
+import { SortHeader, useTableSort } from './SortableTable';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
 import type { RosterAssetWithPlayer, TeamSnapshot, WaiverPlayer } from '@/lib/types';
 
@@ -390,6 +391,14 @@ function StatMini({
   );
 }
 
+type AssetTableSortKey =
+  | 'name'
+  | 'age'
+  | 'dynasty_value'
+  | 'redraft_value'
+  | 'trend_30_day'
+  | 'position_rank';
+
 function AssetTable({
   label,
   assets,
@@ -397,6 +406,20 @@ function AssetTable({
   label: string;
   assets: RosterAssetWithPlayer[];
 }) {
+  const getValue = useCallback(
+    (a: RosterAssetWithPlayer, key: AssetTableSortKey) => {
+      if (key === 'name') return a.player?.name ?? '';
+      if (key === 'age') return a.player?.age ?? null;
+      return a[key];
+    },
+    []
+  );
+
+  const { sortedRows, sortKey, sortDir, toggleSort } = useTableSort<
+    RosterAssetWithPlayer,
+    AssetTableSortKey
+  >(assets, 'dynasty_value', 'desc', getValue, ['name', 'age', 'position_rank']);
+
   return (
     <div>
       <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -406,16 +429,65 @@ function AssetTable({
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-500">
-              <th className="px-3 py-2 font-medium">Asset</th>
-              <th className="px-2 py-2 text-right font-medium">Age</th>
-              <th className="px-2 py-2 text-right font-medium">Dynasty</th>
-              <th className="px-2 py-2 text-right font-medium">Redraft</th>
-              <th className="px-2 py-2 text-right font-medium">30D</th>
-              <th className="px-3 py-2 text-right font-medium">Pos Rk</th>
+              <th className="px-3 py-2 font-medium">
+                <SortHeader
+                  label="Asset"
+                  columnKey="name"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                  align="left"
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Age"
+                  columnKey="age"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Dynasty"
+                  columnKey="dynasty_value"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Redraft"
+                  columnKey="redraft_value"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="30D"
+                  columnKey="trend_30_day"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-3 py-2 font-medium">
+                <SortHeader
+                  label="Pos Rk"
+                  columnKey="position_rank"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/50">
-            {assets.map((a) => (
+            {sortedRows.map((a) => (
               <tr
                 key={`${a.player_id}-${a.occurrence}`}
                 className="transition hover:bg-slate-800/30"

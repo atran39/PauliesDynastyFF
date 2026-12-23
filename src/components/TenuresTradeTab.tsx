@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -13,8 +13,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowUpDown, HelpCircle, Sparkles } from 'lucide-react';
+import { HelpCircle, Sparkles } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
+import { SortHeader, useTableSort } from './SortableTable';
 import { summarizeFullTrades, summarizeTradeAlpha } from '@/lib/analytics';
 import { deltaColorClass, formatDelta, formatFullDate, formatValue } from '@/lib/format';
 import type {
@@ -33,9 +34,16 @@ interface TenuresTradeTabProps {
 
 type TradeScope = 'full' | 'players';
 type FullChartMetric = 'sell_buy' | 'net_now' | 'net_alpha';
-type FullSortKey = 'netAlpha' | 'netNow' | 'netAtTrade' | 'sellAlpha' | 'buyAlpha' | 'trades';
+type FullSortKey =
+  | 'owner'
+  | 'trades'
+  | 'netAtTrade'
+  | 'netNow'
+  | 'sellAlpha'
+  | 'buyAlpha'
+  | 'netAlpha';
 type TradeViewMode = 'combined' | 'sell' | 'buy';
-type CombinedSortKey = 'netAlpha' | 'sellAlpha' | 'buyAlpha' | 'totalTrades';
+type CombinedSortKey = 'owner' | 'totalTrades' | 'sellAlpha' | 'buyAlpha' | 'netAlpha';
 
 export function TenuresTradeTab({
   playerTenures,
@@ -46,25 +54,31 @@ export function TenuresTradeTab({
     sleeperTrades.length > 0 ? 'full' : 'players'
   );
   const [fullChartMetric, setFullChartMetric] = useState<FullChartMetric>('sell_buy');
-  const [fullSort, setFullSort] = useState<FullSortKey>('netAlpha');
-  const [fullAsc, setFullAsc] = useState(false);
   const [ledgerOwner, setLedgerOwner] = useState<string>('ALL');
   const [picksOnly, setPicksOnly] = useState(false);
 
   const [tradeView, setTradeView] = useState<TradeViewMode>('combined');
-  const [combinedSort, setCombinedSort] = useState<CombinedSortKey>('netAlpha');
-  const [combinedAsc, setCombinedAsc] = useState(false);
   const [ownerFilter, setOwnerFilter] = useState<string>('ALL');
   const [posFilter, setPosFilter] = useState<string>('ALL');
 
   const fullSummary = useMemo(() => summarizeFullTrades(sleeperTrades), [sleeperTrades]);
 
-  const sortedFullLeaderboard = useMemo(() => {
-    return [...fullSummary.leaderboard].sort((a, b) => {
-      const diff = a[fullSort] - b[fullSort];
-      return fullAsc ? diff : -diff;
-    });
-  }, [fullSummary.leaderboard, fullSort, fullAsc]);
+  const getFullSortVal = useCallback(
+    (row: FullTradeLeader, key: FullSortKey) => row[key],
+    []
+  );
+  const {
+    sortedRows: sortedFullLeaderboard,
+    sortKey: fullSort,
+    sortDir: fullSortDir,
+    toggleSort: handleFullSort,
+  } = useTableSort<FullTradeLeader, FullSortKey>(
+    fullSummary.leaderboard,
+    'netAlpha',
+    'desc',
+    getFullSortVal,
+    ['owner']
+  );
 
   const fullChartData = useMemo(() => {
     const base = [...fullSummary.leaderboard].sort((a, b) => {
@@ -89,15 +103,6 @@ export function TenuresTradeTab({
     });
   }, [sleeperTrades, ledgerOwner, picksOnly]);
 
-  const handleFullSort = (key: FullSortKey) => {
-    if (fullSort === key) {
-      setFullAsc(!fullAsc);
-    } else {
-      setFullSort(key);
-      setFullAsc(false);
-    }
-  };
-
   const {
     leaderboard: sellLeaderboard,
     buyLeaderboard,
@@ -108,12 +113,22 @@ export function TenuresTradeTab({
     boughtHigh,
   } = useMemo(() => summarizeTradeAlpha(playerTenures), [playerTenures]);
 
-  const sortedCombined = useMemo(() => {
-    return [...combinedLeaderboard].sort((a, b) => {
-      const diff = a[combinedSort] - b[combinedSort];
-      return combinedAsc ? diff : -diff;
-    });
-  }, [combinedLeaderboard, combinedSort, combinedAsc]);
+  const getCombinedSortVal = useCallback(
+    (row: CombinedTradeAlphaLeader, key: CombinedSortKey) => row[key],
+    []
+  );
+  const {
+    sortedRows: sortedCombined,
+    sortKey: combinedSort,
+    sortDir: combinedSortDir,
+    toggleSort: handleCombinedSort,
+  } = useTableSort<CombinedTradeAlphaLeader, CombinedSortKey>(
+    combinedLeaderboard,
+    'netAlpha',
+    'desc',
+    getCombinedSortVal,
+    ['owner']
+  );
 
   const combinedChartData = useMemo(
     () =>
@@ -125,15 +140,6 @@ export function TenuresTradeTab({
       })),
     [combinedLeaderboard]
   );
-
-  const handleCombinedSort = (key: CombinedSortKey) => {
-    if (combinedSort === key) {
-      setCombinedAsc(!combinedAsc);
-    } else {
-      setCombinedSort(key);
-      setCombinedAsc(false);
-    }
-  };
 
   const filteredTenures = useMemo(() => {
     return playerTenures.filter((t) => {
@@ -339,69 +345,72 @@ export function TenuresTradeTab({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-400">
-                      <th className="py-2 pr-2 font-medium">Owner</th>
-                      <th className="px-1.5 py-2 text-right font-medium">
-                        <button
-                          type="button"
-                          onClick={() => handleFullSort('trades')}
-                          className="inline-flex items-center gap-0.5 hover:text-white"
-                        >
-                          Deals <ArrowUpDown className="h-2.5 w-2.5" />
-                        </button>
+                      <th className="py-2 pr-2 font-medium">
+                        <SortHeader
+                          label="Owner"
+                          columnKey="owner"
+                          activeKey={fullSort}
+                          direction={fullSortDir}
+                          onSort={handleFullSort}
+                          align="left"
+                        />
                       </th>
-                      <th
-                        className="px-1.5 py-2 text-right font-medium"
-                        title="Acquired minus Sent value on the day of the trade"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleFullSort('netAtTrade')}
-                          className="inline-flex items-center gap-0.5 hover:text-white"
-                        >
-                          At Trade <ArrowUpDown className="h-2.5 w-2.5" />
-                        </button>
+                      <th className="px-1.5 py-2 font-medium">
+                        <SortHeader
+                          label="Deals"
+                          columnKey="trades"
+                          activeKey={fullSort}
+                          direction={fullSortDir}
+                          onSort={handleFullSort}
+                        />
                       </th>
-                      <th
-                        className="px-1.5 py-2 text-right font-medium text-emerald-300"
-                        title="Acquired minus Sent value today (including resolved rookies)"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleFullSort('netNow')}
-                          className="inline-flex items-center gap-0.5 hover:text-white"
-                        >
-                          Today <ArrowUpDown className="h-2.5 w-2.5" />
-                        </button>
+                      <th className="px-1.5 py-2 font-medium">
+                        <SortHeader
+                          label="At Trade"
+                          title="Acquired minus Sent value on the day of the trade"
+                          columnKey="netAtTrade"
+                          activeKey={fullSort}
+                          direction={fullSortDir}
+                          onSort={handleFullSort}
+                        />
                       </th>
-                      <th className="px-1.5 py-2 text-right font-medium text-sky-300">
-                        <button
-                          type="button"
-                          onClick={() => handleFullSort('sellAlpha')}
-                          className="inline-flex items-center gap-0.5 hover:text-white"
-                        >
-                          Sell <ArrowUpDown className="h-2.5 w-2.5" />
-                        </button>
+                      <th className="px-1.5 py-2 font-medium text-emerald-300">
+                        <SortHeader
+                          label="Today"
+                          title="Acquired minus Sent value today (including resolved rookies)"
+                          columnKey="netNow"
+                          activeKey={fullSort}
+                          direction={fullSortDir}
+                          onSort={handleFullSort}
+                        />
                       </th>
-                      <th className="px-1.5 py-2 text-right font-medium text-violet-300">
-                        <button
-                          type="button"
-                          onClick={() => handleFullSort('buyAlpha')}
-                          className="inline-flex items-center gap-0.5 hover:text-white"
-                        >
-                          Buy <ArrowUpDown className="h-2.5 w-2.5" />
-                        </button>
+                      <th className="px-1.5 py-2 font-medium text-sky-300">
+                        <SortHeader
+                          label="Sell"
+                          columnKey="sellAlpha"
+                          activeKey={fullSort}
+                          direction={fullSortDir}
+                          onSort={handleFullSort}
+                        />
                       </th>
-                      <th
-                        className="pl-1.5 py-2 text-right font-medium text-white"
-                        title="Post-trade timing swing: Today - At Trade = Sell Alpha + Buy Alpha"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleFullSort('netAlpha')}
-                          className="inline-flex items-center gap-0.5 hover:text-white"
-                        >
-                          Net Swing <ArrowUpDown className="h-2.5 w-2.5" />
-                        </button>
+                      <th className="px-1.5 py-2 font-medium text-violet-300">
+                        <SortHeader
+                          label="Buy"
+                          columnKey="buyAlpha"
+                          activeKey={fullSort}
+                          direction={fullSortDir}
+                          onSort={handleFullSort}
+                        />
+                      </th>
+                      <th className="pl-1.5 py-2 font-medium text-white">
+                        <SortHeader
+                          label="Net Swing"
+                          title="Post-trade timing swing: Today - At Trade = Sell Alpha + Buy Alpha"
+                          columnKey="netAlpha"
+                          activeKey={fullSort}
+                          direction={fullSortDir}
+                          onSort={handleFullSort}
+                        />
                       </th>
                     </tr>
                   </thead>
@@ -698,42 +707,51 @@ export function TenuresTradeTab({
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                          <th className="py-2 pr-2 font-medium">Owner</th>
-                          <th className="px-2 py-2 text-right font-medium">
-                            <button
-                              type="button"
-                              onClick={() => handleCombinedSort('totalTrades')}
-                              className="inline-flex items-center gap-1 hover:text-white"
-                            >
-                              S / B <ArrowUpDown className="h-3 w-3" />
-                            </button>
+                          <th className="py-2 pr-2 font-medium">
+                            <SortHeader
+                              label="Owner"
+                              columnKey="owner"
+                              activeKey={combinedSort}
+                              direction={combinedSortDir}
+                              onSort={handleCombinedSort}
+                              align="left"
+                            />
                           </th>
-                          <th className="px-2 py-2 text-right font-medium text-sky-300">
-                            <button
-                              type="button"
-                              onClick={() => handleCombinedSort('sellAlpha')}
-                              className="inline-flex items-center gap-1 hover:text-white"
-                            >
-                              Sell Alpha <ArrowUpDown className="h-3 w-3" />
-                            </button>
+                          <th className="px-2 py-2 font-medium">
+                            <SortHeader
+                              label="S / B"
+                              columnKey="totalTrades"
+                              activeKey={combinedSort}
+                              direction={combinedSortDir}
+                              onSort={handleCombinedSort}
+                            />
                           </th>
-                          <th className="px-2 py-2 text-right font-medium text-violet-300">
-                            <button
-                              type="button"
-                              onClick={() => handleCombinedSort('buyAlpha')}
-                              className="inline-flex items-center gap-1 hover:text-white"
-                            >
-                              Buy Alpha <ArrowUpDown className="h-3 w-3" />
-                            </button>
+                          <th className="px-2 py-2 font-medium text-sky-300">
+                            <SortHeader
+                              label="Sell Alpha"
+                              columnKey="sellAlpha"
+                              activeKey={combinedSort}
+                              direction={combinedSortDir}
+                              onSort={handleCombinedSort}
+                            />
                           </th>
-                          <th className="pl-2 py-2 text-right font-medium text-white">
-                            <button
-                              type="button"
-                              onClick={() => handleCombinedSort('netAlpha')}
-                              className="inline-flex items-center gap-1 hover:text-white"
-                            >
-                              Net Alpha <ArrowUpDown className="h-3 w-3" />
-                            </button>
+                          <th className="px-2 py-2 font-medium text-violet-300">
+                            <SortHeader
+                              label="Buy Alpha"
+                              columnKey="buyAlpha"
+                              activeKey={combinedSort}
+                              direction={combinedSortDir}
+                              onSort={handleCombinedSort}
+                            />
+                          </th>
+                          <th className="pl-2 py-2 font-medium text-white">
+                            <SortHeader
+                              label="Net Alpha"
+                              columnKey="netAlpha"
+                              activeKey={combinedSort}
+                              direction={combinedSortDir}
+                              onSort={handleCombinedSort}
+                            />
                           </th>
                         </tr>
                       </thead>
@@ -894,6 +912,8 @@ export function TenuresTradeTab({
   );
 }
 
+type SingleSideSortKey = 'owner' | 'trades' | 'totalAlpha' | 'averageAlpha' | 'medianAlpha';
+
 function SingleSideSection({
   title,
   subtitle,
@@ -909,6 +929,12 @@ function SingleSideSection({
   tooltipLabel: string;
   rows: TradeAlphaLeader[];
 }) {
+  const getVal = useCallback((r: TradeAlphaLeader, key: SingleSideSortKey) => r[key], []);
+  const { sortedRows, sortKey, sortDir, toggleSort } = useTableSort<
+    TradeAlphaLeader,
+    SingleSideSortKey
+  >(rows, 'totalAlpha', 'desc', getVal, ['owner']);
+
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
@@ -964,15 +990,56 @@ function SingleSideSection({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                <th className="py-2 pr-2 font-medium">Owner</th>
-                <th className="px-2 py-2 text-right font-medium">{countLabel}</th>
-                <th className="px-2 py-2 text-right font-medium">Total Alpha</th>
-                <th className="px-2 py-2 text-right font-medium">Avg Alpha</th>
-                <th className="pl-2 py-2 text-right font-medium">Median Alpha</th>
+                <th className="py-2 pr-2 font-medium">
+                  <SortHeader
+                    label="Owner"
+                    columnKey="owner"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                    align="left"
+                  />
+                </th>
+                <th className="px-2 py-2 font-medium">
+                  <SortHeader
+                    label={countLabel}
+                    columnKey="trades"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
+                </th>
+                <th className="px-2 py-2 font-medium">
+                  <SortHeader
+                    label="Total Alpha"
+                    columnKey="totalAlpha"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
+                </th>
+                <th className="px-2 py-2 font-medium">
+                  <SortHeader
+                    label="Avg Alpha"
+                    columnKey="averageAlpha"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
+                </th>
+                <th className="pl-2 py-2 font-medium">
+                  <SortHeader
+                    label="Median Alpha"
+                    columnKey="medianAlpha"
+                    activeKey={sortKey}
+                    direction={sortDir}
+                    onSort={toggleSort}
+                  />
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-mono">
-              {rows.map((row) => (
+              {sortedRows.map((row) => (
                 <tr key={row.owner} className="hover:bg-slate-800/30">
                   <td className="py-2.5 pr-2 font-sans font-medium text-white">{row.owner}</td>
                   <td className="px-2 py-2.5 text-right text-slate-300">{row.trades}</td>
@@ -999,6 +1066,8 @@ function SingleSideSection({
   );
 }
 
+type TradeListSortKey = 'player' | 'actor' | 'end_value' | 'alpha';
+
 function TradeListCard({
   title,
   subtitle,
@@ -1010,6 +1079,26 @@ function TradeListCard({
   trades: PlayerTenureRow[];
   perspective: 'sell' | 'buy';
 }) {
+  const getVal = useCallback(
+    (t: PlayerTenureRow, key: TradeListSortKey) => {
+      if (key === 'player') return t.player?.name ?? '';
+      if (key === 'actor') return perspective === 'sell' ? t.owner : t.next_owner ?? '';
+      if (key === 'end_value') return t.end_value;
+      return perspective === 'sell'
+        ? t.trade_alpha
+        : t.trade_alpha !== null
+        ? -t.trade_alpha
+        : null;
+    },
+    [perspective]
+  );
+
+  const defaultDir = title.includes('Early') || title.includes('High') ? 'asc' : 'desc';
+  const { sortedRows, sortKey, sortDir, toggleSort } = useTableSort<
+    PlayerTenureRow,
+    TradeListSortKey
+  >(trades, 'alpha', defaultDir, getVal, ['player', 'actor']);
+
   return (
     <section className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 shadow-xl">
       <h3 className="text-base font-semibold text-white">{title}</h3>
@@ -1018,18 +1107,48 @@ function TradeListCard({
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-              <th className="py-2 pr-2 font-medium">Player</th>
-              <th className="px-2 py-2 font-medium">
-                {perspective === 'sell' ? 'Seller → Buyer' : 'Buyer ← Seller'}
+              <th className="py-2 pr-2 font-medium">
+                <SortHeader
+                  label="Player"
+                  columnKey="player"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                  align="left"
+                />
               </th>
-              <th className="px-2 py-2 text-right font-medium">At Trade → After</th>
-              <th className="pl-2 py-2 text-right font-medium">
-                {perspective === 'sell' ? 'Sell Alpha' : 'Buy Alpha'}
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label={perspective === 'sell' ? 'Seller → Buyer' : 'Buyer ← Seller'}
+                  columnKey="actor"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                  align="left"
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="At Trade → After"
+                  columnKey="end_value"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="pl-2 py-2 font-medium">
+                <SortHeader
+                  label={perspective === 'sell' ? 'Sell Alpha' : 'Buy Alpha'}
+                  columnKey="alpha"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
-            {trades.map((t) => {
+            {sortedRows.map((t) => {
               const alpha =
                 perspective === 'sell'
                   ? t.trade_alpha
@@ -1089,7 +1208,20 @@ function TradeListCard({
   );
 }
 
+type TenureSortKey = 'player' | 'owner' | 'end_value' | 'days' | 'value_change';
+
 function TenureTable({ title, rows }: { title: string; rows: PlayerTenureRow[] }) {
+  const getVal = useCallback((t: PlayerTenureRow, key: TenureSortKey) => {
+    if (key === 'player') return t.player?.name ?? '';
+    return t[key];
+  }, []);
+
+  const defaultDir = title.includes('Loser') ? 'asc' : 'desc';
+  const { sortedRows, sortKey, sortDir, toggleSort } = useTableSort<
+    PlayerTenureRow,
+    TenureSortKey
+  >(rows, 'value_change', defaultDir, getVal, ['player', 'owner']);
+
   return (
     <div>
       <h3 className="mb-2 text-sm font-semibold text-slate-200">{title}</h3>
@@ -1097,15 +1229,57 @@ function TenureTable({ title, rows }: { title: string; rows: PlayerTenureRow[] }
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-              <th className="px-3 py-2 font-medium">Player</th>
-              <th className="px-2 py-2 font-medium">Owner</th>
-              <th className="px-2 py-2 text-right font-medium">Start → End</th>
-              <th className="px-2 py-2 text-right font-medium">Days</th>
-              <th className="px-3 py-2 text-right font-medium">Change</th>
+              <th className="px-3 py-2 font-medium">
+                <SortHeader
+                  label="Player"
+                  columnKey="player"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                  align="left"
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Owner"
+                  columnKey="owner"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                  align="left"
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Start → End"
+                  columnKey="end_value"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-2 py-2 font-medium">
+                <SortHeader
+                  label="Days"
+                  columnKey="days"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
+              <th className="px-3 py-2 font-medium">
+                <SortHeader
+                  label="Change"
+                  columnKey="value_change"
+                  activeKey={sortKey}
+                  direction={sortDir}
+                  onSort={toggleSort}
+                />
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
-            {rows.map((t) => (
+            {sortedRows.map((t) => (
               <tr key={`${t.player_id}-${t.tenure_index}`} className="hover:bg-slate-800/30">
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2">

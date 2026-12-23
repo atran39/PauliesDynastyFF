@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -24,6 +24,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import { SortHeader, useTableSort } from './SortableTable';
 import {
   classifyAttributionArchetype,
   computeAttributionBenchmarks,
@@ -37,7 +38,7 @@ import {
   formatFullDate,
   formatShortDate,
 } from '@/lib/format';
-import type { DailyAttributionRow } from '@/lib/types';
+import type { DailyAttributionRow, TeamAttributionSummary } from '@/lib/types';
 
 interface AttributionTabProps {
   attributionRows: DailyAttributionRow[];
@@ -72,6 +73,42 @@ export function AttributionTab({
   const benchmarks = useMemo(
     () => computeAttributionBenchmarks(summaries),
     [summaries]
+  );
+
+  type AttrSortKey = 'owner' | 'profile' | 'repricing' | 'netRosterChange' | 'totalValueChange';
+
+  const getAttrSortValue = useCallback(
+    (s: TeamAttributionSummary, key: AttrSortKey) => {
+      if (key === 'owner') return s.owner;
+      if (key === 'profile') {
+        return classifyAttributionArchetype(s.repricing, s.netRosterChange, benchmarks).label;
+      }
+      if (key === 'repricing') {
+        return basis === 'relative' ? s.repricing - benchmarks.avgRepricing : s.repricing;
+      }
+      if (key === 'netRosterChange') {
+        return basis === 'relative'
+          ? s.netRosterChange - benchmarks.avgNetRosterChange
+          : s.netRosterChange;
+      }
+      return basis === 'relative'
+        ? s.totalValueChange - benchmarks.avgTotalValueChange
+        : s.totalValueChange;
+    },
+    [basis, benchmarks]
+  );
+
+  const {
+    sortedRows: sortedSummaries,
+    sortKey: attrSortKey,
+    sortDir: attrSortDir,
+    toggleSort: toggleAttrSort,
+  } = useTableSort<TeamAttributionSummary, AttrSortKey>(
+    summaries,
+    'totalValueChange',
+    'desc',
+    getAttrSortValue,
+    ['owner', 'profile']
   );
 
   const [spotlightOwner, setSpotlightOwner] = useState<string>(
@@ -682,19 +719,57 @@ export function AttributionTab({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
-                  <th className="py-2 pr-2 font-medium">Owner</th>
-                  <th className="px-2 py-2 font-medium">Profile (vs Avg)</th>
-                  <th className="px-2 py-2 text-right font-medium text-sky-300">
-                    Repricing
+                  <th className="py-2 pr-2 font-medium">
+                    <SortHeader
+                      label="Owner"
+                      columnKey="owner"
+                      activeKey={attrSortKey}
+                      direction={attrSortDir}
+                      onSort={toggleAttrSort}
+                      align="left"
+                    />
                   </th>
-                  <th className="px-2 py-2 text-right font-medium text-orange-300">
-                    Net Moves
+                  <th className="px-2 py-2 font-medium">
+                    <SortHeader
+                      label="Profile (vs Avg)"
+                      columnKey="profile"
+                      activeKey={attrSortKey}
+                      direction={attrSortDir}
+                      onSort={toggleAttrSort}
+                      align="left"
+                    />
                   </th>
-                  <th className="pl-2 py-2 text-right font-medium text-white">Total</th>
+                  <th className="px-2 py-2 font-medium text-sky-300">
+                    <SortHeader
+                      label="Repricing"
+                      columnKey="repricing"
+                      activeKey={attrSortKey}
+                      direction={attrSortDir}
+                      onSort={toggleAttrSort}
+                    />
+                  </th>
+                  <th className="px-2 py-2 font-medium text-orange-300">
+                    <SortHeader
+                      label="Net Moves"
+                      columnKey="netRosterChange"
+                      activeKey={attrSortKey}
+                      direction={attrSortDir}
+                      onSort={toggleAttrSort}
+                    />
+                  </th>
+                  <th className="pl-2 py-2 font-medium text-white">
+                    <SortHeader
+                      label="Total"
+                      columnKey="totalValueChange"
+                      activeKey={attrSortKey}
+                      direction={attrSortDir}
+                      onSort={toggleAttrSort}
+                    />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {summaries.map((s) => {
+                {sortedSummaries.map((s) => {
                   const arch = classifyAttributionArchetype(
                     s.repricing,
                     s.netRosterChange,
