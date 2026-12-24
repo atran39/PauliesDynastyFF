@@ -1,9 +1,14 @@
 import { cache } from 'react';
 import { metric } from '@vercel/functions';
-import { getSupabasePublicClient } from './supabase';
+import { evaluateIngestionHealth } from './health';
+import {
+  getSupabaseAdminClientIfConfigured,
+  getSupabasePublicClient,
+} from './supabase';
 import type {
   DailyAttributionRow,
   DashboardPayload,
+  IngestionRunSummary,
   League,
   PlayerTenureRow,
   RosterAssetWithPlayer,
@@ -58,6 +63,7 @@ export const getDashboardData = cache(
           leagues: [],
           selectedSeason: 'all',
           latestSnapshot: null,
+          ingestionHealth: evaluateIngestionHealth(null, null),
           latestTeamSnapshots: [],
           teamHistory: [],
           attributionRows: [],
@@ -88,10 +94,13 @@ export const getDashboardData = cache(
 
       // Primary league for latest snapshot & roster drilldown
       const latestLeagueId = targetLeagueIds[0];
+      const adminSupabase = getSupabaseAdminClientIfConfigured();
 
       // 2. Parallel fetches — eliminate request waterfalls!
       const [
         latestSnapRes,
+        latestGlobalSnapRes,
+        latestRunRes,
         teamHistory,
         attributionRows,
         playerTenures,
@@ -108,6 +117,22 @@ export const getDashboardData = cache(
           .order('captured_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
+
+        supabase
+          .from('snapshots')
+          .select('snapshot_date, captured_at')
+          .order('captured_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+
+        adminSupabase
+          ? adminSupabase
+              .from('ingestion_runs')
+              .select('status, source, started_at, finished_at, snapshots_inserted, error_message')
+              .order('started_at', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
 
         fetchAllRows<TeamHistoryPoint>((from, to) =>
           supabase
@@ -172,6 +197,12 @@ export const getDashboardData = cache(
       if (sleeperPlayerProdRes.error) throw new Error(sleeperPlayerProdRes.error.message);
 
       const latestSnapshot = (latestSnapRes.data ?? null) as SnapshotSummary | null;
+      const latestGlobalSnapshot = (latestGlobalSnapRes.data ?? null) as {
+        snapshot_date: string;
+        captured_at: string;
+      } | null;
+      const latestRun = (latestRunRes.data ?? null) as IngestionRunSummary | null;
+      const ingestionHealth = evaluateIngestionHealth(latestGlobalSnapshot, latestRun);
       const sleeperTrades = (sleeperTradesRes.data ?? []) as SleeperTradeRecord[];
       const sleeperProduction = (sleeperProdRes.data ?? []) as SleeperProductionRow[];
       const sleeperPlayerProduction = (sleeperPlayerProdRes.data ?? []) as SleeperPlayerProductionRow[];
@@ -225,6 +256,7 @@ export const getDashboardData = cache(
         leagues,
         selectedSeason,
         latestSnapshot,
+        ingestionHealth,
         latestTeamSnapshots,
         teamHistory,
         attributionRows,

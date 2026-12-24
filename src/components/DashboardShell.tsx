@@ -4,11 +4,13 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   GitCompareArrows,
   Layers,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react';
 import { buildOwnerColorMap } from '@/lib/colors';
 import {
@@ -46,6 +48,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
 export function DashboardShell({ data }: { data: DashboardPayload }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabId>('trends');
+  const [alertDismissed, setAlertDismissed] = useState(false);
   const [selectedOwner, setSelectedOwner] = useState<string>(
     data.latestTeamSnapshots[0]?.owner ?? data.owners[0] ?? ''
   );
@@ -184,6 +187,50 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        {/* Ingestion Failure / Staleness Alert Banner */}
+        {!alertDismissed && data.ingestionHealth.status !== 'healthy' ? (
+          <div
+            role="alert"
+            className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-xs ${
+              data.ingestionHealth.status === 'failed'
+                ? 'border-[#9e1f2e]/40 bg-[#fdf2f4] text-[#7f1d28]'
+                : 'border-amber-400/60 bg-amber-50 text-amber-950'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="space-y-0.5">
+                <div className="font-semibold">
+                  {data.ingestionHealth.status === 'failed'
+                    ? 'Nightly data pull failed'
+                    : 'Snapshot data is behind schedule'}
+                  {data.ingestionHealth.latestSnapshotDate
+                    ? ` · Showing data from ${formatFullDate(
+                        data.ingestionHealth.latestSnapshotDate
+                      )}`
+                    : ''}
+                  {data.ingestionHealth.snapshotAgeHours !== null
+                    ? ` (${Math.round(data.ingestionHealth.snapshotAgeHours)}h ago)`
+                    : ''}
+                </div>
+                {data.ingestionHealth.reason ? (
+                  <p className="font-mono text-[11px] opacity-90">
+                    {data.ingestionHealth.reason}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAlertDismissed(true)}
+              aria-label="Dismiss data pull alert"
+              className="rounded-md p-1 opacity-70 transition hover:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
+
         {/* KPI Summary Ribbon (Vintage Playing Card Stock) */}
         {kpis ? (
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

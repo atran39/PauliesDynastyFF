@@ -30,14 +30,26 @@ export function getSupabasePublicClient(): SupabaseClient {
  * NEVER import or call this from client components.
  */
 export function getSupabaseAdminClient(): SupabaseClient {
+  const client = getSupabaseAdminClientIfConfigured();
+  if (!client) {
+    throw new Error(
+      'Missing SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) for server-side write operations.'
+    );
+  }
+  return client;
+}
+
+/**
+ * Returns the admin client when server credentials are configured, or null otherwise
+ * (e.g. during static CI builds where only public env vars are set).
+ */
+export function getSupabaseAdminClientIfConfigured(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const secretKey =
     process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url || !secretKey) {
-    throw new Error(
-      'Missing SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) for server-side write operations.'
-    );
+    return null;
   }
 
   return createClient(url, secretKey, {

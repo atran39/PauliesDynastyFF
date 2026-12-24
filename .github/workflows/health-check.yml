@@ -1,0 +1,23 @@
+name: Nightly Pull Health Check
+
+on:
+  schedule:
+    # Runs at 08:00 UTC — 1 hour after the 07:00 UTC Vercel Schedule
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+jobs:
+  check-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check production /api/health endpoint
+        run: |
+          BODY=$(curl -sS -w "\n%{http_code}" https://paulies-dynasty-ff.vercel.app/api/health)
+          STATUS=$(echo "$BODY" | tail -n1)
+          PAYLOAD=$(echo "$BODY" | sed '$d')
+          echo "HTTP $STATUS"
+          echo "$PAYLOAD"
+          if [ "$STATUS" -ne 200 ]; then
+            echo "::error::Production ingestion health check failed (HTTP $STATUS): $PAYLOAD"
+            exit 1
+          fi

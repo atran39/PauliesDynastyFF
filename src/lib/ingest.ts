@@ -4,6 +4,7 @@ import {
   parseFantasyCalcPayload,
   type SnapshotTeamAssets,
 } from './analytics';
+import { buildFetchHeaders } from './health';
 import { getSupabaseAdminClient } from './supabase';
 import type {
   FantasyCalcApiResponse,
@@ -20,20 +21,8 @@ export interface IngestResult {
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json, text/plain, */*',
-    'Accept-Language': 'en-US,en;q=0.9',
-    'User-Agent':
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  };
-
-  if (url.includes('api.fantasycalc.com')) {
-    headers.Origin = 'https://fantasycalc.com';
-    headers.Referer = 'https://fantasycalc.com/';
-  }
-
   const res = await fetch(url, {
-    headers,
+    headers: buildFetchHeaders(url),
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -44,6 +33,40 @@ async function fetchJson<T>(url: string): Promise<T> {
     );
   }
   return (await res.json()) as T;
+}
+
+/**
+ * Optional webhook alert (Slack/Discord/generic JSON) when scheduled ingestion fails.
+ * Configure ALERT_WEBHOOK_URL in Vercel env vars to receive push alerts.
+ */
+export async function sendIngestionFailureAlert(
+  errorMessage: string,
+  executionId: string,
+  source: 'schedule' | 'manual',
+  webhookUrl: string | undefined = process.env.ALERT_WEBHOOK_URL
+): Promise<boolean> {
+  if (!webhookUrl) return false;
+  const text = `⚠️ Paulie's Dynasty FF ${source} pull failed (${executionId}): ${errorMessage}`;
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text,
+        content: text,
+        source,
+        executionId,
+        error: errorMessage,
+        timestamp: new Date().toISOString(),
+      }),
+    });
+    metric('ingestion.alert_sent', 1, { outcome: res.ok ? 'success' : 'error', source });
+    return res.ok;
+  } catch (alertErr) {
+    console.error('Failed to deliver ingestion failure alert webhook:', alertErr);
+    metric('ingestion.alert_sent', 1, { outcome: 'error', source });
+    return false;
+  }
 }
 
 /**
@@ -636,6 +659,7 @@ export async function runScheduledIngestion(
         .eq('id', runRow.id);
     }
     metric('ingestion.snapshots_saved', 1, { outcome: 'error', source });
+    await sendIngestionFailureAlert(message, executionId, source);
     throw err;
   } finally {
     metric('ingestion.duration_ms', performance.now() - startedAt, { source });

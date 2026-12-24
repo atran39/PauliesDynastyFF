@@ -336,10 +336,29 @@ export interface FullTradeLeader {
   avgNetAlpha: number;
 }
 
+export interface IngestionRunSummary {
+  status: 'running' | 'succeeded' | 'failed';
+  source: string;
+  started_at: string;
+  finished_at: string | null;
+  snapshots_inserted: number;
+  error_message: string | null;
+}
+
+export interface IngestionHealthStatus {
+  status: 'healthy' | 'stale' | 'failed';
+  reason: string | null;
+  latestSnapshotDate: string | null;
+  latestCapturedAt: string | null;
+  snapshotAgeHours: number | null;
+  latestRun: IngestionRunSummary | null;
+}
+
 export interface DashboardPayload {
   leagues: League[];
   selectedSeason: number | 'all';
   latestSnapshot: SnapshotSummary | null;
+  ingestionHealth: IngestionHealthStatus;
   latestTeamSnapshots: TeamSnapshot[];
   teamHistory: TeamHistoryPoint[];
   attributionRows: DailyAttributionRow[];
