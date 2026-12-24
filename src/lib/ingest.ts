@@ -20,12 +20,28 @@ export interface IngestResult {
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json, text/plain, */*',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  };
+
+  if (url.includes('api.fantasycalc.com')) {
+    headers.Origin = 'https://fantasycalc.com';
+    headers.Referer = 'https://fantasycalc.com/';
+  }
+
   const res = await fetch(url, {
-    headers: { Accept: 'application/json' },
+    headers,
     cache: 'no-store',
   });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} fetching ${url}`);
+    const bodySnippet = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+    const server = res.headers.get('server') ?? '';
+    throw new Error(
+      `HTTP ${res.status} fetching ${url}${server ? ` [server=${server}]` : ''}${bodySnippet ? `: ${bodySnippet}` : ''}`
+    );
   }
   return (await res.json()) as T;
 }
