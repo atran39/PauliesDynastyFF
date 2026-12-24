@@ -1,0 +1,31 @@
+name: Daily Data Ingest
+
+on:
+  schedule:
+    # Runs daily at 07:00 UTC (2:00 AM EST / 3:00 AM EDT)
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run FantasyCalc + Sleeper ingestion into Supabase
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://zhakqqfanwowhqaxsors.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: npm run ingest:local

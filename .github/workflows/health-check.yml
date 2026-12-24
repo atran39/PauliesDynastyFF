@@ -2,7 +2,7 @@ name: Nightly Pull Health Check
 
 on:
   schedule:
-    # Runs at 08:00 UTC — 1 hour after the 07:00 UTC Vercel Schedule
+    # Runs at 08:00 UTC — 1 hour after the 07:00 UTC daily ingest
     - cron: "0 8 * * *"
   workflow_dispatch:
 

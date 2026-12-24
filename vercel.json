@@ -1,16 +1,3 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "src/app/api/schedules/ingest/route.ts": {
-      "experimentalTriggers": [{ "type": "schedule/v1beta" }],
-      "maxDuration": 60
-    }
-  },
-  "schedules": {
-    "daily-snapshot": {
-      "schedule": "0 7 * * *",
-      "timezone": "UTC",
-      "function": "api/schedules/ingest"
-    }
-  }
+  "$schema": "https://openapi.vercel.sh/vercel.json"
 }

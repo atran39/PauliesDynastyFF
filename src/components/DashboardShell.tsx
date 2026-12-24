@@ -363,7 +363,7 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
         >
           Sleeper
         </a>{' '}
-        · Automated nightly snapshots via Vercel Schedules &amp; Supabase
+        · Automated nightly snapshots via GitHub Actions &amp; Supabase
       </footer>
     </div>
   );
