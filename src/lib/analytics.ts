@@ -944,15 +944,29 @@ export function computeShipOfTheseusReport(params: {
   }
 
   // Keep only checkpoints that actually have roster assets, sorted chronologically
-  const orderedSnaps = [...checkpoints]
+  const rawOrderedSnaps = [...checkpoints]
     .filter((c) => bySnap.has(c.id))
     .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date) || a.id - b.id);
 
-  if (orderedSnaps.length === 0) return null;
+  if (rawOrderedSnaps.length === 0) return null;
 
-  const firstSnap = orderedSnaps[0];
-  const latestSnap = orderedSnaps[orderedSnaps.length - 1];
+  const firstSnap = rawOrderedSnaps[0];
   const baselineOwners = bySnap.get(firstSnap.id)!;
+
+  // Guard against incomplete/partial historical snapshots that are missing owners
+  // or severely truncated (which would otherwise render as fake 100% turnover spikes).
+  const orderedSnaps = rawOrderedSnaps.filter((snap, idx) => {
+    if (idx === 0) return true;
+    const snapOwners = bySnap.get(snap.id)!;
+    for (const [owner, origPlayers] of baselineOwners.entries()) {
+      const curr = snapOwners.get(owner);
+      const minExpected = Math.max(1, Math.floor(origPlayers.size * 0.25));
+      if (!curr || curr.size < minExpected) return false;
+    }
+    return true;
+  });
+
+  const latestSnap = orderedSnaps[orderedSnaps.length - 1];
   const latestOwners = bySnap.get(latestSnap.id)!;
 
   // Map sleeper_player_id -> fantasycalc player_id for joining Sleeper scoring

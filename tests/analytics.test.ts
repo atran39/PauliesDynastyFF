@@ -674,4 +674,42 @@ describe('Ship of Theseus roster turnover', () => {
       'engine_swap'
     );
   });
+
+  it('skips incomplete checkpoint snapshots missing an owner to avoid fake 100% spikes', () => {
+    const playersById = new Map<number, TurnoverPlayerMeta>([
+      [1, { id: 1, sleeper_id: 's1', name: 'QB1', position: 'QB', nfl_team: 'BUF' }],
+      [2, { id: 2, sleeper_id: 's2', name: 'WR1', position: 'WR', nfl_team: 'MIA' }],
+    ]);
+
+    const checkpoints: TurnoverSnapshotRef[] = [
+      { id: 1, league_id: 1, snapshot_date: '2025-09-05' },
+      { id: 2, league_id: 2, snapshot_date: '2026-02-23' }, // incomplete: missing bob
+      { id: 3, league_id: 2, snapshot_date: '2026-03-30' },
+    ];
+
+    const assets: TurnoverCheckpointAsset[] = [
+      { snapshot_id: 1, owner: 'alice', player_id: 1, dynasty_value: 5000, starter: true },
+      { snapshot_id: 1, owner: 'bob', player_id: 2, dynasty_value: 5000, starter: true },
+      // Snapshot 2 only has alice
+      { snapshot_id: 2, owner: 'alice', player_id: 1, dynasty_value: 5000, starter: true },
+      // Snapshot 3 has both
+      { snapshot_id: 3, owner: 'alice', player_id: 1, dynasty_value: 5000, starter: true },
+      { snapshot_id: 3, owner: 'bob', player_id: 2, dynasty_value: 5000, starter: true },
+    ];
+
+    const report = computeShipOfTheseusReport({
+      checkpoints,
+      assets,
+      playersById,
+      teamNameByOwner: { alice: 'Team Alice', bob: 'Team Bob' },
+      baselineSeasonProduction: [],
+      currentSeasonProduction: [],
+      baselineSeason: 2025,
+      currentSeason: 2026,
+    });
+
+    expect(report).not.toBeNull();
+    expect(report!.trajectory.map((t) => t.date)).toEqual(['2025-09-05', '2026-03-30']);
+    expect(report!.trajectory[1].rawReplaced.bob).toBe(0);
+  });
 });
