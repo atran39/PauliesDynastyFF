@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { getTrendsPageData } from '@/lib/queries';
 import { DashboardFrame } from '@/components/DashboardFrame';
+import { PowerRankingsTab } from '@/components/PowerRankingsTab';
 import { TrendsTab } from '@/components/TrendsTab';
 
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: "Value Trends | Paulie's on 4th & 14",
+  title: "Rankings & Trends | Paulie's on 4th & 14",
 };
 
 export default async function TrendsPage({
@@ -25,14 +26,21 @@ export default async function TrendsPage({
 
   return (
     <DashboardFrame chrome={chrome} activeTab="trends">
-      <TrendsTab
-        teamHistory={teamHistory}
-        latestTeamSnapshots={chrome.latestTeamSnapshots}
-        owners={chrome.owners}
-        teamNameByOwner={chrome.teamNameByOwner}
-        activeLeague={activeLeague}
-        selectedSeason={chrome.selectedSeason}
-      />
+      <div className="space-y-6">
+        <TrendsTab
+          teamHistory={teamHistory}
+          latestTeamSnapshots={chrome.latestTeamSnapshots}
+          owners={chrome.owners}
+          teamNameByOwner={chrome.teamNameByOwner}
+          activeLeague={activeLeague}
+          selectedSeason={chrome.selectedSeason}
+        />
+        <PowerRankingsTab
+          latestTeamSnapshots={chrome.latestTeamSnapshots}
+          owners={chrome.owners}
+          selectedSeason={chrome.selectedSeason}
+        />
+      </div>
     </DashboardFrame>
   );
 }

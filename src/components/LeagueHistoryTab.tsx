@@ -2522,12 +2522,9 @@ function TournamentBracketTree({
             {/* COL 2 (76px): NFL-Style Reseeding Bridge (dashed divider + RESEED badge) */}
             <div aria-hidden="true" className="relative flex items-center justify-center">
               <div className="absolute inset-y-4 left-1/2 w-0 -translate-x-1/2 border-l-2 border-dashed border-[#f3d485]/45" />
-              <div className="relative z-10 flex flex-col items-center gap-1 rounded-xl border border-[#f3d485]/70 bg-[#082216] px-1.5 py-2 text-center shadow-md">
+              <div className="relative z-10 flex flex-col items-center gap-0.5 rounded-xl border border-[#f3d485]/70 bg-[#082216] px-2 py-2 text-center shadow-md">
                 <span className="text-[8.5px] font-black tracking-[0.14em] text-[#f3d485] uppercase">
                   Reseed
-                </span>
-                <span className="font-mono text-[8px] leading-tight text-[#d6c8ae]">
-                  {bracketType === 'winners' ? 'High vs Low' : 'By Seed'}
                 </span>
                 <span className="font-mono text-[10px] font-bold text-[#f3d485]">→</span>
               </div>

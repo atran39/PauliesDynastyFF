@@ -1,29 +1,17 @@
-import type { Metadata } from 'next';
-import { getDashboardChrome } from '@/lib/queries';
-import { DashboardFrame } from '@/components/DashboardFrame';
-import { PowerRankingsTab } from '@/components/PowerRankingsTab';
+import { redirect } from 'next/navigation';
+import { buildSeasonHref } from '@/lib/navigation';
 
-export const revalidate = 300;
-
-export const metadata: Metadata = {
-  title: "Power Rankings | Paulie's on 4th & 14",
-};
-
-export default async function RankingsPage({
+export default async function RankingsRedirectPage({
   searchParams,
 }: {
   searchParams: Promise<{ season?: string }>;
 }) {
   const params = await searchParams;
-  const chrome = await getDashboardChrome(params.season);
-
-  return (
-    <DashboardFrame chrome={chrome} activeTab="rankings">
-      <PowerRankingsTab
-        latestTeamSnapshots={chrome.latestTeamSnapshots}
-        owners={chrome.owners}
-        selectedSeason={chrome.selectedSeason}
-      />
-    </DashboardFrame>
-  );
+  const season =
+    params.season === 'all'
+      ? 'all'
+      : params.season && Number.isFinite(Number(params.season))
+        ? Number(params.season)
+        : undefined;
+  redirect(buildSeasonHref('/', season));
 }

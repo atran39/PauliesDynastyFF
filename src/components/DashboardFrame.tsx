@@ -6,7 +6,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Activity,
   AlertTriangle,
-  BarChart3,
   Cat,
   GitCompareArrows,
   Layers,
@@ -33,7 +32,6 @@ import type { DashboardChromeData } from '@/lib/types';
 
 const TAB_ICONS: Record<TabId, React.ComponentType<{ className?: string }>> = {
   trends: TrendingUp,
-  rankings: BarChart3,
   attribution: Layers,
   trades: GitCompareArrows,
   turnover: Ship,

@@ -1,6 +1,5 @@
 export type TabId =
   | 'trends'
-  | 'rankings'
   | 'attribution'
   | 'trades'
   | 'turnover'
@@ -16,8 +15,7 @@ export interface DashboardRouteDef {
 }
 
 export const DASHBOARD_ROUTES: DashboardRouteDef[] = [
-  { id: 'trends', label: 'Value Trends', href: '/' },
-  { id: 'rankings', label: 'Power Rankings', href: '/rankings' },
+  { id: 'trends', label: 'Rankings & Trends', href: '/' },
   { id: 'attribution', label: 'Attribution', href: '/attribution' },
   { id: 'trades', label: 'Tenures & Trades', href: '/trades' },
   { id: 'turnover', label: 'Ship of Theseus', href: '/turnover' },
