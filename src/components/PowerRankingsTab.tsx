@@ -2,19 +2,14 @@
 
 import { useCallback, useMemo } from 'react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+  AnimatedStackedBarChart,
+  type AnimatedBarSeriesDef,
+  type AnimatedStackedBarRow,
+} from './AnimatedBarCharts';
 import { SortHeader, useTableSort } from './SortableTable';
 import { buildOwnerColorMap, POSITION_COLORS } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
-import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
+import { useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type { TeamSnapshot } from '@/lib/types';
 
@@ -39,11 +34,36 @@ type StandingsSortKey =
 
 type HeatmapSortKey =
   | 'owner'
+  | 'dynasty_overall_value'
   | 'dynasty_qb_value'
   | 'dynasty_rb_value'
   | 'dynasty_wr_value'
   | 'dynasty_te_value'
   | 'dynasty_pick_value';
+
+const POSITIONAL_VALUE_SERIES: AnimatedBarSeriesDef[] = [
+  { key: 'QB', label: 'QB', color: POSITION_COLORS.QB },
+  { key: 'RB', label: 'RB', color: POSITION_COLORS.RB },
+  { key: 'WR', label: 'WR', color: POSITION_COLORS.WR },
+  { key: 'TE', label: 'TE', color: POSITION_COLORS.TE },
+  { key: 'PICK', label: 'Picks', color: POSITION_COLORS.PICK },
+];
+
+const HEATMAP_KEY_TO_POS: Partial<Record<HeatmapSortKey, string>> = {
+  dynasty_qb_value: 'QB',
+  dynasty_rb_value: 'RB',
+  dynasty_wr_value: 'WR',
+  dynasty_te_value: 'TE',
+  dynasty_pick_value: 'PICK',
+};
+
+const POS_TO_HEATMAP_KEY: Record<string, HeatmapSortKey> = {
+  QB: 'dynasty_qb_value',
+  RB: 'dynasty_rb_value',
+  WR: 'dynasty_wr_value',
+  TE: 'dynasty_te_value',
+  PICK: 'dynasty_pick_value',
+};
 
 function rankBadgeTone(rank: number | null): string {
   if (rank === null) return 'bg-[#f4ede0] text-[#787062]';
@@ -99,25 +119,38 @@ export function PowerRankingsTab({
     toggleSort: toggleHeatmapSort,
   } = useTableSort<TeamSnapshot, HeatmapSortKey>(
     latestTeamSnapshots,
-    'dynasty_qb_value',
+    'dynasty_overall_value',
     'desc',
     getHeatmapValue,
     ['owner']
   );
 
-  const positionalChartData = useMemo(() => {
-    return [...latestTeamSnapshots]
-      .sort((a, b) => b.dynasty_overall_value - a.dynasty_overall_value)
-      .map((t) => ({
-        owner: t.owner,
-        teamName: t.team_name,
+  const activePosSeriesKey = HEATMAP_KEY_TO_POS[heatmapSortKey] ?? null;
+
+  const positionalOrderedKeys = useMemo(() => {
+    const base = ['QB', 'RB', 'WR', 'TE', 'PICK'];
+    if (activePosSeriesKey) {
+      return [activePosSeriesKey, ...base.filter((k) => k !== activePosSeriesKey)];
+    }
+    return base;
+  }, [activePosSeriesKey]);
+
+  const positionalChartRows = useMemo<AnimatedStackedBarRow[]>(() => {
+    return sortedHeatmapTeams.map((t) => ({
+      id: t.owner,
+      label: t.owner,
+      sublabel: t.team_name,
+      values: {
         QB: t.dynasty_qb_value,
         RB: t.dynasty_rb_value,
         WR: t.dynasty_wr_value,
         TE: t.dynasty_te_value,
         PICK: t.dynasty_pick_value,
-      }));
-  }, [latestTeamSnapshots]);
+      },
+      totalValue: t.dynasty_overall_value,
+      totalLabel: formatValue(t.dynasty_overall_value),
+    }));
+  }, [sortedHeatmapTeams]);
 
   return (
     <div className="space-y-6">
@@ -302,68 +335,30 @@ export function PowerRankingsTab({
         </div>
       </section>
 
-      {/* Positional Breakdown: Stacked Bar Chart + Positional Rank Matrix */}
+      {/* Positional Breakdown: Animated Stacked Bar Chart + Positional Rank Matrix */}
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="flex min-w-0 flex-col rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Positional Value Composition</h2>
           <p className="mb-4 text-xs text-[#645b4e]">
-            Dynasty value split across QB, RB, WR, TE, and Draft Picks
+            Dynasty value split across QB, RB, WR, TE, and Draft Picks · Click any position pill or
+            heatmap column to animate &amp; sort
           </p>
-          <div className="relative min-h-[340px] w-full min-w-0 flex-1 overflow-hidden">
-            <div className="absolute inset-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={positionalChartData}
-                  layout="vertical"
-                  barCategoryGap="24%"
-                  margin={
-                    isMobile
-                      ? { top: 4, right: 8, left: 0, bottom: 4 }
-                      : { top: 4, right: 16, left: 16, bottom: 4 }
-                  }
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    stroke="#8c806d"
-                    tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
-                    tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="owner"
-                    width={isMobile ? 74 : 100}
-                    stroke="#8c806d"
-                    tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
-                    tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
-                  />
-                  <Tooltip
-                    allowEscapeViewBox={{ x: false, y: false }}
-                    contentStyle={{
-                      backgroundColor: '#fffdf9',
-                      borderColor: '#d6be88',
-                      color: '#1c1915',
-                      borderRadius: '0.75rem',
-                      fontSize: '12px',
-                    }}
-                    formatter={(value: number) => formatValue(value)}
-                  />
-                  <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
-                  <Bar dataKey="QB" stackId="a" maxBarSize={24} fill={POSITION_COLORS.QB} />
-                  <Bar dataKey="RB" stackId="a" maxBarSize={24} fill={POSITION_COLORS.RB} />
-                  <Bar dataKey="WR" stackId="a" maxBarSize={24} fill={POSITION_COLORS.WR} />
-                  <Bar dataKey="TE" stackId="a" maxBarSize={24} fill={POSITION_COLORS.TE} />
-                  <Bar
-                    dataKey="PICK"
-                    name="Picks"
-                    stackId="a"
-                    maxBarSize={24}
-                    fill={POSITION_COLORS.PICK}
-                    radius={[0, 4, 4, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="my-auto">
+            <AnimatedStackedBarChart
+              rows={positionalChartRows}
+              series={POSITIONAL_VALUE_SERIES}
+              orderedSeriesKeys={positionalOrderedKeys}
+              activeSeriesKey={activePosSeriesKey}
+              formatAxisTick={(v) => `${(v / 1000).toFixed(0)}k`}
+              formatTooltipValue={(v) => formatValue(v)}
+              onSelectRow={onSelectTeam}
+              onSelectSeries={(posKey) => {
+                const sortCol = POS_TO_HEATMAP_KEY[posKey];
+                if (sortCol) toggleHeatmapSort(sortCol);
+              }}
+              isMobile={isMobile}
+              rowHeight={isMobile ? 30 : 34}
+            />
           </div>
         </section>
 

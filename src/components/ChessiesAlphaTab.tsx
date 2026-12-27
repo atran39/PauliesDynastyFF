@@ -31,6 +31,11 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
+import {
+  AnimatedDivergingBarChart,
+  type AnimatedBarSeriesDef,
+  type AnimatedDivergingBarRow,
+} from './AnimatedBarCharts';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import { TeamLineFilterBar } from './TeamLineFilterBar';
@@ -39,7 +44,7 @@ import {
   type ManagerOverrideBiasEntry,
 } from '@/lib/chessies-alpha';
 import { buildOwnerColorMap } from '@/lib/colors';
-import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
+import { useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   ChessiesAlphaPayload,
@@ -211,6 +216,15 @@ function filterReportByScope(
   };
 }
 
+const CHESSIE_BAR_SERIES: AnimatedBarSeriesDef[] = [
+  {
+    key: 'totalAlpha',
+    label: "CHESSIE's Alpha",
+    color: '#146c43',
+    negativeColor: '#a61c2b',
+  },
+];
+
 export function ChessiesAlphaTab({
   chessiesAlpha,
   owners,
@@ -300,18 +314,6 @@ export function ChessiesAlphaTab({
     });
   }, [report, chartMode, teamOwners]);
 
-  const barData = useMemo(
-    () =>
-      teams.map((t) => ({
-        owner: t.owner,
-        teamName: t.teamName,
-        totalAlpha: t.totalAlpha,
-        avgWeeklyAlpha: t.avgWeeklyAlpha,
-        overrideWinRatePct: t.overrideWinRatePct,
-      })),
-    [teams]
-  );
-
   const getSortValue = useCallback((t: TeamChessiesSummary, key: SortKey) => {
     switch (key) {
       case 'owner':
@@ -345,6 +347,28 @@ export function ChessiesAlphaTab({
     'desc',
     getSortValue,
     ['owner']
+  );
+
+  const chessieBarRows = useMemo<AnimatedDivergingBarRow[]>(
+    () =>
+      leaderboardSort.sortedRows.map((t) => ({
+        id: t.owner,
+        label: t.owner,
+        sublabel: t.teamName,
+        values: { totalAlpha: t.totalAlpha },
+        tooltipFooter: [
+          {
+            label: 'Avg / Wk',
+            value: `${formatAlpha(t.avgWeeklyAlpha)} pts`,
+            toneClass: alphaColorClass(t.avgWeeklyAlpha),
+          },
+          {
+            label: 'Swaps / Hit %',
+            value: `${t.totalSwaps} · ${t.overrideWinRatePct.toFixed(0)}%`,
+          },
+        ],
+      })),
+    [leaderboardSort.sortedRows]
   );
 
   const headlines = useMemo(() => {
@@ -744,64 +768,21 @@ export function ChessiesAlphaTab({
             Total CHESSIE&apos;s Alpha by Manager
           </h3>
           <p className="mt-0.5 text-xs text-[#645b4e]">
-            Net points gained (+) or lost (−) vs. Sleeper&apos;s projected-optimal lineup.
+            Net points gained (+) or lost (−) vs. Sleeper&apos;s projected-optimal lineup · Syncs
+            smoothly with Standings sort.
           </p>
-          <div className="relative mt-4 min-h-[340px] w-full min-w-0 flex-1 overflow-hidden">
-            <div className="absolute inset-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={barData}
-                  layout="vertical"
-                  barCategoryGap="24%"
-                  margin={
-                    isMobile
-                      ? { top: 4, right: 10, left: 0, bottom: 4 }
-                      : { top: 4, right: 16, left: 6, bottom: 4 }
-                  }
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
-                    stroke="#cbbba0"
-                    tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="owner"
-                    width={isMobile ? 76 : 104}
-                    tick={{ fontSize: isMobile ? 10 : 11, fill: '#1c1915', fontWeight: 500 }}
-                    tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
-                    stroke="#cbbba0"
-                  />
-                  <ReferenceLine x={0} stroke="#1c1915" strokeWidth={1.25} />
-                  <Tooltip
-                    allowEscapeViewBox={{ x: false, y: false }}
-                    contentStyle={{
-                      backgroundColor: '#fffdf9',
-                      borderColor: '#d7c9ae',
-                      borderRadius: 12,
-                      fontSize: 12,
-                    }}
-                    formatter={(value: unknown) => [
-                      `${formatAlpha(Number(value ?? 0))} pts`,
-                      "CHESSIE's Alpha",
-                    ]}
-                  />
-                  <Bar dataKey="totalAlpha" maxBarSize={24} radius={[4, 4, 4, 4]}>
-                    {barData.map((entry) => (
-                      <Cell
-                        key={entry.owner}
-                        fill={entry.totalAlpha >= 0 ? '#146c43' : '#a61c2b'}
-                        fillOpacity={entry.owner === activeOwner ? 1 : 0.8}
-                        className="cursor-pointer"
-                        onClick={() => setSpotlightOwner(entry.owner)}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="my-auto pt-4">
+            <AnimatedDivergingBarChart
+              rows={chessieBarRows}
+              series={CHESSIE_BAR_SERIES}
+              activeRowId={activeOwner}
+              formatAxisTick={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}`}
+              formatTooltipValue={(v) => `${formatAlpha(v)} pts`}
+              onSelectRow={setSpotlightOwner}
+              isMobile={isMobile}
+              rowHeight={isMobile ? 29 : 33}
+              showLegend={false}
+            />
           </div>
         </div>
 

@@ -3,18 +3,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { usePersistedState } from '@/lib/usePersistedState';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -23,11 +11,16 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
+import {
+  AnimatedDivergingBarChart,
+  type AnimatedBarSeriesDef,
+  type AnimatedDivergingBarRow,
+} from './AnimatedBarCharts';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import { summarizeFullTrades, summarizeTradeAlpha } from '@/lib/analytics';
 import { deltaColorClass, formatDelta, formatFullDate, formatValue } from '@/lib/format';
-import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
+import { useIsMobile } from '@/lib/useIsMobile';
 import type {
   CombinedTradeAlphaLeader,
   FullTradeLeader,
@@ -58,6 +51,24 @@ type CombinedSortKey = 'owner' | 'totalTrades' | 'sellAlpha' | 'buyAlpha' | 'net
 type LedgerSortKey = 'newest' | 'oldest' | 'biggest_edge' | 'most_assets';
 
 const LEDGER_PAGE_SIZE = 10;
+
+const SELL_BUY_SERIES: AnimatedBarSeriesDef[] = [
+  { key: 'sellAlpha', label: 'Sell Alpha', color: '#0284c7' },
+  { key: 'buyAlpha', label: 'Buy Alpha', color: '#7c3aed' },
+];
+
+const NET_SWING_SERIES: AnimatedBarSeriesDef[] = [
+  { key: 'netAlpha', label: 'Net Swing', color: '#15803d', negativeColor: '#be123c' },
+];
+
+const VALUE_TODAY_SERIES: AnimatedBarSeriesDef[] = [
+  {
+    key: 'netNow',
+    label: 'Hindsight Value (Today)',
+    color: '#15803d',
+    negativeColor: '#be123c',
+  },
+];
 
 export function TenuresTradeTab({
   playerTenures,
@@ -109,20 +120,61 @@ export function TenuresTradeTab({
     ['owner']
   );
 
-  const fullChartData = useMemo(() => {
-    const base = [...fullSummary.leaderboard].sort((a, b) => {
-      if (fullChartMetric === 'net_now') return b.netNow - a.netNow;
-      return b.netAlpha - a.netAlpha;
-    });
-    return base.map((r) => ({
-      owner: r.owner,
-      'Sell Alpha': r.sellAlpha,
-      'Buy Alpha': r.buyAlpha,
-      'Net Swing': r.netAlpha,
-      'Hindsight Value (Today)': r.netNow,
-      'Value at Trade': r.netAtTrade,
-    }));
-  }, [fullSummary.leaderboard, fullChartMetric]);
+  const fullChartSeries =
+    fullChartMetric === 'sell_buy'
+      ? SELL_BUY_SERIES
+      : fullChartMetric === 'net_alpha'
+        ? NET_SWING_SERIES
+        : VALUE_TODAY_SERIES;
+
+  const fullChartRows = useMemo<AnimatedDivergingBarRow[]>(
+    () =>
+      sortedFullLeaderboard.map((r) => ({
+        id: r.owner,
+        label: r.owner,
+        sublabel: `${r.trades} deal${r.trades === 1 ? '' : 's'}`,
+        values: {
+          sellAlpha: r.sellAlpha,
+          buyAlpha: r.buyAlpha,
+          netAlpha: r.netAlpha,
+          netNow: r.netNow,
+        },
+        tooltipFooter:
+          fullChartMetric === 'sell_buy'
+            ? [
+                {
+                  label: 'Net Swing',
+                  value: formatDelta(r.netAlpha),
+                  toneClass: deltaColorClass(r.netAlpha),
+                },
+                {
+                  label: 'Today',
+                  value: formatDelta(r.netNow),
+                  toneClass: deltaColorClass(r.netNow),
+                },
+              ]
+            : fullChartMetric === 'net_alpha'
+              ? [
+                  {
+                    label: 'Sell / Buy',
+                    value: `${formatDelta(r.sellAlpha)} / ${formatDelta(r.buyAlpha)}`,
+                  },
+                ]
+              : [
+                  {
+                    label: 'Day 0',
+                    value: formatDelta(r.netAtTrade),
+                    toneClass: deltaColorClass(r.netAtTrade),
+                  },
+                  {
+                    label: 'Net Swing',
+                    value: formatDelta(r.netAlpha),
+                    toneClass: deltaColorClass(r.netAlpha),
+                  },
+                ],
+      })),
+    [sortedFullLeaderboard, fullChartMetric]
+  );
 
   const filteredLedger = useMemo(() => {
     const q = ledgerSearch.trim().toLowerCase();
@@ -214,15 +266,25 @@ export function TenuresTradeTab({
     ['owner']
   );
 
-  const combinedChartData = useMemo(
+  const combinedChartRows = useMemo<AnimatedDivergingBarRow[]>(
     () =>
-      combinedLeaderboard.map((row) => ({
-        owner: row.owner,
-        'Sell Alpha': row.sellAlpha,
-        'Buy Alpha': row.buyAlpha,
-        'Net Alpha': row.netAlpha,
+      sortedCombined.map((row) => ({
+        id: row.owner,
+        label: row.owner,
+        sublabel: `${row.sells} sells / ${row.buys} buys`,
+        values: {
+          sellAlpha: row.sellAlpha,
+          buyAlpha: row.buyAlpha,
+        },
+        tooltipFooter: [
+          {
+            label: 'Net Alpha',
+            value: formatDelta(row.netAlpha),
+            toneClass: deltaColorClass(row.netAlpha),
+          },
+        ],
       })),
-    [combinedLeaderboard]
+    [sortedCombined]
   );
 
   const filteredTenures = useMemo(() => {
@@ -353,76 +415,30 @@ export function TenuresTradeTab({
                 </div>
               </div>
 
-              <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[370px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={fullChartData}
-                    layout="vertical"
-                    margin={
-                      isMobile
-                        ? { top: 4, right: 10, left: 0, bottom: 4 }
-                        : { top: 4, right: 20, left: 16, bottom: 4 }
-                    }
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
-                    <XAxis
-                      type="number"
-                      stroke="#8c806d"
-                      tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
-                      tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="owner"
-                      width={isMobile ? 74 : 100}
-                      stroke="#8c806d"
-                      tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
-                      tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
-                    />
-                    <ReferenceLine x={0} stroke="#8c806d" />
-                    <Tooltip
-                      allowEscapeViewBox={{ x: false, y: false }}
-                      contentStyle={{
-                        backgroundColor: '#fffdf9',
-                        borderColor: '#d6be88',
-                        color: '#1c1915',
-                        borderRadius: '0.75rem',
-                        fontSize: '12px',
-                      }}
-                      formatter={(v: number) => formatDelta(v)}
-                    />
-                    {fullChartMetric === 'sell_buy' ? (
-                      <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
-                    ) : null}
-                    {fullChartMetric === 'sell_buy' ? (
-                      <Bar dataKey="Sell Alpha" fill="#0284c7" radius={[0, 3, 3, 0]} />
-                    ) : null}
-                    {fullChartMetric === 'sell_buy' ? (
-                      <Bar dataKey="Buy Alpha" fill="#7c3aed" radius={[0, 3, 3, 0]} />
-                    ) : null}
-                    {fullChartMetric === 'net_alpha' ? (
-                      <Bar dataKey="Net Swing" radius={[0, 4, 4, 0]}>
-                        {fullChartData.map((r) => (
-                          <Cell
-                            key={r.owner}
-                            fill={r['Net Swing'] >= 0 ? '#15803d' : '#be123c'}
-                          />
-                        ))}
-                      </Bar>
-                    ) : null}
-                    {fullChartMetric === 'net_now' ? (
-                      <Bar dataKey="Hindsight Value (Today)" radius={[0, 4, 4, 0]}>
-                        {fullChartData.map((r) => (
-                          <Cell
-                            key={r.owner}
-                            fill={r['Hindsight Value (Today)'] >= 0 ? '#15803d' : '#be123c'}
-                          />
-                        ))}
-                      </Bar>
-                    ) : null}
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              <AnimatedDivergingBarChart
+                rows={fullChartRows}
+                series={fullChartSeries}
+                activeSeriesKey={
+                  fullChartMetric === 'sell_buy' &&
+                  (fullSort === 'sellAlpha' || fullSort === 'buyAlpha')
+                    ? fullSort
+                    : null
+                }
+                activeRowId={ledgerOwner !== 'ALL' ? ledgerOwner : null}
+                formatAxisTick={(v) => `${(v / 1000).toFixed(0)}k`}
+                formatTooltipValue={(v) => formatDelta(v)}
+                onSelectRow={(owner) => {
+                  setLedgerOwner((prev) => (prev === owner ? 'ALL' : owner));
+                  setLedgerPage(1);
+                }}
+                onSelectSeries={
+                  fullChartMetric === 'sell_buy'
+                    ? (key) => handleFullSort(key as FullSortKey)
+                    : undefined
+                }
+                isMobile={isMobile}
+                showLegend={fullChartMetric === 'sell_buy'}
+              />
             </section>
 
             <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
@@ -598,54 +614,21 @@ export function TenuresTradeTab({
                     Sell Alpha vs. Buy Alpha (Players Only)
                   </h2>
                   <p className="mb-4 text-xs text-[#645b4e]">
-                    Ordered by Net Trade Alpha (Sell + Buy) · Zero-sum across all player transfers
+                    Synced with leaderboard sort · Zero-sum across all player transfers
                   </p>
-                  <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[370px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart
-                        data={combinedChartData}
-                        layout="vertical"
-                        margin={
-                          isMobile
-                            ? { top: 4, right: 10, left: 0, bottom: 4 }
-                            : { top: 4, right: 20, left: 16, bottom: 4 }
-                        }
-                      >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
-                        <XAxis
-                          type="number"
-                          stroke="#8c806d"
-                          tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
-                          tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
-                        />
-                        <YAxis
-                          type="category"
-                          dataKey="owner"
-                          width={isMobile ? 74 : 100}
-                          stroke="#8c806d"
-                          tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
-                          tickFormatter={(v) =>
-                            isMobile ? truncateChartLabel(String(v), 10) : String(v)
-                          }
-                        />
-                        <ReferenceLine x={0} stroke="#8c806d" />
-                        <Tooltip
-                          allowEscapeViewBox={{ x: false, y: false }}
-                          contentStyle={{
-                            backgroundColor: '#fffdf9',
-                            borderColor: '#d6be88',
-                            color: '#1c1915',
-                            borderRadius: '0.75rem',
-                            fontSize: '12px',
-                          }}
-                          formatter={(v: number) => formatDelta(v)}
-                        />
-                        <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
-                        <Bar dataKey="Sell Alpha" fill="#0284c7" radius={[0, 3, 3, 0]} />
-                        <Bar dataKey="Buy Alpha" fill="#7c3aed" radius={[0, 3, 3, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
+                  <AnimatedDivergingBarChart
+                    rows={combinedChartRows}
+                    series={SELL_BUY_SERIES}
+                    activeSeriesKey={
+                      combinedSort === 'sellAlpha' || combinedSort === 'buyAlpha'
+                        ? combinedSort
+                        : null
+                    }
+                    formatAxisTick={(v) => `${(v / 1000).toFixed(0)}k`}
+                    formatTooltipValue={(v) => formatDelta(v)}
+                    onSelectSeries={(key) => handleCombinedSort(key as CombinedSortKey)}
+                    isMobile={isMobile}
+                  />
                 </section>
 
                 <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
@@ -1234,57 +1217,54 @@ function SingleSideSection({
     SingleSideSortKey
   >(rows, 'totalAlpha', 'desc', getVal, ['owner']);
 
+  const singleSeries = useMemo<AnimatedBarSeriesDef[]>(
+    () => [
+      {
+        key: 'totalAlpha',
+        label: tooltipLabel,
+        color: '#15803d',
+        negativeColor: '#be123c',
+      },
+    ],
+    [tooltipLabel]
+  );
+
+  const singleChartRows = useMemo<AnimatedDivergingBarRow[]>(
+    () =>
+      sortedRows.map((row) => ({
+        id: row.owner,
+        label: row.owner,
+        sublabel: `${row.trades} ${countLabel.toLowerCase()}`,
+        values: { totalAlpha: row.totalAlpha },
+        tooltipFooter: [
+          {
+            label: 'Avg / Trade',
+            value: formatDelta(row.averageAlpha),
+            toneClass: deltaColorClass(row.averageAlpha),
+          },
+          {
+            label: 'Median',
+            value: formatDelta(row.medianAlpha),
+            toneClass: deltaColorClass(row.medianAlpha),
+          },
+        ],
+      })),
+    [sortedRows, countLabel]
+  );
+
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
         <h2 className="font-serif text-lg font-semibold text-[#1c1915]">{title}</h2>
         <p className="mb-4 text-xs text-[#645b4e]">{subtitle}</p>
-        <div className="h-[300px] w-full min-w-0 overflow-hidden sm:h-[340px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={rows}
-              layout="vertical"
-              margin={
-                isMobile
-                  ? { top: 4, right: 10, left: 0, bottom: 4 }
-                  : { top: 4, right: 20, left: 16, bottom: 4 }
-              }
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
-              <XAxis
-                type="number"
-                stroke="#8c806d"
-                tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
-                tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
-              />
-              <YAxis
-                type="category"
-                dataKey="owner"
-                width={isMobile ? 74 : 100}
-                stroke="#8c806d"
-                tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
-                tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
-              />
-              <ReferenceLine x={0} stroke="#8c806d" />
-              <Tooltip
-                allowEscapeViewBox={{ x: false, y: false }}
-                contentStyle={{
-                  backgroundColor: '#fffdf9',
-                  borderColor: '#d6be88',
-                  color: '#1c1915',
-                  borderRadius: '0.75rem',
-                  fontSize: '12px',
-                }}
-                formatter={(v: number) => [formatDelta(v), tooltipLabel]}
-              />
-              <Bar dataKey="totalAlpha" radius={[0, 4, 4, 0]}>
-                {rows.map((row) => (
-                  <Cell key={row.owner} fill={row.totalAlpha >= 0 ? '#15803d' : '#be123c'} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        <AnimatedDivergingBarChart
+          rows={singleChartRows}
+          series={singleSeries}
+          formatAxisTick={(v) => `${(v / 1000).toFixed(0)}k`}
+          formatTooltipValue={(v) => formatDelta(v)}
+          isMobile={isMobile}
+          showLegend={false}
+        />
       </section>
 
       <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">

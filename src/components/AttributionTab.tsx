@@ -3,10 +3,7 @@
 import { useCallback, useMemo } from 'react';
 import { usePersistedState } from '@/lib/usePersistedState';
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ReferenceLine,
@@ -25,6 +22,11 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import {
+  AnimatedDivergingBarChart,
+  type AnimatedBarSeriesDef,
+  type AnimatedDivergingBarRow,
+} from './AnimatedBarCharts';
 import { SortHeader, useTableSort } from './SortableTable';
 import {
   classifyAttributionArchetype,
@@ -40,7 +42,7 @@ import {
   formatFullDate,
   formatShortDate,
 } from '@/lib/format';
-import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
+import { useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type { DailyAttributionRow, TeamAttributionSummary } from '@/lib/types';
 
@@ -61,6 +63,11 @@ const ARCHETYPE_BADGE_STYLES: Record<AttributionArchetype['id'], string> = {
   deal_maker: 'border-amber-300 bg-amber-50 text-amber-800',
   headwind: 'border-rose-300 bg-rose-50 text-rose-800',
 };
+
+const ATTRIBUTION_BAR_SERIES: AnimatedBarSeriesDef[] = [
+  { key: 'repricing', label: 'Held Asset Repricing', color: '#0284c7' },
+  { key: 'netRosterChange', label: 'Net Roster Moves', color: '#ea580c' },
+];
 
 export function AttributionTab({
   attributionRows,
@@ -169,22 +176,36 @@ export function AttributionTab({
     return { bestRepricing, bestMoves, biggestGainer };
   }, [summaries]);
 
-  const barData = useMemo(
+  const attrBarRows = useMemo<AnimatedDivergingBarRow[]>(
     () =>
-      summaries.map((s) => ({
-        owner: s.owner,
-        'Held Asset Repricing':
-          basis === 'relative' ? s.repricing - benchmarks.avgRepricing : s.repricing,
-        'Net Roster Moves':
+      sortedSummaries.map((s) => {
+        const rep = basis === 'relative' ? s.repricing - benchmarks.avgRepricing : s.repricing;
+        const mov =
           basis === 'relative'
             ? s.netRosterChange - benchmarks.avgNetRosterChange
-            : s.netRosterChange,
-        Total:
+            : s.netRosterChange;
+        const tot =
           basis === 'relative'
             ? s.totalValueChange - benchmarks.avgTotalValueChange
-            : s.totalValueChange,
-      })),
-    [summaries, basis, benchmarks]
+            : s.totalValueChange;
+        return {
+          id: s.owner,
+          label: s.owner,
+          sublabel: classifyAttributionArchetype(s.repricing, s.netRosterChange, benchmarks).label,
+          values: {
+            repricing: rep,
+            netRosterChange: mov,
+          },
+          tooltipFooter: [
+            {
+              label: 'Total',
+              value: formatDelta(tot),
+              toneClass: deltaColorClass(tot),
+            },
+          ],
+        };
+      }),
+    [sortedSummaries, basis, benchmarks]
   );
 
   if (summaries.length === 0) {
@@ -690,50 +711,21 @@ export function AttributionTab({
             </div>
           </div>
 
-          <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[380px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={barData}
-                layout="vertical"
-                margin={
-                  isMobile
-                    ? { top: 4, right: 10, left: 0, bottom: 4 }
-                    : { top: 4, right: 20, left: 16, bottom: 4 }
-                }
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
-                <XAxis
-                  type="number"
-                  stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
-                  tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="owner"
-                  width={isMobile ? 74 : 100}
-                  stroke="#8c806d"
-                  tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
-                  tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
-                />
-                <ReferenceLine x={0} stroke="#8c806d" />
-                <Tooltip
-                  allowEscapeViewBox={{ x: false, y: false }}
-                  contentStyle={{
-                    backgroundColor: '#fffdf9',
-                    borderColor: '#d6be88',
-                    color: '#1c1915',
-                    borderRadius: '0.75rem',
-                    fontSize: '12px',
-                  }}
-                  formatter={(val: number) => formatDelta(val)}
-                />
-                <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
-                <Bar dataKey="Held Asset Repricing" fill="#0284c7" radius={[0, 3, 3, 0]} />
-                <Bar dataKey="Net Roster Moves" fill="#ea580c" radius={[0, 3, 3, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <AnimatedDivergingBarChart
+            rows={attrBarRows}
+            series={ATTRIBUTION_BAR_SERIES}
+            activeSeriesKey={
+              attrSortKey === 'repricing' || attrSortKey === 'netRosterChange'
+                ? attrSortKey
+                : null
+            }
+            activeRowId={activeOwner}
+            formatAxisTick={(v) => `${(v / 1000).toFixed(0)}k`}
+            formatTooltipValue={(v) => formatDelta(v)}
+            onSelectRow={setSpotlightOwner}
+            onSelectSeries={(key) => toggleAttrSort(key as AttrSortKey)}
+            isMobile={isMobile}
+          />
         </section>
 
         <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
