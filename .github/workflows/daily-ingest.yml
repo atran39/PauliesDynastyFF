@@ -33,7 +33,7 @@ jobs:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: npm run ingest:local
 
-      - name: Revalidate production dashboard cache
+      - name: Revalidate and pre-warm production dashboard cache
         if: success()
         env:
           REVALIDATE_TOKEN: ${{ secrets.REVALIDATE_SECRET }}
@@ -41,5 +41,14 @@ jobs:
           curl -fsS -X POST https://paulies-dynasty-ff.vercel.app/api/revalidate \
             -H "Authorization: Bearer ${REVALIDATE_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{"tags":["dashboard:daily","dashboard:chrome"]}' || \
+            -d '{"action":"revalidate","tags":["dashboard:daily","dashboard:chrome"]}' || \
             echo "::warning::Dashboard cache revalidation call failed; cache will auto-expire on TTL."
+
+          # Wait briefly for global tag expiration propagation (~300ms) before warming
+          sleep 2
+
+          curl -fsS --max-time 55 -X POST https://paulies-dynasty-ff.vercel.app/api/revalidate \
+            -H "Authorization: Bearer ${REVALIDATE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"action":"warm","tags":["dashboard:daily","dashboard:chrome"]}' || \
+            echo "::warning::Dashboard cache pre-warm call failed; tabs will warm on first visit."

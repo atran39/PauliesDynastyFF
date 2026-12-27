@@ -98,7 +98,7 @@ jobs:
             npm run harvest:sleeper -- --mode "$RESOLVED_MODE" --delay-ms 350
           fi
 
-      - name: Revalidate CHESSIE's Alpha dashboard cache
+      - name: Revalidate and pre-warm CHESSIE's Alpha dashboard cache
         if: success()
         env:
           REVALIDATE_TOKEN: ${{ secrets.REVALIDATE_SECRET }}
@@ -106,5 +106,14 @@ jobs:
           curl -fsS -X POST https://paulies-dynasty-ff.vercel.app/api/revalidate \
             -H "Authorization: Bearer ${REVALIDATE_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{"tags":["dashboard:weekly","dashboard:chrome"]}' || \
+            -d '{"action":"revalidate","tags":["dashboard:weekly","dashboard:chrome"]}' || \
             echo "::warning::Weekly cache revalidation call failed; cache will auto-expire on TTL."
+
+          # Wait briefly for global tag expiration propagation (~300ms) before warming
+          sleep 2
+
+          curl -fsS --max-time 55 -X POST https://paulies-dynasty-ff.vercel.app/api/revalidate \
+            -H "Authorization: Bearer ${REVALIDATE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"action":"warm","tags":["dashboard:weekly","dashboard:chrome"]}' || \
+            echo "::warning::Weekly cache pre-warm call failed; tab will warm on first visit."
