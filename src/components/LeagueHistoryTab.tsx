@@ -2420,7 +2420,7 @@ function TournamentBracketTree({
 
   const placementMatches = matches
     .filter((m) => m !== finalMatch && m.placement !== null)
-    .sort((a, b) => (a.placement ?? 99) - (b.placement ?? 99));
+    .sort((a, b) => a.week - b.week || (b.placement ?? 0) - (a.placement ?? 0));
 
   const finalWinnerOwner =
     finalMatch.winnerRosterId !== null
@@ -2614,8 +2614,8 @@ function TournamentBracketTree({
             <span className="h-px flex-1 bg-[#f3d485]/25" />
             <span>
               {bracketType === 'winners'
-                ? 'Placement Games (3rd & 5th Place)'
-                : 'Consolation Placement Games (9th–12th Place)'}
+                ? 'Placement Games (5th & 3rd Place)'
+                : 'Consolation Placement Games (11th–12th & 9th–10th Place)'}
             </span>
             <span className="h-px flex-1 bg-[#f3d485]/25" />
           </div>
