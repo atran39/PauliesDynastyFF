@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
@@ -14,7 +14,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { HelpCircle, Sparkles } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  HelpCircle,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import { summarizeFullTrades, summarizeTradeAlpha } from '@/lib/analytics';
@@ -47,6 +55,9 @@ type FullSortKey =
   | 'netAlpha';
 type TradeViewMode = 'combined' | 'sell' | 'buy';
 type CombinedSortKey = 'owner' | 'totalTrades' | 'sellAlpha' | 'buyAlpha' | 'netAlpha';
+type LedgerSortKey = 'newest' | 'oldest' | 'biggest_edge' | 'most_assets';
+
+const LEDGER_PAGE_SIZE = 10;
 
 export function TenuresTradeTab({
   playerTenures,
@@ -66,6 +77,14 @@ export function TenuresTradeTab({
   );
   const [ledgerOwner, setLedgerOwner] = usePersistedState<string>('trades:ledgerOwner', 'ALL');
   const [picksOnly, setPicksOnly] = usePersistedState<boolean>('trades:picksOnly', false);
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [ledgerSort, setLedgerSort] = usePersistedState<LedgerSortKey>(
+    'trades:ledgerSort',
+    'newest'
+  );
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [showAllLedger, setShowAllLedger] = useState(false);
+  const [expandedTrades, setExpandedTrades] = useState<Set<string>>(() => new Set());
 
   const [tradeView, setTradeView] = usePersistedState<TradeViewMode>('trades:tradeView', 'combined');
   const [ownerFilter, setOwnerFilter] = usePersistedState<string>('trades:ownerFilter', 'ALL');
@@ -106,12 +125,67 @@ export function TenuresTradeTab({
   }, [fullSummary.leaderboard, fullChartMetric]);
 
   const filteredLedger = useMemo(() => {
-    return sleeperTrades.filter((tr) => {
+    const q = ledgerSearch.trim().toLowerCase();
+    const filtered = sleeperTrades.filter((tr) => {
       if (picksOnly && !tr.has_picks) return false;
       if (ledgerOwner !== 'ALL' && !tr.sides.some((s) => s.owner === ledgerOwner)) return false;
+      if (q) {
+        const matchesSide = tr.sides.some(
+          (s) =>
+            s.owner.toLowerCase().includes(q) ||
+            s.team_name.toLowerCase().includes(q) ||
+            s.acquired.some((a) => a.name.toLowerCase().includes(q))
+        );
+        if (!matchesSide) return false;
+      }
       return true;
     });
-  }, [sleeperTrades, ledgerOwner, picksOnly]);
+
+    const getMaxEdge = (tr: SleeperTradeRecord) =>
+      Math.max(0, ...tr.sides.map((s) => Math.abs(s.netNow)));
+    const getAssetCount = (tr: SleeperTradeRecord) =>
+      tr.sides.reduce((sum, s) => sum + s.acquired.length, 0);
+
+    return [...filtered].sort((a, b) => {
+      if (ledgerSort === 'oldest') return a.trade_date.localeCompare(b.trade_date);
+      if (ledgerSort === 'biggest_edge') return getMaxEdge(b) - getMaxEdge(a);
+      if (ledgerSort === 'most_assets') return getAssetCount(b) - getAssetCount(a);
+      return b.trade_date.localeCompare(a.trade_date);
+    });
+  }, [sleeperTrades, ledgerOwner, picksOnly, ledgerSearch, ledgerSort]);
+
+  const totalLedgerPages = Math.max(1, Math.ceil(filteredLedger.length / LEDGER_PAGE_SIZE));
+  const safeLedgerPage = Math.min(ledgerPage, totalLedgerPages);
+  const visibleLedger = useMemo(() => {
+    if (showAllLedger) return filteredLedger;
+    const start = (safeLedgerPage - 1) * LEDGER_PAGE_SIZE;
+    return filteredLedger.slice(start, start + LEDGER_PAGE_SIZE);
+  }, [filteredLedger, safeLedgerPage, showAllLedger]);
+
+  const allVisibleExpanded =
+    visibleLedger.length > 0 &&
+    visibleLedger.every((tr) => expandedTrades.has(tr.transaction_id));
+
+  const toggleTradeExpanded = useCallback((txId: string) => {
+    setExpandedTrades((prev) => {
+      const next = new Set(prev);
+      if (next.has(txId)) next.delete(txId);
+      else next.add(txId);
+      return next;
+    });
+  }, []);
+
+  const toggleExpandAllVisible = useCallback(() => {
+    setExpandedTrades((prev) => {
+      const next = new Set(prev);
+      if (allVisibleExpanded) {
+        for (const tr of visibleLedger) next.delete(tr.transaction_id);
+      } else {
+        for (const tr of visibleLedger) next.add(tr.transaction_id);
+      }
+      return next;
+    });
+  }, [allVisibleExpanded, visibleLedger]);
 
   const {
     leaderboard: sellLeaderboard,
@@ -208,7 +282,7 @@ export function TenuresTradeTab({
             )}
           </div>
 
-          <div className="inline-flex shrink-0 rounded-xl border border-[#d7c9ae] bg-[#fffdf9] p-1 text-xs">
+          <div className="inline-flex shrink-0 self-center rounded-xl border border-[#d7c9ae] bg-[#fffdf9] p-1 text-xs lg:self-auto">
             <button
               type="button"
               onClick={() => setScope('full')}
@@ -487,159 +561,11 @@ export function TenuresTradeTab({
               </div>
             </section>
           </div>
-
-          {/* Full Trade Ledger (Players + Picks) */}
-          <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
-                  Complete Trade Ledger ({filteredLedger.length} Deals)
-                </h2>
-                <p className="text-xs text-[#645b4e]">
-                  Side-by-side breakdown of every player, future pick, and resolved 2026 rookie
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:justify-end">
-                <select
-                  aria-label="Filter trade ledger by manager"
-                  value={ledgerOwner}
-                  onChange={(e) => setLedgerOwner(e.target.value)}
-                  className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1.5 text-[#2c261f] focus:border-[#9e1f2e] focus:outline-none"
-                >
-                  <option value="ALL">All Managers</option>
-                  {owners.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setPicksOnly((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition ${
-                    picksOnly
-                      ? 'border-violet-400 bg-violet-50 text-violet-800'
-                      : 'border-[#d7c9ae] bg-[#fffdf9] text-[#645b4e] hover:text-[#2c261f]'
-                  }`}
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Picks Included Only</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {filteredLedger.map((tr) => {
-                const winner = [...tr.sides].sort((a, b) => b.netNow - a.netNow)[0];
-                return (
-                  <div
-                    key={tr.transaction_id}
-                    className="rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-4"
-                  >
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#e6dcc8] pb-2 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[#1c1915]">
-                          {formatFullDate(tr.trade_date)}
-                        </span>
-                        <span className="rounded bg-[#efe7d6] px-1.5 py-0.5 font-mono text-[10px] text-[#3b352c]">
-                          {tr.season} · Wk {tr.week}
-                        </span>
-                        {tr.has_picks ? (
-                          <span className="rounded border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-800">
-                            Includes Picks
-                          </span>
-                        ) : null}
-                      </div>
-                      {winner && winner.netNow > 0 ? (
-                        <div className="font-mono text-[11px] text-emerald-700">
-                          Today&apos;s edge: <strong>{winner.owner}</strong> (
-                          {formatDelta(winner.netNow)})
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="grid gap-4 md:grid-cols-2">
-                      {tr.sides.map((side) => (
-                        <div
-                          key={`${tr.transaction_id}-${side.roster_id}`}
-                          className={`min-w-0 rounded-lg border p-3 ${
-                            ledgerOwner === side.owner
-                              ? 'border-[#c8a253] bg-amber-50/70'
-                              : 'border-[#e6dcc8] bg-[#fffdf9]'
-                          }`}
-                        >
-                          <div className="mb-2 flex items-center justify-between gap-2">
-                            <div>
-                              <span className="text-xs font-semibold text-[#1c1915]">
-                                {side.owner} received
-                              </span>
-                              <span className="ml-1.5 text-[11px] text-[#787062]">
-                                ({side.team_name})
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 font-mono text-[11px]">
-                              <span className="text-[#645b4e]" title="Net value on trade day">
-                                Day 0: {formatDelta(side.netAtTrade)}
-                              </span>
-                              <span
-                                className={`font-semibold ${deltaColorClass(side.netNow)}`}
-                                title="Net value today"
-                              >
-                                Now: {formatDelta(side.netNow)}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5">
-                            {side.acquired.length === 0 ? (
-                              <div className="text-[11px] text-[#787062] italic">FAAB / Cash</div>
-                            ) : (
-                              side.acquired.map((asset, idx) => (
-                                <div
-                                  key={`${side.roster_id}-${asset.name}-${idx}`}
-                                  className="flex items-center justify-between gap-2 text-xs"
-                                >
-                                  <div className="flex min-w-0 items-center gap-1.5">
-                                    <PositionBadge
-                                      position={asset.kind === 'pick' ? 'PICK' : asset.position}
-                                    />
-                                    <span className="truncate text-[#2c261f]">{asset.name}</span>
-                                    {asset.kind === 'pick' && asset.resolvedPosition ? (
-                                      <span className="text-[10px] text-[#787062]">
-                                        {asset.resolvedPosition}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <div className="shrink-0 font-mono text-[11px]">
-                                    <span className="text-[#645b4e]">
-                                      {formatValue(asset.valueAtTrade)} →{' '}
-                                      {formatValue(asset.valueNow)}
-                                    </span>
-                                    <span
-                                      className={`ml-1.5 font-semibold ${deltaColorClass(
-                                        asset.delta
-                                      )}`}
-                                    >
-                                      ({formatDelta(asset.delta)})
-                                    </span>
-                                  </div>
-                                </div>
-                              ))
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
         </>
       ) : (
         <>
           {/* Players-Only View Toggle */}
-          <div className="flex justify-end">
+          <div className="flex justify-center sm:justify-end">
             <div className="inline-flex rounded-xl border border-[#d7c9ae] bg-[#fffdf9] p-1 text-xs">
               {(
                 [
@@ -934,6 +860,352 @@ export function TenuresTradeTab({
           <TenureTable title="Biggest Value Losers" rows={biggestLosers} />
         </div>
       </section>
+
+      {/* Complete Trade Ledger (Compact, Searchable, Sortable, Collapsible, Paginated) */}
+      {scope === 'full' ? (
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
+          <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
+                Complete Trade Ledger ({filteredLedger.length}{' '}
+                {filteredLedger.length === 1 ? 'Deal' : 'Deals'})
+              </h2>
+              <p className="text-xs text-[#645b4e]">
+                Click any deal to expand full Day-0 vs. Today valuations for every player, future
+                pick, and resolved 2026 rookie
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs lg:justify-end">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-[#787062]" />
+                <input
+                  type="text"
+                  placeholder="Search player, pick, owner..."
+                  value={ledgerSearch}
+                  onChange={(e) => {
+                    setLedgerSearch(e.target.value);
+                    setLedgerPage(1);
+                  }}
+                  className="w-44 rounded-lg border border-[#d7c9ae] bg-[#fffdf9] py-1.5 pr-2.5 pl-8 text-xs text-[#2c261f] placeholder:text-[#787062] focus:border-[#9e1f2e] focus:outline-none sm:w-48"
+                />
+              </div>
+
+              <select
+                aria-label="Filter trade ledger by manager"
+                value={ledgerOwner}
+                onChange={(e) => {
+                  setLedgerOwner(e.target.value);
+                  setLedgerPage(1);
+                }}
+                className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1.5 text-[#2c261f] focus:border-[#9e1f2e] focus:outline-none"
+              >
+                <option value="ALL">All Managers</option>
+                {owners.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Sort trade ledger"
+                value={ledgerSort}
+                onChange={(e) => {
+                  setLedgerSort(e.target.value as LedgerSortKey);
+                  setLedgerPage(1);
+                }}
+                className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1.5 text-[#2c261f] focus:border-[#9e1f2e] focus:outline-none"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="oldest">Sort: Oldest</option>
+                <option value="biggest_edge">Sort: Biggest Edge</option>
+                <option value="most_assets">Sort: Most Assets</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPicksOnly((v) => !v);
+                  setLedgerPage(1);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition ${
+                  picksOnly
+                    ? 'border-violet-400 bg-violet-50 text-violet-800'
+                    : 'border-[#d7c9ae] bg-[#fffdf9] text-[#645b4e] hover:text-[#2c261f]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Picks Only</span>
+              </button>
+
+              {visibleLedger.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={toggleExpandAllVisible}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#d7c9ae] bg-[#f8f3e8] px-2.5 py-1.5 font-medium text-[#3b352c] transition hover:border-[#b89b67] hover:text-[#1c1915]"
+                >
+                  {allVisibleExpanded ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" />
+                      <span>Collapse All</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" />
+                      <span>Expand All</span>
+                    </>
+                  )}
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {visibleLedger.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#dfd2b8] bg-[#faf6ee] py-8 text-center text-xs text-[#787062]">
+              No trades match your current search or filters.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {visibleLedger.map((tr) => {
+                const isExpanded = expandedTrades.has(tr.transaction_id);
+                const winner = [...tr.sides].sort((a, b) => b.netNow - a.netNow)[0];
+                return (
+                  <div
+                    key={tr.transaction_id}
+                    className={`overflow-hidden rounded-xl border transition ${
+                      isExpanded
+                        ? 'border-[#c8b288] bg-[#faf6ee] shadow-xs'
+                        : 'border-[#e6dcc8] bg-[#faf6ee]/75 hover:border-[#d4be90] hover:bg-[#faf6ee]'
+                    }`}
+                  >
+                    {/* Compact Summary Header Button */}
+                    <button
+                      type="button"
+                      onClick={() => toggleTradeExpanded(tr.transaction_id)}
+                      aria-expanded={isExpanded}
+                      className="flex w-full flex-col gap-2 px-3.5 py-2.5 text-left sm:px-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[#1c1915]">
+                            {formatFullDate(tr.trade_date)}
+                          </span>
+                          <span className="rounded bg-[#efe7d6] px-1.5 py-0.5 font-mono text-[10px] text-[#3b352c]">
+                            {tr.season} · Wk {tr.week}
+                          </span>
+                          {tr.has_picks ? (
+                            <span className="rounded border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-800">
+                              Picks
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {winner && winner.netNow > 0 ? (
+                            <span className="font-mono text-[11px] text-emerald-700">
+                              Edge: <strong>{winner.owner}</strong> ({formatDelta(winner.netNow)})
+                            </span>
+                          ) : null}
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-md border border-[#dfd2b8] bg-[#fffdf9] text-[#645b4e]">
+                            {isExpanded ? (
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Scannable Compact Side-by-Side Asset Preview */}
+                      <div className="grid gap-1.5 text-[11px] md:grid-cols-2">
+                        {tr.sides.map((side) => {
+                          const previewAssets = side.acquired.slice(0, 3);
+                          const extraCount = Math.max(0, side.acquired.length - previewAssets.length);
+                          return (
+                            <div
+                              key={`${tr.transaction_id}-preview-${side.roster_id}`}
+                              className={`flex items-baseline justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                                ledgerOwner === side.owner
+                                  ? 'border-[#c8a253] bg-amber-50/70'
+                                  : 'border-[#ece3d1] bg-[#fffdf9]/90'
+                              }`}
+                            >
+                              <div className="min-w-0 truncate text-[#2c261f]">
+                                <strong className="text-[#1c1915]">{side.owner}</strong>{' '}
+                                <span className="text-[#787062]">got</span>{' '}
+                                {previewAssets.length === 0 ? (
+                                  <span className="text-[#787062] italic">FAAB / Cash</span>
+                                ) : (
+                                  <span>
+                                    {previewAssets.map((a) => a.name).join(', ')}
+                                    {extraCount > 0 ? ` +${extraCount} more` : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <span
+                                className={`shrink-0 font-mono text-[10.5px] font-semibold ${deltaColorClass(
+                                  side.netNow
+                                )}`}
+                              >
+                                {formatDelta(side.netNow)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </button>
+
+                    {/* Expanded Full Asset-by-Asset Breakdown */}
+                    {isExpanded ? (
+                      <div className="border-t border-[#e6dcc8] px-3.5 pt-3 pb-3.5 sm:px-4">
+                        <div className="grid gap-3 md:grid-cols-2">
+                          {tr.sides.map((side) => (
+                            <div
+                              key={`${tr.transaction_id}-${side.roster_id}`}
+                              className={`min-w-0 rounded-lg border p-3 ${
+                                ledgerOwner === side.owner
+                                  ? 'border-[#c8a253] bg-amber-50/70'
+                                  : 'border-[#e6dcc8] bg-[#fffdf9]'
+                              }`}
+                            >
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <span className="text-xs font-semibold text-[#1c1915]">
+                                    {side.owner} received
+                                  </span>
+                                  <span className="ml-1.5 text-[11px] text-[#787062]">
+                                    ({side.team_name})
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2 font-mono text-[11px]">
+                                  <span className="text-[#645b4e]" title="Net value on trade day">
+                                    Day 0: {formatDelta(side.netAtTrade)}
+                                  </span>
+                                  <span
+                                    className={`font-semibold ${deltaColorClass(side.netNow)}`}
+                                    title="Net value today"
+                                  >
+                                    Now: {formatDelta(side.netNow)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                {side.acquired.length === 0 ? (
+                                  <div className="text-[11px] text-[#787062] italic">
+                                    FAAB / Cash
+                                  </div>
+                                ) : (
+                                  side.acquired.map((asset, idx) => (
+                                    <div
+                                      key={`${side.roster_id}-${asset.name}-${idx}`}
+                                      className="flex items-center justify-between gap-2 text-xs"
+                                    >
+                                      <div className="flex min-w-0 items-center gap-1.5">
+                                        <PositionBadge
+                                          position={asset.kind === 'pick' ? 'PICK' : asset.position}
+                                        />
+                                        <span className="truncate text-[#2c261f]">
+                                          {asset.name}
+                                        </span>
+                                        {asset.kind === 'pick' && asset.resolvedPosition ? (
+                                          <span className="text-[10px] text-[#787062]">
+                                            {asset.resolvedPosition}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <div className="shrink-0 font-mono text-[11px]">
+                                        <span className="text-[#645b4e]">
+                                          {formatValue(asset.valueAtTrade)} →{' '}
+                                          {formatValue(asset.valueNow)}
+                                        </span>
+                                        <span
+                                          className={`ml-1.5 font-semibold ${deltaColorClass(
+                                            asset.delta
+                                          )}`}
+                                        >
+                                          ({formatDelta(asset.delta)})
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Pagination & Show All Footer */}
+          {filteredLedger.length > LEDGER_PAGE_SIZE ? (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3 border-t border-[#e6dcc8] pt-3 text-xs sm:justify-between">
+              <div className="text-[#645b4e]">
+                {showAllLedger ? (
+                  <>
+                    Showing all <strong className="text-[#1c1915]">{filteredLedger.length}</strong>{' '}
+                    deals
+                  </>
+                ) : (
+                  <>
+                    Showing{' '}
+                    <strong className="text-[#1c1915]">
+                      {(safeLedgerPage - 1) * LEDGER_PAGE_SIZE + 1}–
+                      {Math.min(safeLedgerPage * LEDGER_PAGE_SIZE, filteredLedger.length)}
+                    </strong>{' '}
+                    of <strong className="text-[#1c1915]">{filteredLedger.length}</strong> deals
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {!showAllLedger ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={safeLedgerPage <= 1}
+                      onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1 font-medium text-[#2c261f] transition hover:border-[#9e1f2e] disabled:cursor-default disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span>Prev</span>
+                    </button>
+                    <span className="px-2 font-mono text-[11px] font-semibold text-[#3b352c]">
+                      Page {safeLedgerPage} / {totalLedgerPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeLedgerPage >= totalLedgerPages}
+                      onClick={() => setLedgerPage((p) => Math.min(totalLedgerPages, p + 1))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1 font-medium text-[#2c261f] transition hover:border-[#9e1f2e] disabled:cursor-default disabled:opacity-40"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAllLedger((v) => !v);
+                    setLedgerPage(1);
+                  }}
+                  className="rounded-lg border border-[#d7c9ae] bg-[#f8f3e8] px-2.5 py-1 font-semibold text-[#3b352c] transition hover:border-[#9e1f2e] hover:text-[#1c1915]"
+                >
+                  {showAllLedger
+                    ? `Paginate (${LEDGER_PAGE_SIZE}/page)`
+                    : `Show All (${filteredLedger.length})`}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }
