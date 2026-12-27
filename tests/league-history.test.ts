@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attachTopScoreLineups,
   buildLeagueHistoryPayload,
   type HistoryBracketInput,
   type HistoryDraftInput,
@@ -587,5 +588,80 @@ describe('buildLeagueHistoryPayload', () => {
       owner: 'ben',
       playerName: 'Josh Allen',
     });
+  });
+
+  it('returns up to 10 highest single-week scores and attaches matching starting lineups ordered by slot', () => {
+    const payload = buildLeagueHistoryPayload(buildFixture());
+    // Fixture has 20 finalized team-weeks, so highestWeeks must return exactly Top 10
+    expect(payload.records.highestWeeks).toHaveLength(10);
+    expect(payload.records.highestWeeks[0]).toMatchObject({
+      leagueId: 1,
+      rosterId: 1,
+      season: 2025,
+      week: 1,
+      owner: 'hunter',
+      teamName: 'Hunter Squad',
+      points: 175.4,
+    });
+
+    const enriched = attachTopScoreLineups(payload.records.highestWeeks, [
+      {
+        league_id: 1,
+        season: 2025,
+        week: 1,
+        roster_id: 1,
+        player_name: "Ja'Marr Chase",
+        position: 'WR',
+        nfl_team: 'CIN',
+        starter_slot: 3,
+        actual_points: 41.2,
+        projected_points: 19.4,
+      },
+      {
+        league_id: 1,
+        season: 2025,
+        week: 1,
+        roster_id: 1,
+        player_name: 'Josh Allen',
+        position: 'QB',
+        nfl_team: 'BUF',
+        starter_slot: 0,
+        actual_points: 35.8,
+        projected_points: 22.1,
+      },
+      // Non-matching roster should be ignored for hunter's entry
+      {
+        league_id: 1,
+        season: 2025,
+        week: 1,
+        roster_id: 99,
+        player_name: 'Other Player',
+        position: 'RB',
+        nfl_team: 'NYG',
+        starter_slot: 1,
+        actual_points: 50.0,
+        projected_points: 10.0,
+      },
+    ]);
+
+    expect(enriched[0].starters).toEqual([
+      {
+        playerName: 'Josh Allen',
+        position: 'QB',
+        nflTeam: 'BUF',
+        starterSlot: 0,
+        points: 35.8,
+        projectedPoints: 22.1,
+      },
+      {
+        playerName: "Ja'Marr Chase",
+        position: 'WR',
+        nflTeam: 'CIN',
+        starterSlot: 3,
+        points: 41.2,
+        projectedPoints: 19.4,
+      },
+    ]);
+    expect(enriched[1].starters).toBeUndefined();
   });
 });

@@ -606,7 +606,18 @@ export interface H2HRecordCell {
   playoffLosses: number;
 }
 
+export interface RecordLineupPlayer {
+  playerName: string;
+  position: string;
+  nflTeam: string | null;
+  starterSlot: number | null;
+  points: number;
+  projectedPoints: number | null;
+}
+
 export interface LeagueRecordEntry {
+  leagueId: number;
+  rosterId: number;
   season: number;
   week: number;
   isPlayoff: boolean;
@@ -617,6 +628,7 @@ export interface LeagueRecordEntry {
   opponentPoints: number | null;
   margin: number | null;
   combinedPoints: number | null;
+  starters?: RecordLineupPlayer[];
 }
 
 export interface WinStreakRecord {

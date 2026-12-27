@@ -21,12 +21,14 @@ import {
 } from './chessies-alpha';
 import { evaluateIngestionHealth } from './health';
 import {
+  attachTopScoreLineups,
   buildLeagueHistoryPayload,
   type HistoryBracketInput,
   type HistoryDraftInput,
   type HistoryDraftPickInput,
   type HistoryManagerInput,
   type HistoryMatchupInput,
+  type HistoryMatchupStarterInput,
   type HistorySeasonInput,
 } from './league-history';
 import {
@@ -996,7 +998,7 @@ const getCachedLeagueHistoryPayload = unstable_cache(
     if (bracketsRes.error) throw new Error(bracketsRes.error.message);
     if (draftsRes.error) throw new Error(draftsRes.error.message);
 
-    return buildLeagueHistoryPayload({
+    const payload = buildLeagueHistoryPayload({
       seasons: (seasonsRes.data ?? []) as HistorySeasonInput[],
       managers: (managersRes.data ?? []) as HistoryManagerInput[],
       matchups,
@@ -1004,8 +1006,39 @@ const getCachedLeagueHistoryPayload = unstable_cache(
       drafts: (draftsRes.data ?? []) as HistoryDraftInput[],
       draftPicks,
     });
+
+    // Attach full starting lineups + player points for the Top 10 single-week scores of all time
+    const topWeeks = Array.from(new Set(payload.records.highestWeeks.map((e) => e.week)));
+    const topLeagueIds = Array.from(new Set(payload.records.highestWeeks.map((e) => e.leagueId)));
+    const topRosterIds = Array.from(new Set(payload.records.highestWeeks.map((e) => e.rosterId)));
+    if (topWeeks.length > 0 && topLeagueIds.length > 0 && topRosterIds.length > 0) {
+      const starterRows = await fetchAllRows<HistoryMatchupStarterInput>((from, to) =>
+        supabase
+          .from('sleeper_matchup_players')
+          .select(
+            'league_id, season, week, roster_id, player_name, position, nfl_team, starter_slot, actual_points, projected_points'
+          )
+          .eq('is_starter', true)
+          .in('league_id', topLeagueIds)
+          .in('week', topWeeks)
+          .in('roster_id', topRosterIds)
+          .order('season', { ascending: true })
+          .order('league_id', { ascending: true })
+          .order('week', { ascending: true })
+          .order('roster_id', { ascending: true })
+          .order('starter_slot', { ascending: true })
+          .order('player_name', { ascending: true })
+          .range(from, to)
+      );
+      payload.records.highestWeeks = attachTopScoreLineups(
+        payload.records.highestWeeks,
+        starterRows
+      );
+    }
+
+    return payload;
   },
-  ['dashboard-league-history-v1'],
+  ['dashboard-league-history-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.HISTORY],

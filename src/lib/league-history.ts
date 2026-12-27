@@ -15,6 +15,7 @@ import type {
   LeagueHistoryPayload,
   LeagueRecordBook,
   LeagueRecordEntry,
+  RecordLineupPlayer,
   SeasonHistorySummary,
   SeasonStandingRow,
   WinStreakRecord,
@@ -93,6 +94,53 @@ export interface HistoryDraftPickInput {
   player_name: string;
   position: string | null;
   nfl_team: string | null;
+}
+
+export interface HistoryMatchupStarterInput {
+  league_id: number;
+  season: number;
+  week: number;
+  roster_id: number;
+  player_name: string;
+  position: string | null;
+  nfl_team: string | null;
+  starter_slot: number | null;
+  actual_points: number;
+  projected_points: number | null;
+}
+
+export function attachTopScoreLineups(
+  entries: LeagueRecordEntry[],
+  starterRows: HistoryMatchupStarterInput[]
+): LeagueRecordEntry[] {
+  const byKey = new Map<string, RecordLineupPlayer[]>();
+  for (const row of starterRows) {
+    const key = `${row.league_id}:${row.week}:${row.roster_id}`;
+    const list = byKey.get(key) ?? [];
+    list.push({
+      playerName: row.player_name,
+      position: row.position || '—',
+      nflTeam: row.nfl_team ?? null,
+      starterSlot: row.starter_slot != null ? Number(row.starter_slot) : null,
+      points: round2(Number(row.actual_points ?? 0)),
+      projectedPoints:
+        row.projected_points != null ? round2(Number(row.projected_points)) : null,
+    });
+    byKey.set(key, list);
+  }
+
+  return entries.map((entry) => {
+    const key = `${entry.leagueId}:${entry.week}:${entry.rosterId}`;
+    const starters = byKey.get(key);
+    if (!starters || starters.length === 0) return entry;
+    const ordered = [...starters].sort((a, b) => {
+      const aSlot = a.starterSlot ?? 99;
+      const bSlot = b.starterSlot ?? 99;
+      if (aSlot !== bSlot) return aSlot - bSlot;
+      return b.points - a.points;
+    });
+    return { ...entry, starters: ordered };
+  });
 }
 
 function round2(n: number): number {
@@ -479,6 +527,8 @@ export function buildLeagueHistoryPayload(params: {
     const pts = round2(Number(m.points ?? 0));
     const oppPts = m.opponent_points != null ? round2(Number(m.opponent_points)) : null;
     return {
+      leagueId: Number(m.league_id),
+      rosterId: Number(m.roster_id),
       season: Number(m.season),
       week: Number(m.week),
       isPlayoff: Boolean(m.is_playoff),
@@ -494,7 +544,7 @@ export function buildLeagueHistoryPayload(params: {
 
   const highestWeeks = [...finalizedRows]
     .sort((a, b) => Number(b.points) - Number(a.points))
-    .slice(0, 6)
+    .slice(0, 10)
     .map(toRecordEntry);
 
   const lowestWeeks = [...finalizedRows]
