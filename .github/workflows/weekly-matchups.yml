@@ -101,7 +101,7 @@ jobs:
       - name: Revalidate CHESSIE's Alpha dashboard cache
         if: success()
         env:
-          REVALIDATE_TOKEN: ${{ secrets.SUPABASE_SECRET_KEY }}
+          REVALIDATE_TOKEN: ${{ secrets.REVALIDATE_SECRET }}
         run: |
           curl -fsS -X POST https://paulies-dynasty-ff.vercel.app/api/revalidate \
             -H "Authorization: Bearer ${REVALIDATE_TOKEN}" \

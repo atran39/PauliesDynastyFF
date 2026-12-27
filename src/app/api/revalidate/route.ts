@@ -17,10 +17,10 @@ function tokensMatch(provided: string, expected: string): boolean {
  * GitHub Actions immediately after daily ingestion or weekly matchup harvests.
  */
 export async function POST(request: Request) {
-  const expectedSecret = process.env.REVALIDATE_SECRET || process.env.SUPABASE_SECRET_KEY;
+  const expectedSecret = process.env.REVALIDATE_SECRET;
   if (!expectedSecret) {
     return NextResponse.json(
-      { ok: false, error: 'Revalidation secret is not configured.' },
+      { ok: false, error: 'REVALIDATE_SECRET is not configured.' },
       { status: 500 }
     );
   }
