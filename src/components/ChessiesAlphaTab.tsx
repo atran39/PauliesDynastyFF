@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
@@ -39,6 +40,7 @@ import {
   type ManagerOverrideBiasEntry,
 } from '@/lib/chessies-alpha';
 import { buildOwnerColorMap } from '@/lib/colors';
+import { buildSeasonHref } from '@/lib/navigation';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   ChessiesAlphaPayload,
@@ -216,18 +218,27 @@ export function ChessiesAlphaTab({
   selectedSeason,
   onSelectTeam: onSelectTeamProp,
 }: ChessiesAlphaTabProps) {
+  const router = useRouter();
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
   const colorMap = useMemo(
     () => colorMapProp ?? buildOwnerColorMap(owners),
     [colorMapProp, owners]
   );
-  const defaultSeason: SeasonScope =
-    chessiesAlpha.seasons[0] ?? 'allTime';
 
-  const [seasonScope, setSeasonScope] = usePersistedState<SeasonScope>(
-    'chessie:seasonScope',
-    defaultSeason
+  const seasonScope: SeasonScope =
+    selectedSeason === 'all'
+      ? 'allTime'
+      : typeof selectedSeason === 'number' && selectedSeason in chessiesAlpha.bySeason
+        ? selectedSeason
+        : (chessiesAlpha.seasons[0] ?? 'allTime');
+
+  const setSeasonScope = useCallback(
+    (next: SeasonScope) => {
+      const nextParam = next === 'allTime' ? 'all' : next;
+      router.push(buildSeasonHref('/chessies-alpha', nextParam));
+    },
+    [router]
   );
   const [weekScope, setWeekScope] = usePersistedState<WeekScope>('chessie:weekScope', 'all');
   const [chartMode, setChartMode] = usePersistedState<ChartMode>('chessie:chartMode', 'cumulative');
