@@ -4,8 +4,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: "Paulie's on 4th & 14 | Dynasty Poker Club",
-  description:
-    'Backroom dynasty fantasy football analytics powered by FantasyCalc, Sleeper, and Supabase.',
+  description: 'Playing poker, eating Italian, and watching football',
 };
 
 export default function RootLayout({
