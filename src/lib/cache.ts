@@ -22,17 +22,18 @@ export type DashboardCacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
 export const ALLOWED_REVALIDATE_TAGS = new Set<string>(Object.values(CACHE_TAGS));
 
 /**
- * 5-minute TTL for shared dashboard chrome (KPI ribbon + ingestion health banner).
- * Still invalidated immediately via `POST /api/revalidate` after daily/weekly jobs.
+ * 1-hour fallback TTL for shared dashboard chrome (KPI ribbon + ingestion health banner).
+ * Keeps failure/staleness alerts responsive even if a workflow fails before revalidating,
+ * while still invalidating immediately via `POST /api/revalidate` after daily/weekly jobs.
  */
-export const CHROME_CACHE_REVALIDATE_SECONDS = 300;
+export const CHROME_CACHE_REVALIDATE_SECONDS = 3600;
 
 /**
- * 1-hour fallback TTL for heavy per-tab analytics datasets.
+ * 24-hour fallback TTL for heavy per-tab analytics datasets.
  * Data only changes during scheduled daily/weekly workflows, which trigger
  * immediate on-demand stale-while-revalidate invalidation via `/api/revalidate`.
  */
-export const DASHBOARD_CACHE_REVALIDATE_SECONDS = 3600;
+export const DASHBOARD_CACHE_REVALIDATE_SECONDS = 86400;
 
 /**
  * Normalize `?season=...` into a bounded cache key so arbitrary query strings
