@@ -23,6 +23,7 @@ export default async function TradesPage({
         playerTenures={playerTenures}
         sleeperTrades={sleeperTrades}
         owners={chrome.owners}
+        selectedSeason={chrome.selectedSeason}
       />
     </DashboardFrame>
   );

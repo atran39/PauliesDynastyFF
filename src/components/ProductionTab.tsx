@@ -457,6 +457,9 @@ export function ProductionTab({
   const season = sleeperPlayerProduction[0]?.season ?? sleeperProduction[0]?.season;
   const lastWeek =
     sleeperPlayerProduction[0]?.last_scored_week ?? sleeperProduction[0]?.last_scored_week;
+  const isAllSeasons = selectedSeason === 'all';
+  const seasonLabel = isAllSeasons ? 'All Seasons' : String(season);
+  const weeksLabel = isAllSeasons ? `${lastWeek} Total Wks` : `Wks 1–${lastWeek}`;
 
   return (
     <div className="space-y-6">
@@ -466,7 +469,7 @@ export function ProductionTab({
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
-                Season Scoring Pies — Scaled by Total Points ({season}, Wks 1–{lastWeek})
+                Season Scoring Pies — Scaled by Total Points ({seasonLabel}, {weeksLabel})
               </h2>
               <p className="text-xs text-[#645b4e]">
                 Each pie&apos;s area is proportional to total season starter points (dashed ring =
@@ -913,7 +916,7 @@ export function ProductionTab({
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
                 Player Point Contributions —{' '}
                 {activeOwner === 'ALL'
-                  ? `League Top Scorers (${season})`
+                  ? `League Top Scorers (${seasonLabel})`
                   : `${activeOwner} (${selectedTeamPosSummary?.team_name ?? activeOwner})`}
               </h2>
               <p className="text-xs text-[#645b4e]">
@@ -1371,8 +1374,11 @@ export function ProductionTab({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
-                  Starter Yards vs. Touchdowns — {season} Regular Season (Weeks 1–
-                  {sleeperProduction[0].last_scored_week})
+                  Starter Yards vs. Touchdowns — {seasonLabel} Regular Season (
+                  {isAllSeasons
+                    ? `${sleeperProduction[0].last_scored_week} Total Weeks`
+                    : `Weeks 1–${sleeperProduction[0].last_scored_week}`}
+                  )
                 </h2>
                 <p className="text-xs text-[#645b4e]">
                   Passing + rushing + receiving stats from actual weekly starting lineups · Above
@@ -1524,8 +1530,12 @@ export function ProductionTab({
           {/* Yards/TDs Breakdown Table */}
           <YardsBreakdownTable
             rows={enriched}
-            season={season}
-            lastWeek={sleeperProduction[0].last_scored_week}
+            seasonLabel={seasonLabel}
+            weeksLongLabel={
+              isAllSeasons
+                ? `${sleeperProduction[0].last_scored_week} Total Weeks`
+                : `Weeks 1–${sleeperProduction[0].last_scored_week}`
+            }
             onSelectTeam={onSelectTeam}
           />
         </>
@@ -1550,13 +1560,13 @@ function YardsBreakdownTable<
   T extends SleeperProductionRow & { expectedTds: number | null; tdDiff: number | null },
 >({
   rows,
-  season,
-  lastWeek,
+  seasonLabel,
+  weeksLongLabel,
   onSelectTeam,
 }: {
   rows: T[];
-  season: number;
-  lastWeek: number;
+  seasonLabel: string;
+  weeksLongLabel: string;
   onSelectTeam: (owner: string) => void;
 }) {
   const getVal = useCallback((r: T, key: YardsSortKey) => r[key], []);
@@ -1571,7 +1581,7 @@ function YardsBreakdownTable<
   return (
     <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
       <h2 className="mb-3 font-serif text-lg font-semibold text-[#1c1915]">
-        Starter Yards &amp; TDs Breakdown ({season}, Weeks 1–{lastWeek})
+        Starter Yards &amp; TDs Breakdown ({seasonLabel}, {weeksLongLabel})
       </h2>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left text-xs">

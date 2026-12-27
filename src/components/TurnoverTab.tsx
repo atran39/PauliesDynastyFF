@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
@@ -31,6 +32,7 @@ import {
   formatShortDate,
   formatValue,
 } from '@/lib/format';
+import { buildSeasonHref } from '@/lib/navigation';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   RosterTurnoverPayload,
@@ -108,15 +110,32 @@ export function TurnoverTab({
   selectedSeason,
   onSelectTeam: onSelectTeamProp,
 }: TurnoverTabProps) {
+  const router = useRouter();
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
   const colorMap = useMemo(
     () => colorMapProp ?? buildOwnerColorMap(owners),
     [colorMapProp, owners]
   );
-  const [baselineScope, setBaselineScope] = usePersistedState<BaselineScope>(
-    'turnover:baselineScope',
-    rosterTurnover.allTime ? 'allTime' : 'season'
+  const baselineScope: BaselineScope =
+    selectedSeason === 'all'
+      ? rosterTurnover.allTime
+        ? 'allTime'
+        : 'season'
+      : rosterTurnover.season
+        ? 'season'
+        : 'allTime';
+
+  const setBaselineScope = useCallback(
+    (next: BaselineScope) => {
+      if (next === 'allTime') {
+        router.push(buildSeasonHref('/turnover', 'all'));
+      } else {
+        const targetSeason = rosterTurnover.season?.baselineSeason;
+        router.push(buildSeasonHref('/turnover', targetSeason));
+      }
+    },
+    [router, rosterTurnover.season?.baselineSeason]
   );
   const [barMetric, setBarMetric] = usePersistedState<BarMetricMode>(
     'turnover:barMetric',

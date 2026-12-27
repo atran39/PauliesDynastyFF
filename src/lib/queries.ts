@@ -335,9 +335,10 @@ const getCachedTradesData = unstable_cache(
   async (): Promise<{
     playerTenures: PlayerTenureRow[];
     sleeperTrades: SleeperTradeRecord[];
+    snapRangeByLeague: Record<number, { minSnap: number; maxSnap: number }>;
   }> => {
     const supabase = getSupabasePublicClient();
-    const [playerTenures, sleeperTradesRes] = await Promise.all([
+    const [playerTenures, sleeperTradesRes, snapshotsRes] = await Promise.all([
       fetchAllRows<PlayerTenureRow>((from, to) =>
         supabase
           .from('player_tenures')
@@ -353,15 +354,32 @@ const getCachedTradesData = unstable_cache(
           'id, transaction_id, league_id, season, week, traded_at, trade_date, roster_ids, has_picks, sides'
         )
         .order('traded_at', { ascending: false }),
+      supabase.from('snapshots').select('id, league_id'),
     ]);
 
     if (sleeperTradesRes.error) throw new Error(sleeperTradesRes.error.message);
+    if (snapshotsRes.error) throw new Error(snapshotsRes.error.message);
+
+    const snapRangeByLeague: Record<number, { minSnap: number; maxSnap: number }> = {};
+    for (const s of snapshotsRes.data ?? []) {
+      const lid = Number(s.league_id);
+      const sid = Number(s.id);
+      const existing = snapRangeByLeague[lid];
+      if (!existing) {
+        snapRangeByLeague[lid] = { minSnap: sid, maxSnap: sid };
+      } else {
+        if (sid < existing.minSnap) existing.minSnap = sid;
+        if (sid > existing.maxSnap) existing.maxSnap = sid;
+      }
+    }
+
     return {
       playerTenures,
       sleeperTrades: (sleeperTradesRes.data ?? []) as SleeperTradeRecord[],
+      snapRangeByLeague,
     };
   },
-  ['dashboard-trades-v1'],
+  ['dashboard-trades-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TRADES],
@@ -369,7 +387,7 @@ const getCachedTradesData = unstable_cache(
 );
 
 /**
- * Tenures & Trades subpage data (chrome + season-independent cached tenures & trades).
+ * Tenures & Trades subpage data (cached across seasons, filtered to selected season).
  */
 export async function getTradesPageData(seasonParam?: string): Promise<{
   chrome: DashboardChromeData;
@@ -384,11 +402,31 @@ export async function getTradesPageData(seasonParam?: string): Promise<{
       getCachedTradesData(),
     ]);
 
+    let playerTenures = tradesData.playerTenures;
+    let sleeperTrades = tradesData.sleeperTrades;
+
+    if (chrome.selectedSeason !== 'all') {
+      const targetSeason = chrome.selectedSeason;
+      sleeperTrades = sleeperTrades.filter((tr) => Number(tr.season) === targetSeason);
+
+      const leagueRanges = chrome.targetLeagueIds
+        .map((lid) => tradesData.snapRangeByLeague[lid])
+        .filter((r): r is { minSnap: number; maxSnap: number } => Boolean(r));
+
+      if (leagueRanges.length > 0) {
+        const minSnap = Math.min(...leagueRanges.map((r) => r.minSnap));
+        const maxSnap = Math.max(...leagueRanges.map((r) => r.maxSnap));
+        playerTenures = playerTenures.filter(
+          (t) => t.end_snapshot_id >= minSnap && t.start_snapshot_id <= maxSnap
+        );
+      }
+    }
+
     metric('dashboard.page.loaded', 1, { page: 'trades', outcome: 'success' });
     return {
       chrome,
-      playerTenures: tradesData.playerTenures,
-      sleeperTrades: tradesData.sleeperTrades,
+      playerTenures,
+      sleeperTrades,
     };
   } catch (error) {
     metric('dashboard.page.loaded', 1, { page: 'trades', outcome: 'error' });
@@ -646,10 +684,18 @@ export async function getChessiesAlphaPageData(seasonParam?: string): Promise<{
 }
 
 const getCachedProductionData = unstable_cache(
-  async (leagueId: number): Promise<{
+  async (leagueIdsKey: string): Promise<{
     sleeperProduction: SleeperProductionRow[];
     sleeperPlayerProduction: SleeperPlayerProductionRow[];
   }> => {
+    const leagueIds = leagueIdsKey
+      .split(',')
+      .map(Number)
+      .filter((n) => Number.isFinite(n));
+    if (leagueIds.length === 0) {
+      return { sleeperProduction: [], sleeperPlayerProduction: [] };
+    }
+
     const supabase = getSupabasePublicClient();
     const [prodRes, playerProd] = await Promise.all([
       supabase
@@ -657,7 +703,8 @@ const getCachedProductionData = unstable_cache(
         .select(
           'league_id, season, last_scored_week, roster_id, owner_id, owner, team_name, total_yards, total_tds, pass_yards, rush_yards, rec_yards, pass_tds, rush_tds, rec_tds'
         )
-        .eq('league_id', leagueId)
+        .in('league_id', leagueIds)
+        .order('season', { ascending: false })
         .order('total_yards', { ascending: false }),
       fetchAllRows<SleeperPlayerProductionRow>((from, to) =>
         supabase
@@ -665,19 +712,93 @@ const getCachedProductionData = unstable_cache(
           .select(
             'league_id, season, last_scored_week, roster_id, owner, team_name, sleeper_player_id, player_name, position, nfl_team, starts, starter_points, bench_points, total_roster_points, max_week_points'
           )
-          .eq('league_id', leagueId)
+          .in('league_id', leagueIds)
+          .order('season', { ascending: false })
           .order('starter_points', { ascending: false })
           .range(from, to)
       ),
     ]);
 
     if (prodRes.error) throw new Error(prodRes.error.message);
+    const rawTeamProd = (prodRes.data ?? []) as SleeperProductionRow[];
+
+    if (leagueIds.length === 1) {
+      return {
+        sleeperProduction: rawTeamProd,
+        sleeperPlayerProduction: playerProd,
+      };
+    }
+
+    // Multi-season ("All Seasons"): aggregate team and player totals across all seasons
+    const teamAgg = new Map<string, SleeperProductionRow>();
+    for (const r of rawTeamProd) {
+      const key = r.owner || r.team_name;
+      const prev = teamAgg.get(key);
+      if (!prev) {
+        teamAgg.set(key, {
+          ...r,
+          total_yards: Number(r.total_yards),
+          total_tds: Number(r.total_tds),
+          pass_yards: Number(r.pass_yards),
+          rush_yards: Number(r.rush_yards),
+          rec_yards: Number(r.rec_yards),
+          pass_tds: Number(r.pass_tds),
+          rush_tds: Number(r.rush_tds),
+          rec_tds: Number(r.rec_tds),
+          last_scored_week: Number(r.last_scored_week),
+        });
+      } else {
+        prev.total_yards = Number((prev.total_yards + Number(r.total_yards)).toFixed(1));
+        prev.total_tds = Number((prev.total_tds + Number(r.total_tds)).toFixed(1));
+        prev.pass_yards = Number((prev.pass_yards + Number(r.pass_yards)).toFixed(1));
+        prev.rush_yards = Number((prev.rush_yards + Number(r.rush_yards)).toFixed(1));
+        prev.rec_yards = Number((prev.rec_yards + Number(r.rec_yards)).toFixed(1));
+        prev.pass_tds = Number((prev.pass_tds + Number(r.pass_tds)).toFixed(1));
+        prev.rush_tds = Number((prev.rush_tds + Number(r.rush_tds)).toFixed(1));
+        prev.rec_tds = Number((prev.rec_tds + Number(r.rec_tds)).toFixed(1));
+        prev.last_scored_week += Number(r.last_scored_week);
+      }
+    }
+
+    const totalWeeksAcrossSeasons = [...new Map(rawTeamProd.map((r) => [r.season, Number(r.last_scored_week)])).values()].reduce(
+      (s, w) => s + w,
+      0
+    );
+
+    const playerAgg = new Map<string, SleeperPlayerProductionRow>();
+    for (const r of playerProd) {
+      const ownerKey = r.owner || r.team_name;
+      const key = `${ownerKey}:${r.sleeper_player_id}`;
+      const prev = playerAgg.get(key);
+      if (!prev) {
+        playerAgg.set(key, {
+          ...r,
+          last_scored_week: totalWeeksAcrossSeasons || Number(r.last_scored_week),
+          starts: Number(r.starts),
+          starter_points: Number(r.starter_points),
+          bench_points: Number(r.bench_points),
+          total_roster_points: Number(r.total_roster_points),
+          max_week_points: Number(r.max_week_points),
+        });
+      } else {
+        prev.starts += Number(r.starts);
+        prev.starter_points = Number((prev.starter_points + Number(r.starter_points)).toFixed(2));
+        prev.bench_points = Number((prev.bench_points + Number(r.bench_points)).toFixed(2));
+        prev.total_roster_points = Number(
+          (prev.total_roster_points + Number(r.total_roster_points)).toFixed(2)
+        );
+        prev.max_week_points = Math.max(prev.max_week_points, Number(r.max_week_points));
+      }
+    }
+
     return {
-      sleeperProduction: (prodRes.data ?? []) as SleeperProductionRow[],
-      sleeperPlayerProduction: playerProd,
+      sleeperProduction: [...teamAgg.values()].sort((a, b) => b.total_yards - a.total_yards),
+      sleeperPlayerProduction: [...playerAgg.values()].sort(
+        (a, b) => b.starter_points - a.starter_points
+      ),
     };
   },
-  ['dashboard-production-v1'],
+  ['dashboard-production-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.PRODUCTION],
@@ -685,7 +806,7 @@ const getCachedProductionData = unstable_cache(
 );
 
 /**
- * Sleeper Production subpage data (chrome + selected league's cached production).
+ * Sleeper Production subpage data (chrome + selected season or combined All Seasons production).
  */
 export async function getProductionPageData(seasonParam?: string): Promise<{
   chrome: DashboardChromeData;
@@ -695,12 +816,13 @@ export async function getProductionPageData(seasonParam?: string): Promise<{
   const startedAt = performance.now();
   const chrome = await getDashboardChrome(seasonParam);
 
-  if (chrome.latestLeagueId === null) {
+  if (chrome.targetLeagueIds.length === 0) {
     return { chrome, sleeperProduction: [], sleeperPlayerProduction: [] };
   }
 
   try {
-    const prod = await getCachedProductionData(chrome.latestLeagueId);
+    const leagueIdsKey = [...chrome.targetLeagueIds].sort((a, b) => a - b).join(',');
+    const prod = await getCachedProductionData(leagueIdsKey);
 
     metric('dashboard.page.loaded', 1, { page: 'production', outcome: 'success' });
     return {

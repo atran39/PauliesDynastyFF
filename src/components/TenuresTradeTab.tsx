@@ -31,6 +31,7 @@ interface TenuresTradeTabProps {
   playerTenures: PlayerTenureRow[];
   sleeperTrades: SleeperTradeRecord[];
   owners: string[];
+  selectedSeason?: number | 'all';
 }
 
 type TradeScope = 'full' | 'players';
@@ -50,7 +51,9 @@ export function TenuresTradeTab({
   playerTenures,
   sleeperTrades,
   owners,
+  selectedSeason,
 }: TenuresTradeTabProps) {
+  void selectedSeason;
   const [scope, setScope] = usePersistedState<TradeScope>(
     'trades:scope',
     sleeperTrades.length > 0 ? 'full' : 'players'
