@@ -1185,16 +1185,21 @@ export function ChessiesAlphaTab({
 
 function SwapChip({ player, kind }: { player: ChessiesPlayerSwap; kind: 'in' | 'out' }) {
   const isEspnFallback = player.projectionSource === 'espn_fallback';
+  const isEmpty = Boolean(player.isEmptySlot);
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-[10px] ${
-        kind === 'in'
-          ? 'border-emerald-200 bg-emerald-50/70 text-[#1c1915]'
-          : 'border-rose-200 bg-rose-50/70 text-[#1c1915]'
+        isEmpty
+          ? 'border-dashed border-rose-300 bg-rose-50/70 text-[#7f1d28]'
+          : kind === 'in'
+            ? 'border-emerald-200 bg-emerald-50/70 text-[#1c1915]'
+            : 'border-rose-200 bg-rose-50/70 text-[#1c1915]'
       }`}
     >
       <PositionBadge position={player.position} />
-      <span className="font-semibold">{player.name}</span>
+      <span className={isEmpty ? 'font-semibold italic' : 'font-semibold'}>
+        {player.name}
+      </span>
       <span className="font-mono text-[#645b4e]">
         {player.actualPoints.toFixed(1)}
         <span className="opacity-70"> (p:{player.projectedPoints.toFixed(1)})</span>

@@ -142,4 +142,76 @@ describe('computeChessiesSeasonReport & buildChessiesAlphaPayload', () => {
     expect(payload.seasons).toEqual([2025]);
     expect(payload.allTime?.teams[0].totalAlpha).toBe(3);
   });
+
+  it('includes an Empty Slot entry under the position type when a starter slot is left blank ("0")', () => {
+    const matchups: ChessiesMatchupInput[] = [
+      {
+        league_id: 2,
+        season: 2026,
+        week: 12,
+        is_playoff: false,
+        roster_id: 5,
+        owner: 'diddledum',
+        team_name: 'Feelings over Facts',
+        opponent_roster_id: 1,
+        opponent_owner: 'pjwelling',
+        opponent_points: 130,
+        points: 10,
+        result: 'L',
+        starters: ['0', 'wr1'],
+      },
+    ];
+
+    const players: ChessiesPlayerInput[] = [
+      makePlayer({
+        league_id: 2,
+        season: 2026,
+        week: 12,
+        roster_id: 5,
+        owner: 'diddledum',
+        sleeper_player_id: 'wr1',
+        player_name: 'Starting WR',
+        position: 'WR',
+        is_starter: true,
+        starter_slot: 'WR',
+        projected_points: 11,
+        actual_points: 10,
+      }),
+      makePlayer({
+        league_id: 2,
+        season: 2026,
+        week: 12,
+        roster_id: 5,
+        owner: 'diddledum',
+        sleeper_player_id: 'qb1',
+        player_name: 'Tommy DeVito',
+        position: 'QB',
+        is_starter: false,
+        starter_slot: 'BN',
+        projected_points: 13.5,
+        actual_points: 14.72,
+      }),
+    ];
+
+    const report = computeChessiesSeasonReport({
+      season: 2026,
+      rosterPositions: ['QB', 'WR', 'BN'],
+      lastScoredWeek: 12,
+      matchups,
+      players,
+    });
+
+    const wk = report!.teams[0].weekly[0];
+    expect(wk.chessiesAlpha).toBe(-14.72);
+    expect(wk.swappedIn).toHaveLength(1);
+    expect(wk.swappedIn[0]).toMatchObject({
+      name: 'Empty Slot',
+      position: 'QB',
+      slot: 'QB',
+      actualPoints: 0,
+      projectedPoints: 0,
+      isEmptySlot: true,
+    });
+    expect(wk.swappedOut[0].name).toBe('Tommy DeVito');
+  });
 });

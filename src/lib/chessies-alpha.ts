@@ -29,6 +29,7 @@ export interface ChessiesMatchupInput {
   opponent_points: number | null;
   points: number;
   result: 'W' | 'L' | 'T' | 'BYE' | null;
+  starters?: string[] | null;
 }
 
 export interface ChessiesPlayerInput {
@@ -232,6 +233,44 @@ export function computeChessiesSeasonReport(params: {
         projectionSource: p.projection_source ?? 'sleeper',
       }))
       .sort((a, b) => b.actualPoints - a.actualPoints);
+
+    // If a manager left one or more starter slots empty ("0" in Sleeper's starters array)
+    // while Sleeper's projected-optimal lineup had an eligible player to fill it, surface
+    // the empty slot under its position type in `swappedIn`.
+    const starterSlots = rosterPositions.filter(
+      (pos) => pos !== 'BN' && pos !== 'IR' && pos !== 'TAXI'
+    );
+    const missingStarterCount = Math.max(0, projOptimal.length - actualStarters.length);
+    if (missingStarterCount > 0) {
+      const emptySlots: Array<{ idx: number; slot: string }> = [];
+      if (Array.isArray(m.starters) && m.starters.length > 0) {
+        starterSlots.forEach((slot, idx) => {
+          const pid = m.starters?.[idx];
+          if (!pid || pid === '0') {
+            emptySlots.push({ idx, slot });
+          }
+        });
+      }
+      // Fallback if `m.starters` wasn't provided: infer missing slots from unmatched projOptimal slots
+      if (emptySlots.length === 0) {
+        for (let i = 0; i < missingStarterCount; i++) {
+          const fallbackSlot = projOptimal[projOptimal.length - 1 - i]?.slot ?? 'FLEX';
+          emptySlots.push({ idx: i, slot: fallbackSlot });
+        }
+      }
+      for (const { idx, slot } of emptySlots.slice(0, missingStarterCount)) {
+        swappedIn.push({
+          sleeperPlayerId: `empty_${idx}_${slot}`,
+          name: 'Empty Slot',
+          position: slot === 'SUPER_FLEX' ? 'SF' : slot,
+          nflTeam: null,
+          slot,
+          projectedPoints: 0,
+          actualPoints: 0,
+          isEmptySlot: true,
+        });
+      }
+    }
 
     const swappedOut: ChessiesPlayerSwap[] = projOptimal
       .filter((x) => !actualStarterIds.has(x.player.sleeper_player_id))

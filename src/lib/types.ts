@@ -430,6 +430,7 @@ export interface ChessiesPlayerSwap {
   projectedPoints: number;
   actualPoints: number;
   projectionSource?: ProjectionSource;
+  isEmptySlot?: boolean;
 }
 
 export interface TeamChessiesWeek {
