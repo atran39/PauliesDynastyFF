@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -10,6 +10,7 @@ import {
   Cat,
   GitCompareArrows,
   Layers,
+  Loader2,
   Ship,
   TrendingUp,
   Users,
@@ -53,6 +54,9 @@ export function DashboardFrame({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [alertDismissed, setAlertDismissed] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const [pendingLabel, setPendingLabel] = useState<string | null>(null);
+  const [pendingSeason, setPendingSeason] = useState<string | null>(null);
 
   const activeLeague = useMemo(() => {
     if (chrome.selectedSeason === 'all') return chrome.leagues[0] ?? null;
@@ -66,7 +70,28 @@ export function DashboardFrame({
   const handleSeasonChange = (value: string) => {
     const nextParams = new URLSearchParams(searchParams.toString());
     nextParams.set('season', value);
-    router.push(`${pathname}?${nextParams.toString()}`);
+    setPendingSeason(value);
+    setPendingLabel(value === 'all' ? 'All Seasons' : `${value} Season`);
+    startTransition(() => {
+      router.push(`${pathname}?${nextParams.toString()}`);
+    });
+  };
+
+  const handleTabClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    label: string,
+    isActive: boolean
+  ) => {
+    if (isActive || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    setPendingSeason(null);
+    setPendingLabel(label);
+    startTransition(() => {
+      router.push(href);
+    });
   };
 
   const kpis = useMemo(() => {
@@ -142,6 +167,16 @@ export function DashboardFrame({
 
           {/* Season Switcher */}
           <div className="flex items-center gap-2.5">
+            {isPending ? (
+              <span
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#d6be88] bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-[#855a10]"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9e1f2e]" />
+                <span>Loading…</span>
+              </span>
+            ) : null}
             <label
               htmlFor="season-select"
               className="text-xs font-semibold tracking-wide text-[#645b4e] uppercase"
@@ -150,9 +185,10 @@ export function DashboardFrame({
             </label>
             <select
               id="season-select"
-              value={String(chrome.selectedSeason)}
+              value={isPending && pendingSeason ? pendingSeason : String(chrome.selectedSeason)}
+              disabled={isPending}
               onChange={(e) => handleSeasonChange(e.target.value)}
-              className="rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] shadow-xs focus:border-[#9e1f2e] focus:outline-none"
+              className="rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] shadow-xs focus:border-[#9e1f2e] focus:outline-none disabled:cursor-wait disabled:opacity-70"
             >
               {chrome.leagues.map((l) => (
                 <option key={l.id} value={String(l.season)}>
@@ -170,18 +206,27 @@ export function DashboardFrame({
             {DASHBOARD_ROUTES.map((tab) => {
               const Icon = TAB_ICONS[tab.id];
               const isActive = activeTab === tab.id;
+              const href = buildSeasonHref(tab.href, seasonForLinks);
+              const isPendingTab = isPending && pendingLabel === tab.label;
               return (
                 <Link
                   key={tab.id}
-                  href={buildSeasonHref(tab.href, seasonForLinks)}
+                  href={href}
+                  onClick={(e) => handleTabClick(e, href, tab.label, isActive)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
                     isActive
                       ? 'border-[#9e1f2e] text-[#9e1f2e]'
-                      : 'border-transparent text-[#645b4e] hover:border-[#d4be92] hover:text-[#1c1915]'
+                      : isPendingTab
+                        ? 'border-[#d6be88] text-[#9e1f2e]'
+                        : 'border-transparent text-[#645b4e] hover:border-[#d4be92] hover:text-[#1c1915]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  {isPendingTab ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Icon className="h-3.5 w-3.5" />
+                  )}
                   <span>{tab.label}</span>
                 </Link>
               );
@@ -190,7 +235,20 @@ export function DashboardFrame({
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="relative mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        {isPending ? (
+          <div className="pointer-events-none fixed inset-x-0 top-24 z-40 flex justify-center px-4">
+            <div className="inline-flex items-center gap-2.5 rounded-full border border-[#d6be88] bg-[#fffdf9]/95 px-4 py-2 text-xs font-semibold text-[#1c1915] shadow-lg shadow-[#3d2e17]/15 backdrop-blur">
+              <Loader2 className="h-4 w-4 animate-spin text-[#9e1f2e]" />
+              <span>Loading {pendingLabel ?? 'data'}…</span>
+            </div>
+          </div>
+        ) : null}
+        <div
+          className={`space-y-6 transition-opacity duration-150 ${
+            isPending ? 'pointer-events-none opacity-55' : 'opacity-100'
+          }`}
+        >
         {/* Ingestion Failure / Staleness Alert Banner */}
         {!alertDismissed && chrome.ingestionHealth.status !== 'healthy' ? (
           <div
@@ -284,6 +342,7 @@ export function DashboardFrame({
 
         {/* Active Subpage Content */}
         {children}
+        </div>
       </main>
 
       <footer className="mx-auto mt-10 max-w-7xl border-t border-[#dfd2b8] px-4 py-6 text-center text-xs text-[#6f6658] sm:px-6">

@@ -1071,14 +1071,6 @@ export function ChessiesAlphaTab({
                           PO
                         </span>
                       ) : null}
-                      {w.espnFallbackPlayers.length > 0 ? (
-                        <span
-                          title={`ESPN fallback projection used where Sleeper returned 0.0: ${w.espnFallbackPlayers.join(', ')}`}
-                          className="ml-1 rounded border border-sky-300 bg-sky-50 px-1 py-0.5 text-[9px] font-bold text-sky-800 uppercase"
-                        >
-                          ESPN
-                        </span>
-                      ) : null}
                     </td>
                     <td className="px-2 py-2 whitespace-nowrap">
                       {w.result ? (
@@ -1200,18 +1192,21 @@ function SwapChip({ player, kind }: { player: ChessiesPlayerSwap; kind: 'in' | '
       <span className={isEmpty ? 'font-semibold italic' : 'font-semibold'}>
         {player.name}
       </span>
-      <span className="font-mono text-[#645b4e]">
-        {player.actualPoints.toFixed(1)}
-        <span className="opacity-70"> (p:{player.projectedPoints.toFixed(1)})</span>
-      </span>
-      {isEspnFallback ? (
-        <span
-          title="Projection backfilled from ESPN historical pre-game data (Sleeper archive returned 0.0)"
-          className="rounded border border-sky-300 bg-sky-50 px-1 py-0 font-mono text-[9px] font-bold text-sky-800"
-        >
-          ESPN
+      <span className="inline-flex items-center gap-1 font-mono text-[#645b4e]">
+        <span>{player.actualPoints.toFixed(1)}</span>
+        <span className="inline-flex items-center gap-0.5 opacity-80">
+          (p:{player.projectedPoints.toFixed(1)}
+          {isEspnFallback ? (
+            <span
+              title="Projection backfilled from ESPN historical pre-game data (Sleeper archive returned 0.0)"
+              className="ml-0.5 rounded border border-sky-300 bg-sky-50 px-1 py-0 text-[8.5px] font-bold text-sky-800"
+            >
+              ESPN
+            </span>
+          ) : null}
+          )
         </span>
-      ) : null}
+      </span>
     </span>
   );
 }
