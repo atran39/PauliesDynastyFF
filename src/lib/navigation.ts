@@ -6,7 +6,8 @@ export type TabId =
   | 'turnover'
   | 'chessie'
   | 'production'
-  | 'team';
+  | 'team'
+  | 'history';
 
 export interface DashboardRouteDef {
   id: TabId;
@@ -23,6 +24,7 @@ export const DASHBOARD_ROUTES: DashboardRouteDef[] = [
   { id: 'chessie', label: "CHESSIE's Alpha", href: '/chessies-alpha' },
   { id: 'production', label: 'Sleeper Production', href: '/production' },
   { id: 'team', label: 'Team & Waivers', href: '/team' },
+  { id: 'history', label: 'League History', href: '/history' },
 ];
 
 /**

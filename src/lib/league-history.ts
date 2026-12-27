@@ -1,0 +1,635 @@
+/**
+ * Pure computation engine for the Sleeper-style League History tab:
+ * - Season-by-season Trophy Room, final standings, and Playoff / Toilet Bowl brackets
+ * - All-Time Franchise Leaderboard (championships, podiums, records, PF/PA, finishes)
+ * - 12x12 Head-to-Head Rivalry Matrix (regular season + playoff breakdown)
+ * - League Record Book (weekly highs/lows, blowouts, nail-biters, shootouts, win streaks)
+ * - Startup & Annual Rookie Draft Boards
+ */
+import type {
+  BracketMatchupCard,
+  DraftHistoryBoard,
+  DraftPickEntry,
+  FranchiseAllTimeRow,
+  H2HRecordCell,
+  LeagueHistoryPayload,
+  LeagueRecordBook,
+  LeagueRecordEntry,
+  SeasonHistorySummary,
+  SeasonStandingRow,
+  WinStreakRecord,
+} from './types';
+
+export interface HistorySeasonInput {
+  league_id: number;
+  season: number;
+  name: string;
+  status: string;
+  playoff_week_start: number | null;
+  last_scored_week: number | null;
+}
+
+export interface HistoryManagerInput {
+  league_id: number;
+  season: number;
+  roster_id: number;
+  display_name: string | null;
+  username: string | null;
+  team_name: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  fpts: number;
+  fpts_against: number;
+  ppts: number;
+  final_rank: number | null;
+}
+
+export interface HistoryMatchupInput {
+  league_id: number;
+  season: number;
+  week: number;
+  is_playoff: boolean;
+  matchup_id: number | null;
+  roster_id: number;
+  owner: string | null;
+  team_name: string;
+  opponent_roster_id: number | null;
+  opponent_owner: string | null;
+  points: number;
+  opponent_points: number | null;
+  result: 'W' | 'L' | 'T' | 'BYE' | null;
+}
+
+export interface HistoryBracketInput {
+  league_id: number;
+  season: number;
+  bracket_type: 'winners' | 'losers';
+  round: number;
+  match_id: number;
+  team1_roster_id: number | null;
+  team2_roster_id: number | null;
+  winner_roster_id: number | null;
+  loser_roster_id: number | null;
+  placement: number | null;
+}
+
+export interface HistoryDraftInput {
+  draft_id: string;
+  league_id: number;
+  season: number;
+  draft_type: string;
+  status: string;
+  rounds: number;
+}
+
+export interface HistoryDraftPickInput {
+  draft_id: string;
+  season: number;
+  pick_no: number;
+  round: number;
+  draft_slot: number;
+  owner: string | null;
+  player_name: string;
+  position: string | null;
+  nfl_team: string | null;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+function resolveOwner(m: Pick<HistoryManagerInput, 'display_name' | 'username' | 'roster_id'>): string {
+  return m.display_name || m.username || `Roster ${m.roster_id}`;
+}
+
+export function buildLeagueHistoryPayload(params: {
+  seasons: HistorySeasonInput[];
+  managers: HistoryManagerInput[];
+  matchups: HistoryMatchupInput[];
+  brackets: HistoryBracketInput[];
+  drafts: HistoryDraftInput[];
+  draftPicks: HistoryDraftPickInput[];
+}): LeagueHistoryPayload {
+  const { seasons, managers, matchups, brackets, drafts, draftPicks } = params;
+
+  const sortedSeasons = [...seasons].sort((a, b) => b.season - a.season);
+  const seasonMetaBySeason = new Map<number, HistorySeasonInput>(
+    sortedSeasons.map((s) => [Number(s.season), s])
+  );
+
+  // Map (season, roster_id) -> manager info
+  const managerBySeasonRoster = new Map<string, { owner: string; teamName: string }>();
+  const currentTeamNameByOwner = new Map<string, string>();
+  const ownersChrono = new Set<string>();
+
+  for (const m of [...managers].sort((a, b) => b.season - a.season || a.roster_id - b.roster_id)) {
+    const owner = resolveOwner(m);
+    ownersChrono.add(owner);
+    managerBySeasonRoster.set(`${m.season}:${m.roster_id}`, {
+      owner,
+      teamName: m.team_name || owner,
+    });
+    if (!currentTeamNameByOwner.has(owner)) {
+      currentTeamNameByOwner.set(owner, m.team_name || owner);
+    }
+  }
+
+  // Only treat matchups up through each season's last_scored_week (or completed seasons) as finalized
+  const isFinalizedMatchup = (m: HistoryMatchupInput): boolean => {
+    const meta = seasonMetaBySeason.get(Number(m.season));
+    const pts = Number(m.points ?? 0);
+    if (pts <= 0) return false;
+    if (meta && meta.status !== 'complete' && meta.last_scored_week != null) {
+      return Number(m.week) <= Number(meta.last_scored_week);
+    }
+    return true;
+  };
+
+  // Index matchup points by (season, week, roster_id) for attaching scores to playoff brackets
+  const matchupPtsByKey = new Map<string, number>();
+  for (const m of matchups) {
+    const pts = Number(m.points ?? 0);
+    if (pts > 0) {
+      matchupPtsByKey.set(`${m.season}:${m.week}:${m.roster_id}`, round2(pts));
+    }
+  }
+
+  // Pre-compute per-(season, owner) H2H regular-season & playoff records from finalized matchups
+  const h2hBySeasonOwner = new Map<
+    string,
+    { w: number; l: number; t: number; poW: number; poL: number }
+  >();
+  for (const m of matchups) {
+    if (!isFinalizedMatchup(m)) continue;
+    if (!m.owner || !m.opponent_owner || m.result === 'BYE' || m.result === null) continue;
+    const key = `${m.season}:${m.owner}`;
+    const rec = h2hBySeasonOwner.get(key) ?? { w: 0, l: 0, t: 0, poW: 0, poL: 0 };
+    if (m.is_playoff) {
+      if (m.result === 'W') rec.poW += 1;
+      else if (m.result === 'L') rec.poL += 1;
+    } else {
+      if (m.result === 'W') rec.w += 1;
+      else if (m.result === 'L') rec.l += 1;
+      else if (m.result === 'T') rec.t += 1;
+    }
+    h2hBySeasonOwner.set(key, rec);
+  }
+
+  // Track which roster_ids made the winners bracket each season
+  const winnersBracketRostersBySeason = new Map<number, Set<number>>();
+  for (const b of brackets) {
+    if (b.bracket_type !== 'winners') continue;
+    const set = winnersBracketRostersBySeason.get(Number(b.season)) ?? new Set<number>();
+    if (b.team1_roster_id != null) set.add(Number(b.team1_roster_id));
+    if (b.team2_roster_id != null) set.add(Number(b.team2_roster_id));
+    winnersBracketRostersBySeason.set(Number(b.season), set);
+  }
+
+  // 1. Build per-season summaries + brackets
+  const seasonSummaries: SeasonHistorySummary[] = sortedSeasons.map((s) => {
+    const season = Number(s.season);
+    const playoffWeekStart = Number(s.playoff_week_start ?? 15);
+    const lastScoredWeek = Number(s.last_scored_week ?? 17);
+    const isComplete = s.status === 'complete';
+    const seasonManagers = managers.filter((m) => Number(m.season) === season);
+    const playoffRosterSet = winnersBracketRostersBySeason.get(season) ?? new Set<number>();
+
+    // Determine regular-season seeding (wins desc, fpts desc)
+    const seeded = [...seasonManagers].sort(
+      (a, b) =>
+        Number(b.wins) - Number(a.wins) ||
+        Number(b.fpts) - Number(a.fpts) ||
+        a.roster_id - b.roster_id
+    );
+    const seedByRosterId = new Map<number, number>(
+      seeded.map((m, idx) => [Number(m.roster_id), idx + 1])
+    );
+
+    const standings: SeasonStandingRow[] = seasonManagers
+      .map((m) => {
+        const owner = resolveOwner(m);
+        const fpts = round2(Number(m.fpts ?? 0));
+        const fptsAgainst = round2(Number(m.fpts_against ?? 0));
+        const ppts = round2(Number(m.ppts ?? 0));
+        const h2h = h2hBySeasonOwner.get(`${season}:${owner}`) ?? {
+          w: 0,
+          l: 0,
+          t: 0,
+          poW: 0,
+          poL: 0,
+        };
+        const seed = seedByRosterId.get(Number(m.roster_id)) ?? 12;
+        const madePlayoffs =
+          playoffRosterSet.size > 0
+            ? playoffRosterSet.has(Number(m.roster_id))
+            : m.final_rank != null
+              ? Number(m.final_rank) <= 6
+              : seed <= 6;
+
+        return {
+          season,
+          rosterId: Number(m.roster_id),
+          owner,
+          teamName: m.team_name || owner,
+          wins: Number(m.wins ?? 0),
+          losses: Number(m.losses ?? 0),
+          ties: Number(m.ties ?? 0),
+          h2hWins: h2h.w,
+          h2hLosses: h2h.l,
+          h2hTies: h2h.t,
+          playoffWins: h2h.poW,
+          playoffLosses: h2h.poL,
+          fpts,
+          fptsAgainst,
+          ppts,
+          efficiencyPct: ppts > 0 ? round1((fpts / ppts) * 100) : null,
+          finalRank: m.final_rank != null ? Number(m.final_rank) : null,
+          madePlayoffs,
+          seed,
+        };
+      })
+      .sort((a, b) => {
+        const aRk = a.finalRank ?? 99;
+        const bRk = b.finalRank ?? 99;
+        if (aRk !== bRk) return aRk - bRk;
+        return b.wins - a.wins || b.fpts - a.fpts;
+      });
+
+    const buildBracketCards = (type: 'winners' | 'losers'): BracketMatchupCard[] =>
+      brackets
+        .filter((b) => Number(b.season) === season && b.bracket_type === type)
+        .sort((a, b) => a.round - b.round || a.match_id - b.match_id)
+        .map((b) => {
+          const week = playoffWeekStart + Number(b.round) - 1;
+          const t1Info =
+            b.team1_roster_id != null
+              ? managerBySeasonRoster.get(`${season}:${b.team1_roster_id}`) ?? null
+              : null;
+          const t2Info =
+            b.team2_roster_id != null
+              ? managerBySeasonRoster.get(`${season}:${b.team2_roster_id}`) ?? null
+              : null;
+          const t1Pts =
+            b.team1_roster_id != null
+              ? matchupPtsByKey.get(`${season}:${week}:${b.team1_roster_id}`) ?? null
+              : null;
+          const t2Pts =
+            b.team2_roster_id != null
+              ? matchupPtsByKey.get(`${season}:${week}:${b.team2_roster_id}`) ?? null
+              : null;
+
+          return {
+            bracketType: type,
+            round: Number(b.round),
+            week,
+            matchId: Number(b.match_id),
+            placement: b.placement != null ? Number(b.placement) : null,
+            team1RosterId: b.team1_roster_id != null ? Number(b.team1_roster_id) : null,
+            team1Owner: t1Info?.owner ?? null,
+            team1TeamName: t1Info?.teamName ?? null,
+            team1Points: t1Pts,
+            team2RosterId: b.team2_roster_id != null ? Number(b.team2_roster_id) : null,
+            team2Owner: t2Info?.owner ?? null,
+            team2TeamName: t2Info?.teamName ?? null,
+            team2Points: t2Pts,
+            winnerRosterId: b.winner_roster_id != null ? Number(b.winner_roster_id) : null,
+            loserRosterId: b.loser_roster_id != null ? Number(b.loser_roster_id) : null,
+          };
+        });
+
+    const totalTeams = standings.length;
+    const champion = standings.find((r) => r.finalRank === 1) ?? null;
+    const runnerUp = standings.find((r) => r.finalRank === 2) ?? null;
+    const thirdPlace = standings.find((r) => r.finalRank === 3) ?? null;
+    const toiletBowl =
+      totalTeams > 0 ? standings.find((r) => r.finalRank === totalTeams) ?? null : null;
+    const pointsLeader =
+      standings.length > 0
+        ? [...standings].sort((a, b) => b.fpts - a.fpts)[0]
+        : null;
+
+    return {
+      season,
+      leagueId: Number(s.league_id),
+      name: s.name,
+      status: s.status,
+      isComplete,
+      playoffWeekStart,
+      lastScoredWeek,
+      champion,
+      runnerUp,
+      thirdPlace,
+      toiletBowl,
+      pointsLeader,
+      standings,
+      winnersBracket: buildBracketCards('winners'),
+      losersBracket: buildBracketCards('losers'),
+    };
+  });
+
+  // 2. Build All-Time Franchise Standings
+  const allTimeStandings: FranchiseAllTimeRow[] = [...ownersChrono]
+    .map((owner) => {
+      const rows = seasonSummaries
+        .map((s) => ({
+          season: s.season,
+          totalTeams: s.standings.length,
+          row: s.standings.find((r) => r.owner === owner) ?? null,
+        }))
+        .filter((x): x is { season: number; totalTeams: number; row: SeasonStandingRow } => x.row !== null);
+
+      let championships = 0;
+      let runnerUps = 0;
+      let thirdPlaces = 0;
+      let toiletBowls = 0;
+      let playoffAppearances = 0;
+      let wins = 0;
+      let losses = 0;
+      let ties = 0;
+      let h2hWins = 0;
+      let h2hLosses = 0;
+      let h2hTies = 0;
+      let playoffWins = 0;
+      let playoffLosses = 0;
+      let totalPointsFor = 0;
+      let totalPointsAgainst = 0;
+      const finishes: number[] = [];
+
+      for (const { totalTeams, row } of rows) {
+        if (row.finalRank === 1) championships += 1;
+        if (row.finalRank === 2) runnerUps += 1;
+        if (row.finalRank === 3) thirdPlaces += 1;
+        if (row.finalRank !== null && row.finalRank === totalTeams) toiletBowls += 1;
+        if (row.finalRank !== null) finishes.push(row.finalRank);
+        if (row.madePlayoffs) playoffAppearances += 1;
+        wins += row.wins;
+        losses += row.losses;
+        ties += row.ties;
+        h2hWins += row.h2hWins;
+        h2hLosses += row.h2hLosses;
+        h2hTies += row.h2hTies;
+        playoffWins += row.playoffWins;
+        playoffLosses += row.playoffLosses;
+        totalPointsFor += row.fpts;
+        totalPointsAgainst += row.fptsAgainst;
+      }
+
+      const ownerWeeks = matchups.filter(
+        (m) => m.owner === owner && isFinalizedMatchup(m)
+      );
+      const scoredPts = ownerWeeks.map((m) => Number(m.points));
+      const highestWeek = scoredPts.length > 0 ? round2(Math.max(...scoredPts)) : 0;
+      const lowestWeek = scoredPts.length > 0 ? round2(Math.min(...scoredPts)) : null;
+
+      // Average regular-season PPG across finalized regular-season weeks
+      const regWeeks = ownerWeeks.filter((m) => !m.is_playoff);
+      const regPtsSum = regWeeks.reduce((s, m) => s + Number(m.points), 0);
+      const avgPpg = regWeeks.length > 0 ? round2(regPtsSum / regWeeks.length) : 0;
+
+      const totalGames = wins + losses + ties;
+      const h2hTotal = h2hWins + h2hLosses + h2hTies;
+
+      return {
+        owner,
+        currentTeamName: currentTeamNameByOwner.get(owner) ?? owner,
+        seasonsPlayed: rows.length,
+        championships,
+        runnerUps,
+        thirdPlaces,
+        podiums: championships + runnerUps + thirdPlaces,
+        toiletBowls,
+        playoffAppearances,
+        wins,
+        losses,
+        ties,
+        winPct: totalGames > 0 ? round1(((wins + ties * 0.5) / totalGames) * 100) : 0,
+        h2hWins,
+        h2hLosses,
+        h2hTies,
+        h2hWinPct: h2hTotal > 0 ? round1(((h2hWins + h2hTies * 0.5) / h2hTotal) * 100) : 0,
+        playoffWins,
+        playoffLosses,
+        totalPointsFor: round2(totalPointsFor),
+        totalPointsAgainst: round2(totalPointsAgainst),
+        avgPpg,
+        bestFinish: finishes.length > 0 ? Math.min(...finishes) : null,
+        avgFinish:
+          finishes.length > 0
+            ? round1(finishes.reduce((s, v) => s + v, 0) / finishes.length)
+            : null,
+        highestWeek,
+        lowestWeek,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.championships - a.championships ||
+        b.winPct - a.winPct ||
+        b.totalPointsFor - a.totalPointsFor
+    );
+
+  const h2hOwners = allTimeStandings.map((r) => r.owner);
+
+  // 3. Build 12x12 Head-to-Head Matrix
+  const h2hMatrix: Record<string, Record<string, H2HRecordCell>> = {};
+  for (const o1 of h2hOwners) {
+    h2hMatrix[o1] = {};
+    for (const o2 of h2hOwners) {
+      h2hMatrix[o1][o2] = {
+        owner: o1,
+        opponent: o2,
+        wins: 0,
+        losses: 0,
+        ties: 0,
+        pointsFor: 0,
+        pointsAgainst: 0,
+        playoffWins: 0,
+        playoffLosses: 0,
+      };
+    }
+  }
+
+  for (const m of matchups) {
+    if (!isFinalizedMatchup(m)) continue;
+    if (!m.owner || !m.opponent_owner || m.result === 'BYE' || m.result === null) continue;
+    const cell = h2hMatrix[m.owner]?.[m.opponent_owner];
+    if (!cell) continue;
+    cell.pointsFor = round2(cell.pointsFor + Number(m.points ?? 0));
+    cell.pointsAgainst = round2(cell.pointsAgainst + Number(m.opponent_points ?? 0));
+    if (m.result === 'W') {
+      cell.wins += 1;
+      if (m.is_playoff) cell.playoffWins += 1;
+    } else if (m.result === 'L') {
+      cell.losses += 1;
+      if (m.is_playoff) cell.playoffLosses += 1;
+    } else if (m.result === 'T') {
+      cell.ties += 1;
+    }
+  }
+
+  // 4. Build League Record Book
+  const finalizedRows = matchups.filter((m) => m.owner && isFinalizedMatchup(m));
+
+  const toRecordEntry = (m: HistoryMatchupInput): LeagueRecordEntry => {
+    const pts = round2(Number(m.points ?? 0));
+    const oppPts = m.opponent_points != null ? round2(Number(m.opponent_points)) : null;
+    return {
+      season: Number(m.season),
+      week: Number(m.week),
+      isPlayoff: Boolean(m.is_playoff),
+      owner: m.owner!,
+      teamName: m.team_name || m.owner!,
+      points: pts,
+      opponentOwner: m.opponent_owner ?? null,
+      opponentPoints: oppPts,
+      margin: oppPts !== null ? round2(pts - oppPts) : null,
+      combinedPoints: oppPts !== null ? round2(pts + oppPts) : null,
+    };
+  };
+
+  const highestWeeks = [...finalizedRows]
+    .sort((a, b) => Number(b.points) - Number(a.points))
+    .slice(0, 6)
+    .map(toRecordEntry);
+
+  const lowestWeeks = [...finalizedRows]
+    .sort((a, b) => Number(a.points) - Number(b.points))
+    .slice(0, 6)
+    .map(toRecordEntry);
+
+  // Deduplicate head-to-head games (winner side only) for blowouts, nail-biters, and shootouts
+  const winningGames = finalizedRows
+    .filter(
+      (m) =>
+        m.result === 'W' &&
+        m.opponent_owner &&
+        m.opponent_points != null &&
+        Number(m.opponent_points) > 0
+    )
+    .map(toRecordEntry);
+
+  const biggestBlowouts = [...winningGames]
+    .sort((a, b) => (b.margin ?? 0) - (a.margin ?? 0))
+    .slice(0, 6);
+
+  const closestGames = [...winningGames]
+    .filter((g) => (g.margin ?? 0) > 0)
+    .sort((a, b) => (a.margin ?? 999) - (b.margin ?? 999))
+    .slice(0, 6);
+
+  const highestShootouts = [...winningGames]
+    .sort((a, b) => (b.combinedPoints ?? 0) - (a.combinedPoints ?? 0))
+    .slice(0, 6);
+
+  // Longest H2H Win Streaks (chronological across regular + playoff games)
+  const streakRecords: WinStreakRecord[] = [];
+  for (const owner of h2hOwners) {
+    const games = finalizedRows
+      .filter((m) => m.owner === owner && (m.result === 'W' || m.result === 'L' || m.result === 'T'))
+      .sort((a, b) => a.season - b.season || a.week - b.week);
+
+    let bestLen = 0;
+    let bestStart = '';
+    let bestEnd = '';
+    let curLen = 0;
+    let curStart = '';
+
+    for (const g of games) {
+      const label = `${g.season} Wk ${g.week}`;
+      if (g.result === 'W') {
+        if (curLen === 0) curStart = label;
+        curLen += 1;
+        if (curLen > bestLen) {
+          bestLen = curLen;
+          bestStart = curStart;
+          bestEnd = label;
+        }
+      } else {
+        curLen = 0;
+      }
+    }
+
+    if (bestLen >= 2) {
+      streakRecords.push({
+        owner,
+        teamName: currentTeamNameByOwner.get(owner) ?? owner,
+        streak: bestLen,
+        startLabel: bestStart,
+        endLabel: bestEnd,
+      });
+    }
+  }
+  streakRecords.sort((a, b) => b.streak - a.streak || a.owner.localeCompare(b.owner));
+
+  const highestSeasonPf = seasonSummaries
+    .flatMap((s) =>
+      s.standings.map((r) => ({
+        season: s.season,
+        owner: r.owner,
+        teamName: r.teamName,
+        fpts: r.fpts,
+        wins: r.wins,
+        losses: r.losses,
+      }))
+    )
+    .sort((a, b) => b.fpts - a.fpts)
+    .slice(0, 6);
+
+  const records: LeagueRecordBook = {
+    highestWeeks,
+    lowestWeeks,
+    biggestBlowouts,
+    closestGames,
+    highestShootouts,
+    longestWinStreaks: streakRecords.slice(0, 6),
+    highestSeasonPf,
+  };
+
+  // 5. Build Draft History Boards (skip empty pre_draft drafts)
+  const picksByDraftId = new Map<string, DraftPickEntry[]>();
+  for (const p of [...draftPicks].sort((a, b) => a.pick_no - b.pick_no)) {
+    const list = picksByDraftId.get(p.draft_id) ?? [];
+    const slotStr = String(p.draft_slot).padStart(2, '0');
+    list.push({
+      pickNo: Number(p.pick_no),
+      round: Number(p.round),
+      draftSlot: Number(p.draft_slot),
+      pickLabel: `${p.round}.${slotStr}`,
+      owner: p.owner || 'Unknown',
+      playerName: p.player_name,
+      position: p.position || '—',
+      nflTeam: p.nfl_team ?? null,
+    });
+    picksByDraftId.set(p.draft_id, list);
+  }
+
+  const draftBoards: DraftHistoryBoard[] = [...drafts]
+    .filter((d) => (picksByDraftId.get(d.draft_id)?.length ?? 0) > 0)
+    .sort((a, b) => b.season - a.season || b.draft_id.localeCompare(a.draft_id))
+    .map((d) => {
+      const picks = picksByDraftId.get(d.draft_id) ?? [];
+      return {
+        draftId: d.draft_id,
+        season: Number(d.season),
+        draftType: d.draft_type,
+        status: d.status,
+        rounds: Number(d.rounds),
+        totalPicks: picks.length,
+        picks,
+      };
+    });
+
+  return {
+    seasons: seasonSummaries,
+    allTimeStandings,
+    h2hOwners,
+    h2hMatrix,
+    records,
+    drafts: draftBoards,
+  };
+}

@@ -13,6 +13,7 @@ import {
   Loader2,
   Ship,
   TrendingUp,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ const TAB_ICONS: Record<TabId, React.ComponentType<{ className?: string }>> = {
   chessie: Cat,
   production: Activity,
   team: Users,
+  history: Trophy,
 };
 
 export function DashboardFrame({

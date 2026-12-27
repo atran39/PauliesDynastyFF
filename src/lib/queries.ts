@@ -21,6 +21,15 @@ import {
 } from './chessies-alpha';
 import { evaluateIngestionHealth } from './health';
 import {
+  buildLeagueHistoryPayload,
+  type HistoryBracketInput,
+  type HistoryDraftInput,
+  type HistoryDraftPickInput,
+  type HistoryManagerInput,
+  type HistoryMatchupInput,
+  type HistorySeasonInput,
+} from './league-history';
+import {
   getSupabaseAdminClientIfConfigured,
   getSupabasePublicClient,
 } from './supabase';
@@ -30,6 +39,7 @@ import type {
   DashboardChromeData,
   IngestionRunSummary,
   League,
+  LeagueHistoryPayload,
   PlayerTenureRow,
   RosterAssetWithPlayer,
   RosterTurnoverPayload,
@@ -924,5 +934,106 @@ export async function getTeamDetailPageData(seasonParam?: string): Promise<{
     throw error;
   } finally {
     metric('dashboard.page.duration_ms', performance.now() - startedAt, { page: 'team' });
+  }
+}
+
+const getCachedLeagueHistoryPayload = unstable_cache(
+  async (): Promise<LeagueHistoryPayload> => {
+    const supabase = getSupabasePublicClient();
+
+    const [seasonsRes, managersRes, matchups, bracketsRes, draftsRes, draftPicks] =
+      await Promise.all([
+        supabase
+          .from('sleeper_league_seasons')
+          .select('league_id, season, name, status, playoff_week_start, last_scored_week')
+          .order('season', { ascending: false }),
+        supabase
+          .from('sleeper_league_managers')
+          .select(
+            'league_id, season, roster_id, display_name, username, team_name, wins, losses, ties, fpts, fpts_against, ppts, final_rank'
+          )
+          .order('season', { ascending: false })
+          .order('roster_id', { ascending: true }),
+        fetchAllRows<HistoryMatchupInput>((from, to) =>
+          supabase
+            .from('sleeper_matchups')
+            .select(
+              'league_id, season, week, is_playoff, matchup_id, roster_id, owner, team_name, opponent_roster_id, opponent_owner, points, opponent_points, result'
+            )
+            .order('season', { ascending: true })
+            .order('league_id', { ascending: true })
+            .order('week', { ascending: true })
+            .order('roster_id', { ascending: true })
+            .range(from, to)
+        ),
+        supabase
+          .from('sleeper_playoff_brackets')
+          .select(
+            'league_id, season, bracket_type, round, match_id, team1_roster_id, team2_roster_id, winner_roster_id, loser_roster_id, placement'
+          )
+          .order('season', { ascending: false })
+          .order('bracket_type', { ascending: true })
+          .order('round', { ascending: true })
+          .order('match_id', { ascending: true }),
+        supabase
+          .from('sleeper_drafts')
+          .select('draft_id, league_id, season, draft_type, status, rounds')
+          .order('season', { ascending: false })
+          .order('draft_id', { ascending: false }),
+        fetchAllRows<HistoryDraftPickInput>((from, to) =>
+          supabase
+            .from('sleeper_draft_picks')
+            .select('draft_id, season, pick_no, round, draft_slot, owner, player_name, position, nfl_team')
+            .order('season', { ascending: false })
+            .order('draft_id', { ascending: true })
+            .order('pick_no', { ascending: true })
+            .range(from, to)
+        ),
+      ]);
+
+    if (seasonsRes.error) throw new Error(seasonsRes.error.message);
+    if (managersRes.error) throw new Error(managersRes.error.message);
+    if (bracketsRes.error) throw new Error(bracketsRes.error.message);
+    if (draftsRes.error) throw new Error(draftsRes.error.message);
+
+    return buildLeagueHistoryPayload({
+      seasons: (seasonsRes.data ?? []) as HistorySeasonInput[],
+      managers: (managersRes.data ?? []) as HistoryManagerInput[],
+      matchups,
+      brackets: (bracketsRes.data ?? []) as HistoryBracketInput[],
+      drafts: (draftsRes.data ?? []) as HistoryDraftInput[],
+      draftPicks,
+    });
+  },
+  ['dashboard-league-history-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.HISTORY],
+  }
+);
+
+/**
+ * Sleeper-style League History subpage data (all-time standings, trophy room,
+ * playoff brackets, H2H rivalry matrix, league record book, and draft history).
+ */
+export async function getLeagueHistoryPageData(seasonParam?: string): Promise<{
+  chrome: DashboardChromeData;
+  leagueHistory: LeagueHistoryPayload;
+}> {
+  const startedAt = performance.now();
+
+  try {
+    const [chrome, leagueHistory] = await Promise.all([
+      getDashboardChrome(seasonParam),
+      getCachedLeagueHistoryPayload(),
+    ]);
+
+    metric('dashboard.page.loaded', 1, { page: 'history', outcome: 'success' });
+    return { chrome, leagueHistory };
+  } catch (error) {
+    metric('dashboard.page.loaded', 1, { page: 'history', outcome: 'error' });
+    throw error;
+  } finally {
+    metric('dashboard.page.duration_ms', performance.now() - startedAt, { page: 'history' });
   }
 }

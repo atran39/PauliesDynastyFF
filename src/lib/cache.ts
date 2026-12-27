@@ -15,6 +15,7 @@ export const CACHE_TAGS = {
   CHESSIE: 'dashboard:chessie',
   PRODUCTION: 'dashboard:production',
   TEAM: 'dashboard:team',
+  HISTORY: 'dashboard:history',
 } as const;
 
 export type DashboardCacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];

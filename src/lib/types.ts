@@ -507,6 +507,173 @@ export interface ChessiesAlphaPayload {
   allTime: ChessiesAlphaReport | null;
 }
 
+export interface SeasonStandingRow {
+  season: number;
+  rosterId: number;
+  owner: string;
+  teamName: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  h2hWins: number;
+  h2hLosses: number;
+  h2hTies: number;
+  playoffWins: number;
+  playoffLosses: number;
+  fpts: number;
+  fptsAgainst: number;
+  ppts: number;
+  efficiencyPct: number | null;
+  finalRank: number | null;
+  madePlayoffs: boolean;
+  seed: number;
+}
+
+export interface BracketMatchupCard {
+  bracketType: 'winners' | 'losers';
+  round: number;
+  week: number;
+  matchId: number;
+  placement: number | null;
+  team1RosterId: number | null;
+  team1Owner: string | null;
+  team1TeamName: string | null;
+  team1Points: number | null;
+  team2RosterId: number | null;
+  team2Owner: string | null;
+  team2TeamName: string | null;
+  team2Points: number | null;
+  winnerRosterId: number | null;
+  loserRosterId: number | null;
+}
+
+export interface SeasonHistorySummary {
+  season: number;
+  leagueId: number;
+  name: string;
+  status: string;
+  isComplete: boolean;
+  playoffWeekStart: number;
+  lastScoredWeek: number;
+  champion: SeasonStandingRow | null;
+  runnerUp: SeasonStandingRow | null;
+  thirdPlace: SeasonStandingRow | null;
+  toiletBowl: SeasonStandingRow | null;
+  pointsLeader: SeasonStandingRow | null;
+  standings: SeasonStandingRow[];
+  winnersBracket: BracketMatchupCard[];
+  losersBracket: BracketMatchupCard[];
+}
+
+export interface FranchiseAllTimeRow {
+  owner: string;
+  currentTeamName: string;
+  seasonsPlayed: number;
+  championships: number;
+  runnerUps: number;
+  thirdPlaces: number;
+  podiums: number;
+  toiletBowls: number;
+  playoffAppearances: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  winPct: number;
+  h2hWins: number;
+  h2hLosses: number;
+  h2hTies: number;
+  h2hWinPct: number;
+  playoffWins: number;
+  playoffLosses: number;
+  totalPointsFor: number;
+  totalPointsAgainst: number;
+  avgPpg: number;
+  bestFinish: number | null;
+  avgFinish: number | null;
+  highestWeek: number;
+  lowestWeek: number | null;
+}
+
+export interface H2HRecordCell {
+  owner: string;
+  opponent: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  playoffWins: number;
+  playoffLosses: number;
+}
+
+export interface LeagueRecordEntry {
+  season: number;
+  week: number;
+  isPlayoff: boolean;
+  owner: string;
+  teamName: string;
+  points: number;
+  opponentOwner: string | null;
+  opponentPoints: number | null;
+  margin: number | null;
+  combinedPoints: number | null;
+}
+
+export interface WinStreakRecord {
+  owner: string;
+  teamName: string;
+  streak: number;
+  startLabel: string;
+  endLabel: string;
+}
+
+export interface LeagueRecordBook {
+  highestWeeks: LeagueRecordEntry[];
+  lowestWeeks: LeagueRecordEntry[];
+  biggestBlowouts: LeagueRecordEntry[];
+  closestGames: LeagueRecordEntry[];
+  highestShootouts: LeagueRecordEntry[];
+  longestWinStreaks: WinStreakRecord[];
+  highestSeasonPf: Array<{
+    season: number;
+    owner: string;
+    teamName: string;
+    fpts: number;
+    wins: number;
+    losses: number;
+  }>;
+}
+
+export interface DraftPickEntry {
+  pickNo: number;
+  round: number;
+  draftSlot: number;
+  pickLabel: string;
+  owner: string;
+  playerName: string;
+  position: string;
+  nflTeam: string | null;
+}
+
+export interface DraftHistoryBoard {
+  draftId: string;
+  season: number;
+  draftType: string;
+  status: string;
+  rounds: number;
+  totalPicks: number;
+  picks: DraftPickEntry[];
+}
+
+export interface LeagueHistoryPayload {
+  seasons: SeasonHistorySummary[];
+  allTimeStandings: FranchiseAllTimeRow[];
+  h2hOwners: string[];
+  h2hMatrix: Record<string, Record<string, H2HRecordCell>>;
+  records: LeagueRecordBook;
+  drafts: DraftHistoryBoard[];
+}
+
 export interface DashboardChromeData {
   leagues: League[];
   selectedSeason: number | 'all';

@@ -7,6 +7,7 @@ import {
   getAttributionPageData,
   getChessiesAlphaPageData,
   getDashboardChrome,
+  getLeagueHistoryPageData,
   getProductionPageData,
   getTeamDetailPageData,
   getTradesPageData,
@@ -113,6 +114,11 @@ async function prewarmCacheForTags(tags: string[]): Promise<{
   if (warmWeekly || tagSet.has(CACHE_TAGS.CHESSIE)) {
     // Underlying getCachedChessiesAlphaPayload is season-independent — 1 call warms all seasons
     tasks.push({ name: 'chessies-alpha:all', run: () => getChessiesAlphaPageData(undefined) });
+  }
+
+  if (warmDaily || warmWeekly || tagSet.has(CACHE_TAGS.HISTORY)) {
+    // Underlying getCachedLeagueHistoryPayload is season-independent — 1 call warms all seasons
+    tasks.push({ name: 'history:all', run: () => getLeagueHistoryPageData(undefined) });
   }
 
   const results = await Promise.allSettled(tasks.map((t) => t.run()));
