@@ -14,6 +14,7 @@ import {
 import { SortHeader, useTableSort } from './SortableTable';
 import { buildOwnerColorMap, POSITION_COLORS } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
+import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type { TeamSnapshot } from '@/lib/types';
 
@@ -61,6 +62,7 @@ export function PowerRankingsTab({
 }: PowerRankingsTabProps) {
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const isMobile = useIsMobile();
   const colorMap = useMemo(
     () =>
       colorMapProp ??
@@ -302,33 +304,39 @@ export function PowerRankingsTab({
 
       {/* Positional Breakdown: Stacked Bar Chart + Positional Rank Matrix */}
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Positional Value Composition</h2>
           <p className="mb-4 text-xs text-[#645b4e]">
             Dynasty value split across QB, RB, WR, TE, and Draft Picks
           </p>
-          <div className="h-[380px] w-full">
+          <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={positionalChartData}
                 layout="vertical"
-                margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
+                margin={
+                  isMobile
+                    ? { top: 4, right: 8, left: 0, bottom: 4 }
+                    : { top: 4, right: 16, left: 16, bottom: 4 }
+                }
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                 <XAxis
                   type="number"
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                   tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                 />
                 <YAxis
                   type="category"
                   dataKey="owner"
-                  width={100}
+                  width={isMobile ? 74 : 100}
                   stroke="#8c806d"
-                  tick={{ fill: '#2c261f', fontSize: 11 }}
+                  tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                  tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
                 />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
                   contentStyle={{
                     backgroundColor: '#fffdf9',
                     borderColor: '#d6be88',
@@ -338,7 +346,7 @@ export function PowerRankingsTab({
                   }}
                   formatter={(value: number) => formatValue(value)}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
                 <Bar dataKey="QB" stackId="a" fill={POSITION_COLORS.QB} />
                 <Bar dataKey="RB" stackId="a" fill={POSITION_COLORS.RB} />
                 <Bar dataKey="WR" stackId="a" fill={POSITION_COLORS.WR} />
@@ -355,7 +363,7 @@ export function PowerRankingsTab({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Positional Rank Heatmap</h2>
           <p className="mb-4 text-xs text-[#645b4e]">
             Click any position header to rank teams by that position group

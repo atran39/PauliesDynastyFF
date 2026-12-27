@@ -40,6 +40,7 @@ import {
   formatFullDate,
   formatShortDate,
 } from '@/lib/format';
+import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type { DailyAttributionRow, TeamAttributionSummary } from '@/lib/types';
 
@@ -71,6 +72,7 @@ export function AttributionTab({
 }: AttributionTabProps) {
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const isMobile = useIsMobile();
   const colorMap = useMemo(
     () =>
       colorMapProp ??
@@ -449,7 +451,7 @@ export function AttributionTab({
                 aria-label="Select team to spotlight"
                 value={activeOwner}
                 onChange={(e) => setSpotlightOwner(e.target.value)}
-                className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
+                className="max-w-full rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
               >
                 {summaries.map((s) => (
                   <option key={s.owner} value={s.owner}>
@@ -506,12 +508,12 @@ export function AttributionTab({
 
           {/* Expanded Chart + Biggest Move Days */}
           <div className="mt-5 grid gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              <div className="mb-2 flex items-center justify-between text-xs">
+            <div className="min-w-0 lg:col-span-2">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-[#3b352c]">
                   Cumulative Attribution Over Time (Raw Dynasty Value)
                 </span>
-                <div className="flex items-center gap-3 text-[11px] text-[#645b4e]">
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#645b4e]">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-0.5 w-3 bg-sky-600" /> Repricing
                   </span>
@@ -523,27 +525,33 @@ export function AttributionTab({
                   </span>
                 </div>
               </div>
-              <div className="h-[260px] w-full rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-2">
+              <div className="h-[220px] w-full min-w-0 overflow-hidden rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-1.5 sm:h-[260px] sm:p-2">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={activeSeries}
-                    margin={{ top: 10, right: 16, left: 0, bottom: 4 }}
+                    margin={
+                      isMobile
+                        ? { top: 8, right: 8, left: 0, bottom: 4 }
+                        : { top: 10, right: 16, left: 0, bottom: 4 }
+                    }
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                     <XAxis
                       dataKey="date"
                       tickFormatter={formatShortDate}
                       stroke="#8c806d"
-                      tick={{ fill: '#645b4e', fontSize: 11 }}
-                      minTickGap={28}
+                      tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
+                      minTickGap={isMobile ? 38 : 28}
                     />
                     <YAxis
+                      width={isMobile ? 38 : 48}
                       stroke="#8c806d"
-                      tick={{ fill: '#645b4e', fontSize: 11 }}
+                      tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                       tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                     />
                     <ReferenceLine y={0} stroke="#8c806d" />
                     <Tooltip
+                      allowEscapeViewBox={{ x: false, y: false }}
                       contentStyle={{
                         backgroundColor: '#fffdf9',
                         borderColor: '#d6be88',
@@ -588,7 +596,7 @@ export function AttributionTab({
             </div>
 
             {/* Biggest Single-Day Move Events */}
-            <div>
+            <div className="min-w-0">
               <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#3b352c]">
                 <Calendar className="h-3.5 w-3.5 text-orange-700" />
                 <span>Biggest Single-Day Move Swings</span>
@@ -642,7 +650,7 @@ export function AttributionTab({
 
       {/* League-Wide Grouped Bar + Summary Table */}
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -682,29 +690,35 @@ export function AttributionTab({
             </div>
           </div>
 
-          <div className="h-[380px] w-full">
+          <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={barData}
                 layout="vertical"
-                margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
+                margin={
+                  isMobile
+                    ? { top: 4, right: 10, left: 0, bottom: 4 }
+                    : { top: 4, right: 20, left: 16, bottom: 4 }
+                }
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                 <XAxis
                   type="number"
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                   tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                 />
                 <YAxis
                   type="category"
                   dataKey="owner"
-                  width={100}
+                  width={isMobile ? 74 : 100}
                   stroke="#8c806d"
-                  tick={{ fill: '#2c261f', fontSize: 11 }}
+                  tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                  tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
                 />
                 <ReferenceLine x={0} stroke="#8c806d" />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
                   contentStyle={{
                     backgroundColor: '#fffdf9',
                     borderColor: '#d6be88',
@@ -714,7 +728,7 @@ export function AttributionTab({
                   }}
                   formatter={(val: number) => formatDelta(val)}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
                 <Bar dataKey="Held Asset Repricing" fill="#0284c7" radius={[0, 3, 3, 0]} />
                 <Bar dataKey="Net Roster Moves" fill="#ea580c" radius={[0, 3, 3, 0]} />
               </BarChart>
@@ -722,7 +736,7 @@ export function AttributionTab({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Attribution Breakdown Table</h2>
@@ -893,7 +907,7 @@ export function AttributionTab({
               <div
                 key={s.owner}
                 onClick={() => setSpotlightOwner(s.owner)}
-                className={`cursor-pointer rounded-xl border p-3.5 transition ${
+                className={`min-w-0 cursor-pointer rounded-xl border p-3.5 transition ${
                   isSelected
                     ? 'border-[#c8a253] bg-amber-50/75'
                     : 'border-[#e6dcc8] bg-[#faf6ee] hover:border-[#c8b28a]'
@@ -923,9 +937,9 @@ export function AttributionTab({
                     {formatDelta(s.totalValueChange)}
                   </div>
                 </div>
-                <div className="h-[145px] w-full">
+                <div className="h-[145px] w-full min-w-0 overflow-hidden">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={data} margin={{ top: 6, right: 8, left: -14, bottom: 0 }}>
+                    <LineChart data={data} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                       <XAxis
                         dataKey="date"
@@ -935,6 +949,7 @@ export function AttributionTab({
                         minTickGap={28}
                       />
                       <YAxis
+                        width={36}
                         stroke="#8c806d"
                         tick={{ fill: '#787062', fontSize: 10 }}
                         tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}

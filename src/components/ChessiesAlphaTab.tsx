@@ -39,6 +39,7 @@ import {
   type ManagerOverrideBiasEntry,
 } from '@/lib/chessies-alpha';
 import { buildOwnerColorMap } from '@/lib/colors';
+import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   ChessiesAlphaPayload,
@@ -218,6 +219,7 @@ export function ChessiesAlphaTab({
 }: ChessiesAlphaTabProps) {
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const isMobile = useIsMobile();
   const colorMap = useMemo(
     () => colorMapProp ?? buildOwnerColorMap(owners),
     [colorMapProp, owners]
@@ -605,7 +607,7 @@ export function ChessiesAlphaTab({
       ) : null}
 
       {/* Cumulative CHESSIE's Alpha Over the Course of the Season */}
-      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+      <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-serif text-base font-bold text-[#1c1915]">
@@ -666,7 +668,7 @@ export function ChessiesAlphaTab({
           className="mt-4"
         />
 
-        <div className="mt-4 h-[360px] w-full">
+        <div className="mt-4 h-[280px] w-full min-w-0 overflow-hidden sm:h-[360px]">
           {visibleOwners.length === 0 ? (
             <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#dfd2b8] bg-[#faf6ee]/60 text-xs text-[#645b4e]">
               No teams selected — pick one or more teams above, or click <strong className="mx-1">All</strong>.
@@ -675,26 +677,34 @@ export function ChessiesAlphaTab({
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={trajectoryChartData}
-                margin={{ top: 10, right: 20, left: 4, bottom: 8 }}
+                margin={
+                  isMobile
+                    ? { top: 8, right: 8, left: 0, bottom: 4 }
+                    : { top: 10, right: 20, left: 4, bottom: 8 }
+                }
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 11, fill: '#645b4e' }}
+                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
                   stroke="#cbbba0"
+                  minTickGap={isMobile ? 28 : 14}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#645b4e' }}
+                  width={isMobile ? 38 : 48}
+                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
                   stroke="#cbbba0"
                   tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
                 />
                 <ReferenceLine y={0} stroke="#1c1915" strokeWidth={1.25} strokeDasharray="4 4" />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{ maxWidth: '85vw', zIndex: 20 }}
                   contentStyle={{
                     backgroundColor: '#fffdf9',
                     borderColor: '#d7c9ae',
                     borderRadius: 12,
-                    fontSize: 12,
+                    fontSize: isMobile ? 11 : 12,
                   }}
                   formatter={(value: unknown, name: unknown) => [
                     `${formatAlpha(Number(value ?? 0))} pts`,
@@ -711,7 +721,7 @@ export function ChessiesAlphaTab({
                     strokeWidth={
                       visibleOwners.length === 1 || owner === activeOwner ? 3 : 1.9
                     }
-                    dot={{ r: 2.5 }}
+                    dot={isMobile ? false : { r: 2.5 }}
                     activeDot={{ r: 5 }}
                   />
                 ))}
@@ -723,36 +733,42 @@ export function ChessiesAlphaTab({
 
       {/* Season Totals Bar Chart + Leaderboard */}
       <section className="grid gap-6 lg:grid-cols-5">
-        <div className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5 lg:col-span-2">
+        <div className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5 lg:col-span-2">
           <h3 className="font-serif text-base font-bold text-[#1c1915]">
             Total CHESSIE&apos;s Alpha by Manager
           </h3>
           <p className="mt-0.5 text-xs text-[#645b4e]">
             Net points gained (+) or lost (−) vs. Sleeper&apos;s projected-optimal lineup.
           </p>
-          <div className="mt-4 h-[360px] w-full">
+          <div className="mt-4 h-[320px] w-full min-w-0 overflow-hidden sm:h-[360px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={barData}
                 layout="vertical"
-                margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
+                margin={
+                  isMobile
+                    ? { top: 4, right: 10, left: 0, bottom: 4 }
+                    : { top: 4, right: 16, left: 6, bottom: 4 }
+                }
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" horizontal={false} />
                 <XAxis
                   type="number"
-                  tick={{ fontSize: 11, fill: '#645b4e' }}
+                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
                   stroke="#cbbba0"
                   tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
                 />
                 <YAxis
                   type="category"
                   dataKey="owner"
-                  width={104}
-                  tick={{ fontSize: 11, fill: '#1c1915', fontWeight: 500 }}
+                  width={isMobile ? 76 : 104}
+                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#1c1915', fontWeight: 500 }}
+                  tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
                   stroke="#cbbba0"
                 />
                 <ReferenceLine x={0} stroke="#1c1915" strokeWidth={1.25} />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
                   contentStyle={{
                     backgroundColor: '#fffdf9',
                     borderColor: '#d7c9ae',
@@ -781,7 +797,7 @@ export function ChessiesAlphaTab({
         </div>
 
         {/* Sortable Leaderboard Table */}
-        <div className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5 lg:col-span-3">
+        <div className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5 lg:col-span-3">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-serif text-base font-bold text-[#1c1915]">
@@ -968,7 +984,7 @@ export function ChessiesAlphaTab({
 
       {/* Manager Weekly Spotlight & Start/Sit Audit */}
       {activeTeam ? (
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-serif text-base font-bold text-[#1c1915]">
@@ -982,7 +998,7 @@ export function ChessiesAlphaTab({
             <select
               value={activeOwner}
               onChange={(e) => setSpotlightOwner(e.target.value)}
-              className="rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
+              className="max-w-full rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
             >
               {teams.map((t) => (
                 <option key={t.owner} value={t.owner}>
@@ -993,7 +1009,7 @@ export function ChessiesAlphaTab({
           </div>
 
           {/* Per-week bar chart for active manager */}
-          <div className="mt-4 h-[210px] w-full">
+          <div className="mt-4 h-[190px] w-full min-w-0 overflow-hidden sm:h-[210px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={activeTeam.weekly.map((w) => ({
@@ -1001,17 +1017,28 @@ export function ChessiesAlphaTab({
                   alpha: w.chessiesAlpha,
                   cumulative: w.cumulativeAlpha,
                 }))}
-                margin={{ top: 8, right: 16, left: 4, bottom: 4 }}
+                margin={
+                  isMobile
+                    ? { top: 8, right: 6, left: 0, bottom: 4 }
+                    : { top: 8, right: 16, left: 4, bottom: 4 }
+                }
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#645b4e' }} stroke="#cbbba0" />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
+                  stroke="#cbbba0"
+                  minTickGap={isMobile ? 22 : 8}
+                />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#645b4e' }}
+                  width={isMobile ? 36 : 48}
+                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
                   stroke="#cbbba0"
                   tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
                 />
                 <ReferenceLine y={0} stroke="#1c1915" strokeWidth={1.2} />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
                   contentStyle={{
                     backgroundColor: '#fffdf9',
                     borderColor: '#d7c9ae',
@@ -1036,11 +1063,11 @@ export function ChessiesAlphaTab({
             </ResponsiveContainer>
           </div>
 
-          {/* Manager Lover & Hater Most-Frequent Overrides */}
+          {/* Manager Stan & Not a Fan Most-Frequent Overrides */}
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <OverrideBiasCard
               key={`lover-${activeOwner}-${seasonScope}-${weekScope}`}
-              title="Lover"
+              title="Stan"
               subtitle="Most frequently started over Sleeper's recommendation"
               emptyText="No overrides starting a lower-projected player in this scope."
               entries={overrideBias.lovers}
@@ -1049,7 +1076,7 @@ export function ChessiesAlphaTab({
             />
             <OverrideBiasCard
               key={`hater-${activeOwner}-${seasonScope}-${weekScope}`}
-              title="Hater"
+              title="Not a Fan"
               subtitle="Most frequently benched despite Sleeper's recommendation"
               emptyText="No overrides benching a higher-projected player in this scope."
               entries={overrideBias.haters}
@@ -1208,7 +1235,7 @@ function OverrideBiasCard({
 
   return (
     <div
-      className={`rounded-xl border p-4 ${
+      className={`min-w-0 rounded-xl border p-3.5 sm:p-4 ${
         isLover
           ? 'border-emerald-200/80 bg-emerald-50/30'
           : 'border-rose-200/80 bg-rose-50/30'
@@ -1353,7 +1380,7 @@ function CallListCard({
   positive: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+    <div className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
       <div className="flex items-center gap-2">
         {icon}
         <h3 className="font-serif text-base font-bold text-[#1c1915]">{title}</h3>

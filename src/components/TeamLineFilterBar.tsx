@@ -54,9 +54,9 @@ export function TeamLineFilterBar({
   return (
     <div className={className}>
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-[#645b4e]">
-            <span className="font-medium">Focus:</span>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <label className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-[#645b4e]">
+            <span className="shrink-0 font-medium">Focus:</span>
             <select
               aria-label="Highlight a single team"
               value={soloedOwner}
@@ -65,7 +65,7 @@ export function TeamLineFilterBar({
                 if (!val) selectAll();
                 else soloOwner(val);
               }}
-              className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1 text-xs font-semibold text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
+              className="min-w-0 max-w-[230px] truncate rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1 text-xs font-semibold text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none sm:max-w-none"
             >
               <option value="">
                 {selectedCount === owners.length

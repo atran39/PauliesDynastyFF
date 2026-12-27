@@ -118,7 +118,7 @@ export function DashboardFrame({
     : undefined;
 
   return (
-    <div className="felt-backdrop min-h-screen">
+    <div className="felt-backdrop min-h-screen overflow-x-clip">
       {/* Classic Italian tricolore top edge */}
       <div className="tricolore-bar h-[3px] w-full" />
 
@@ -188,7 +188,7 @@ export function DashboardFrame({
               value={isPending && pendingSeason ? pendingSeason : String(chrome.selectedSeason)}
               disabled={isPending}
               onChange={(e) => handleSeasonChange(e.target.value)}
-              className="rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] shadow-xs focus:border-[#9e1f2e] focus:outline-none disabled:cursor-wait disabled:opacity-70"
+              className="max-w-full rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] shadow-xs focus:border-[#9e1f2e] focus:outline-none disabled:cursor-wait disabled:opacity-70"
             >
               {chrome.leagues.map((l) => (
                 <option key={l.id} value={String(l.season)}>
@@ -235,7 +235,7 @@ export function DashboardFrame({
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="relative mx-auto max-w-7xl min-w-0 space-y-6 px-3.5 py-5 sm:px-6 sm:py-6">
         {isPending ? (
           <div className="pointer-events-none fixed inset-x-0 top-24 z-40 flex justify-center px-4">
             <div className="inline-flex items-center gap-2.5 rounded-full border border-[#d6be88] bg-[#fffdf9]/95 px-4 py-2 text-xs font-semibold text-[#1c1915] shadow-lg shadow-[#3d2e17]/15 backdrop-blur">
@@ -245,7 +245,7 @@ export function DashboardFrame({
           </div>
         ) : null}
         <div
-          className={`space-y-6 transition-opacity duration-150 ${
+          className={`min-w-0 space-y-6 transition-opacity duration-150 ${
             isPending ? 'pointer-events-none opacity-55' : 'opacity-100'
           }`}
         >

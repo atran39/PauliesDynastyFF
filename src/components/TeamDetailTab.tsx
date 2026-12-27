@@ -231,7 +231,7 @@ export function TeamDetailTab({
 
       {/* Risers & Fallers on this Roster */}
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 shadow-sm shadow-[#3d2e17]/5">
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-emerald-700">
             <Flame className="h-4 w-4" /> Top 30-Day Risers
           </div>
@@ -257,7 +257,7 @@ export function TeamDetailTab({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 shadow-sm shadow-[#3d2e17]/5">
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-rose-700">
             <TrendingDown className="h-4 w-4" /> Biggest 30-Day Fallers
           </div>
@@ -286,7 +286,7 @@ export function TeamDetailTab({
 
       {/* Full Roster + Top Waivers */}
       <div className="grid gap-6 xl:grid-cols-3">
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5 xl:col-span-2">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5 xl:col-span-2">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-serif text-base font-semibold text-[#1c1915]">
@@ -348,7 +348,7 @@ export function TeamDetailTab({
         </section>
 
         {/* Top Available Waivers */}
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h3 className="font-serif text-base font-semibold text-[#1c1915]">Top Available Waivers</h3>

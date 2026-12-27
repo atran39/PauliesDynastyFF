@@ -673,7 +673,7 @@ const getCachedChessiesAlphaPayload = unstable_cache(
 
     return buildChessiesAlphaPayload(seasonReports);
   },
-  ['dashboard-chessies-alpha-v1'],
+  ['dashboard-chessies-alpha-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.WEEKLY, CACHE_TAGS.CHESSIE],

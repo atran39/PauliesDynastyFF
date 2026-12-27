@@ -19,6 +19,7 @@ import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import { summarizeFullTrades, summarizeTradeAlpha } from '@/lib/analytics';
 import { deltaColorClass, formatDelta, formatFullDate, formatValue } from '@/lib/format';
+import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import type {
   CombinedTradeAlphaLeader,
   FullTradeLeader,
@@ -54,6 +55,7 @@ export function TenuresTradeTab({
   selectedSeason,
 }: TenuresTradeTabProps) {
   void selectedSeason;
+  const isMobile = useIsMobile();
   const [scope, setScope] = usePersistedState<TradeScope>(
     'trades:scope',
     sleeperTrades.length > 0 ? 'full' : 'players'
@@ -237,7 +239,7 @@ export function TenuresTradeTab({
         <>
           {/* Pick-Inclusive Trade Leaderboard & Chart */}
           <div className="grid gap-6 xl:grid-cols-2">
-            <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+            <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
               <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -277,29 +279,35 @@ export function TenuresTradeTab({
                 </div>
               </div>
 
-              <div className="h-[370px] w-full">
+              <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[370px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={fullChartData}
                     layout="vertical"
-                    margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
+                    margin={
+                      isMobile
+                        ? { top: 4, right: 10, left: 0, bottom: 4 }
+                        : { top: 4, right: 20, left: 16, bottom: 4 }
+                    }
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                     <XAxis
                       type="number"
                       stroke="#8c806d"
-                      tick={{ fill: '#645b4e', fontSize: 11 }}
+                      tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                       tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                     />
                     <YAxis
                       type="category"
                       dataKey="owner"
-                      width={100}
+                      width={isMobile ? 74 : 100}
                       stroke="#8c806d"
-                      tick={{ fill: '#2c261f', fontSize: 11 }}
+                      tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                      tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
                     />
                     <ReferenceLine x={0} stroke="#8c806d" />
                     <Tooltip
+                      allowEscapeViewBox={{ x: false, y: false }}
                       contentStyle={{
                         backgroundColor: '#fffdf9',
                         borderColor: '#d6be88',
@@ -310,7 +318,7 @@ export function TenuresTradeTab({
                       formatter={(v: number) => formatDelta(v)}
                     />
                     {fullChartMetric === 'sell_buy' ? (
-                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                      <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
                     ) : null}
                     {fullChartMetric === 'sell_buy' ? (
                       <Bar dataKey="Sell Alpha" fill="#0284c7" radius={[0, 3, 3, 0]} />
@@ -343,7 +351,7 @@ export function TenuresTradeTab({
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+            <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
                 Full-Deal Trade Leaderboard (Players + Picks)
               </h2>
@@ -554,7 +562,7 @@ export function TenuresTradeTab({
                       {tr.sides.map((side) => (
                         <div
                           key={`${tr.transaction_id}-${side.roster_id}`}
-                          className={`rounded-lg border p-3 ${
+                          className={`min-w-0 rounded-lg border p-3 ${
                             ledgerOwner === side.owner
                               ? 'border-[#c8a253] bg-amber-50/70'
                               : 'border-[#e6dcc8] bg-[#fffdf9]'
@@ -659,36 +667,44 @@ export function TenuresTradeTab({
           {tradeView === 'combined' ? (
             <>
               <div className="grid gap-6 xl:grid-cols-2">
-                <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+                <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
                   <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
                     Sell Alpha vs. Buy Alpha (Players Only)
                   </h2>
                   <p className="mb-4 text-xs text-[#645b4e]">
                     Ordered by Net Trade Alpha (Sell + Buy) · Zero-sum across all player transfers
                   </p>
-                  <div className="h-[370px] w-full">
+                  <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[370px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={combinedChartData}
                         layout="vertical"
-                        margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
+                        margin={
+                          isMobile
+                            ? { top: 4, right: 10, left: 0, bottom: 4 }
+                            : { top: 4, right: 20, left: 16, bottom: 4 }
+                        }
                       >
                         <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                         <XAxis
                           type="number"
                           stroke="#8c806d"
-                          tick={{ fill: '#645b4e', fontSize: 11 }}
+                          tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                           tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                         />
                         <YAxis
                           type="category"
                           dataKey="owner"
-                          width={100}
+                          width={isMobile ? 74 : 100}
                           stroke="#8c806d"
-                          tick={{ fill: '#2c261f', fontSize: 11 }}
+                          tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                          tickFormatter={(v) =>
+                            isMobile ? truncateChartLabel(String(v), 10) : String(v)
+                          }
                         />
                         <ReferenceLine x={0} stroke="#8c806d" />
                         <Tooltip
+                          allowEscapeViewBox={{ x: false, y: false }}
                           contentStyle={{
                             backgroundColor: '#fffdf9',
                             borderColor: '#d6be88',
@@ -698,7 +714,7 @@ export function TenuresTradeTab({
                           }}
                           formatter={(v: number) => formatDelta(v)}
                         />
-                        <Legend wrapperStyle={{ fontSize: '12px' }} />
+                        <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
                         <Bar dataKey="Sell Alpha" fill="#0284c7" radius={[0, 3, 3, 0]} />
                         <Bar dataKey="Buy Alpha" fill="#7c3aed" radius={[0, 3, 3, 0]} />
                       </BarChart>
@@ -706,7 +722,7 @@ export function TenuresTradeTab({
                   </div>
                 </section>
 
-                <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+                <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
                   <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
                     Player-Only Trade Alpha Leaderboard
                   </h2>
@@ -939,6 +955,7 @@ function SingleSideSection({
   tooltipLabel: string;
   rows: TradeAlphaLeader[];
 }) {
+  const isMobile = useIsMobile();
   const getVal = useCallback((r: TradeAlphaLeader, key: SingleSideSortKey) => r[key], []);
   const { sortedRows, sortKey, sortDir, toggleSort } = useTableSort<
     TradeAlphaLeader,
@@ -947,32 +964,38 @@ function SingleSideSection({
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
-      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+      <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
         <h2 className="font-serif text-lg font-semibold text-[#1c1915]">{title}</h2>
         <p className="mb-4 text-xs text-[#645b4e]">{subtitle}</p>
-        <div className="h-[340px] w-full">
+        <div className="h-[300px] w-full min-w-0 overflow-hidden sm:h-[340px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={rows}
               layout="vertical"
-              margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
+              margin={
+                isMobile
+                  ? { top: 4, right: 10, left: 0, bottom: 4 }
+                  : { top: 4, right: 20, left: 16, bottom: 4 }
+              }
             >
               <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
               <XAxis
                 type="number"
                 stroke="#8c806d"
-                tick={{ fill: '#645b4e', fontSize: 11 }}
+                tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                 tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
               />
               <YAxis
                 type="category"
                 dataKey="owner"
-                width={100}
+                width={isMobile ? 74 : 100}
                 stroke="#8c806d"
-                tick={{ fill: '#2c261f', fontSize: 11 }}
+                tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
               />
               <ReferenceLine x={0} stroke="#8c806d" />
               <Tooltip
+                allowEscapeViewBox={{ x: false, y: false }}
                 contentStyle={{
                   backgroundColor: '#fffdf9',
                   borderColor: '#d6be88',
@@ -992,7 +1015,7 @@ function SingleSideSection({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+      <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
         <h2 className="font-serif text-lg font-semibold text-[#1c1915]">{tableTitle}</h2>
         <p className="mb-4 text-xs text-[#645b4e]">
           Direct player transfers detected across consecutive snapshots (All History)
@@ -1111,7 +1134,7 @@ function TradeListCard({
   >(trades, 'alpha', defaultDir, getVal, ['player', 'actor']);
 
   return (
-    <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+    <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
       <h3 className="font-serif text-base font-semibold text-[#1c1915]">{title}</h3>
       <p className="mb-3 text-xs text-[#645b4e]">{subtitle}</p>
       <div className="overflow-x-auto">
@@ -1234,7 +1257,7 @@ function TenureTable({ title, rows }: { title: string; rows: PlayerTenureRow[] }
   >(rows, 'value_change', defaultDir, getVal, ['player', 'owner']);
 
   return (
-    <div>
+    <div className="min-w-0">
       <h3 className="mb-2 text-sm font-semibold text-[#2c261f]">{title}</h3>
       <div className="overflow-x-auto rounded-xl border border-[#e6dcc8] bg-[#faf6ee]/70">
         <table className="w-full text-left text-xs">

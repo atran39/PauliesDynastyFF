@@ -31,6 +31,7 @@ import {
   formatShortDate,
   formatValue,
 } from '@/lib/format';
+import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   RosterTurnoverPayload,
@@ -71,31 +72,35 @@ function renderTurnoverScatterPoint(props: unknown) {
   const { cx, cy, payload } = props as {
     cx?: number;
     cy?: number;
-    payload?: { owner?: string; fillColor?: string };
+    payload?: { owner?: string; fillColor?: string; compact?: boolean };
   };
   if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) return <g />;
+  const compact = Boolean(payload.compact);
+  const label = compact
+    ? truncateChartLabel(payload.owner || '', 9)
+    : payload.owner || '';
   return (
     <g className="cursor-pointer">
       <circle
         cx={cx}
         cy={cy}
-        r={6.5}
+        r={compact ? 5 : 6.5}
         fill={payload.fillColor || '#9e1f2e'}
         stroke="#fffdf9"
         strokeWidth={1.75}
       />
       <text
         x={cx}
-        y={cy - 11}
+        y={cy - (compact ? 9 : 11)}
         textAnchor="middle"
         fill="#1c1915"
-        fontSize={10.5}
+        fontSize={compact ? 9 : 10.5}
         fontWeight={600}
         stroke="#fffdf9"
         strokeWidth={3.5}
         paintOrder="stroke"
       >
-        {payload.owner || ''}
+        {label}
       </text>
     </g>
   );
@@ -110,6 +115,7 @@ export function TurnoverTab({
 }: TurnoverTabProps) {
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const isMobile = useIsMobile();
   const colorMap = useMemo(
     () => colorMapProp ?? buildOwnerColorMap(owners),
     [colorMapProp, owners]
@@ -214,8 +220,9 @@ export function TurnoverTab({
       teams.map((t) => ({
         ...t,
         fillColor: colorMap[t.owner] || '#9e1f2e',
+        compact: isMobile,
       })),
-    [teams, colorMap]
+    [teams, colorMap, isMobile]
   );
 
   const trajectoryChartData = useMemo(() => {
@@ -370,7 +377,7 @@ export function TurnoverTab({
 
       {/* Race Bars + Raw vs. Production Scatter Quadrant */}
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -408,31 +415,37 @@ export function TurnoverTab({
             </div>
           </div>
 
-          <div className="h-[380px] w-full">
+          <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={barData}
                 layout="vertical"
-                margin={{ top: 4, right: 20, left: 16, bottom: 4 }}
+                margin={
+                  isMobile
+                    ? { top: 4, right: 10, left: 0, bottom: 4 }
+                    : { top: 4, right: 20, left: 16, bottom: 4 }
+                }
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                 <XAxis
                   type="number"
                   domain={[0, 100]}
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                   tickFormatter={(v: number) => `${v}%`}
                 />
                 <YAxis
                   type="category"
                   dataKey="owner"
-                  width={100}
+                  width={isMobile ? 74 : 100}
                   stroke="#8c806d"
-                  tick={{ fill: '#2c261f', fontSize: 11 }}
+                  tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                  tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
                 />
                 <ReferenceLine x={50} stroke="#c8b28a" strokeDasharray="4 4" />
                 <ReferenceLine x={100} stroke="#9e1f2e" strokeDasharray="3 3" />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
                   contentStyle={{
                     backgroundColor: '#fffdf9',
                     borderColor: '#d6be88',
@@ -443,7 +456,7 @@ export function TurnoverTab({
                   formatter={(v: number) => `${Number(v).toFixed(1)}%`}
                 />
                 {barMetric === 'raw_vs_prod' ? (
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
                 ) : null}
                 {barMetric === 'raw_vs_prod' ? (
                   <Bar
@@ -483,7 +496,7 @@ export function TurnoverTab({
         </section>
 
         {/* Raw vs Production Turnover Scatter Quadrant */}
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="mb-3">
             <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
               Bench Churn vs. Core Engine Swap
@@ -494,9 +507,15 @@ export function TurnoverTab({
             </p>
           </div>
 
-          <div className="h-[380px] w-full">
+          <div className="h-[300px] w-full min-w-0 overflow-hidden sm:h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 24, right: 44, bottom: 24, left: 20 }}>
+              <ScatterChart
+                margin={
+                  isMobile
+                    ? { top: 20, right: 18, bottom: 24, left: 4 }
+                    : { top: 24, right: 44, bottom: 24, left: 20 }
+                }
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                 <XAxis
                   type="number"
@@ -504,31 +523,38 @@ export function TurnoverTab({
                   name="Raw Players Replaced"
                   domain={[0, 100]}
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                   tickFormatter={(v: number) => `${v}%`}
                   label={{
-                    value: 'Raw Original Players Replaced (%)',
+                    value: isMobile
+                      ? 'Raw Players Replaced (%)'
+                      : 'Raw Original Players Replaced (%)',
                     position: 'insideBottom',
                     offset: -12,
                     fill: '#645b4e',
-                    fontSize: 11,
+                    fontSize: isMobile ? 10 : 11,
                   }}
                 />
                 <YAxis
                   type="number"
                   dataKey="originalProductionReplacedPct"
                   name="Production Replaced"
+                  width={isMobile ? 38 : 52}
                   domain={[0, 100]}
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                   tickFormatter={(v: number) => `${v}%`}
-                  label={{
-                    value: `${report.baselineSeason} Starter Production Replaced (%)`,
-                    angle: -90,
-                    position: 'insideLeft',
-                    fill: '#645b4e',
-                    fontSize: 11,
-                  }}
+                  label={
+                    isMobile
+                      ? undefined
+                      : {
+                          value: `${report.baselineSeason} Starter Production Replaced (%)`,
+                          angle: -90,
+                          position: 'insideLeft',
+                          fill: '#645b4e',
+                          fontSize: 11,
+                        }
+                  }
                 />
                 <ZAxis range={[130, 130]} />
                 <ReferenceLine
@@ -542,6 +568,7 @@ export function TurnoverTab({
                 <ReferenceLine x={50} stroke="#dfd2b8" strokeDasharray="3 3" />
                 <ReferenceLine y={50} stroke="#dfd2b8" strokeDasharray="3 3" />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
                   cursor={{ strokeDasharray: '3 3', stroke: '#8c806d' }}
                   content={({ active, payload }) => {
                     if (!active || !payload || payload.length === 0) return null;
@@ -593,7 +620,7 @@ export function TurnoverTab({
       </div>
 
       {/* Turnover Trajectory Over Time */}
-      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+      <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -628,7 +655,7 @@ export function TurnoverTab({
           </div>
         </div>
 
-        <div className="mt-4 h-[340px] w-full">
+        <div className="mt-4 h-[270px] w-full min-w-0 overflow-hidden sm:h-[340px]">
           {visibleTrajOwners.length === 0 ? (
             <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#dfd2b8] bg-[#faf6ee]/60 text-xs text-[#645b4e]">
               No teams selected — pick one or more teams below, or click <strong className="mx-1">All</strong>.
@@ -637,31 +664,38 @@ export function TurnoverTab({
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={trajectoryChartData}
-                margin={{ top: 10, right: 20, left: 4, bottom: 8 }}
+                margin={
+                  isMobile
+                    ? { top: 8, right: 8, left: 0, bottom: 4 }
+                    : { top: 10, right: 20, left: 4, bottom: 8 }
+                }
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatShortDate}
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
-                  minTickGap={28}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
+                  minTickGap={isMobile ? 40 : 28}
                 />
                 <YAxis
+                  width={isMobile ? 38 : 48}
                   domain={[0, 100]}
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                   tickFormatter={(v: number) => `${v}%`}
                 />
                 <ReferenceLine y={50} stroke="#c8b28a" strokeDasharray="4 4" />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{ maxWidth: '85vw', zIndex: 20 }}
                   content={({ active, payload, label }) => {
                     if (!active || !payload || payload.length === 0) return null;
                     const sorted = [...payload].sort(
                       (a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)
                     );
                     return (
-                      <div className="rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 p-3 text-[#1c1915] shadow-lg backdrop-blur">
+                      <div className="max-w-[240px] rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 p-2.5 text-[#1c1915] shadow-lg backdrop-blur sm:max-w-none sm:p-3">
                         <div className="mb-2 border-b border-[#e6dcc8] pb-1.5 text-xs font-semibold text-[#2c261f]">
                           {formatFullDate(String(label))}
                         </div>
@@ -669,16 +703,18 @@ export function TurnoverTab({
                           {sorted.map((entry) => (
                             <div
                               key={String(entry.dataKey)}
-                              className="flex items-center justify-between gap-5 text-xs"
+                              className="flex items-center justify-between gap-3 text-xs sm:gap-5"
                             >
-                              <span className="flex items-center gap-2 text-[#3b352c]">
+                              <span className="flex min-w-0 items-center gap-2 text-[#3b352c]">
                                 <span
-                                  className="h-2 w-2 rounded-full"
+                                  className="h-2 w-2 shrink-0 rounded-full"
                                   style={{ backgroundColor: entry.color }}
                                 />
-                                <span className="font-medium">{String(entry.dataKey)}</span>
+                                <span className="truncate font-medium">
+                                  {String(entry.dataKey)}
+                                </span>
                               </span>
-                              <span className="font-mono font-semibold text-[#1c1915]">
+                              <span className="shrink-0 font-mono font-semibold text-[#1c1915]">
                                 {Number(entry.value ?? 0).toFixed(1)}%
                               </span>
                             </div>
@@ -695,7 +731,7 @@ export function TurnoverTab({
                     dataKey={owner}
                     stroke={colorMap[owner]}
                     strokeWidth={visibleTrajOwners.length === 1 ? 3 : 2}
-                    dot={{ r: 2.5, strokeWidth: 0 }}
+                    dot={isMobile ? false : { r: 2.5, strokeWidth: 0 }}
                     activeDot={{ r: 4.5, strokeWidth: 0 }}
                     isAnimationActive={false}
                   />
@@ -919,7 +955,7 @@ export function TurnoverTab({
                 aria-label="Inspect team ship"
                 value={activeOwner}
                 onChange={(e) => setSpotlightOwner(e.target.value)}
-                className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
+                className="max-w-full rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
               >
                 {teams.map((t) => (
                   <option key={t.owner} value={t.owner}>
@@ -1044,7 +1080,7 @@ function PlayerColumn({
   currentSeason: number;
 }) {
   return (
-    <div className="flex flex-col rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-3.5">
+    <div className="flex min-w-0 flex-col rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-3.5">
       <div className="mb-2.5 border-b border-[#e6dcc8] pb-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1c1915]">
           {icon}

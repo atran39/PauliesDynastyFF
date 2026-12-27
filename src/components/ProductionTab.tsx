@@ -28,6 +28,7 @@ import {
 } from '@/lib/analytics';
 import { buildOwnerColorMap, POSITION_COLORS } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
+import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   SleeperPlayerProductionRow,
@@ -79,6 +80,7 @@ interface ScatterShapeProps {
     label?: string;
     team_name?: string;
     fillColor?: string;
+    compact?: boolean;
   };
 }
 
@@ -87,19 +89,28 @@ function renderLabeledScatterPoint(props: unknown) {
   if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) {
     return <g />;
   }
+  const compact = Boolean(payload.compact);
   const color = payload.fillColor || '#9e1f2e';
   const rawLabel = payload.label || payload.team_name || '';
-  const displayLabel = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}…` : rawLabel;
+  const maxLen = compact ? 11 : 22;
+  const displayLabel = truncateChartLabel(rawLabel, maxLen);
 
   return (
     <g className="cursor-pointer">
-      <circle cx={cx} cy={cy} r={6.5} fill={color} stroke="#fffdf9" strokeWidth={1.75} />
+      <circle
+        cx={cx}
+        cy={cy}
+        r={compact ? 5 : 6.5}
+        fill={color}
+        stroke="#fffdf9"
+        strokeWidth={1.75}
+      />
       <text
         x={cx}
-        y={cy - 11}
+        y={cy - (compact ? 9 : 11)}
         textAnchor="middle"
         fill="#1c1915"
-        fontSize={11}
+        fontSize={compact ? 9 : 11}
         fontWeight={600}
         stroke="#fffdf9"
         strokeWidth={3.5}
@@ -121,6 +132,7 @@ export function ProductionTab({
 }: ProductionTabProps) {
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const isMobile = useIsMobile();
   const colorMap = useMemo(
     () =>
       colorMapProp ??
@@ -397,6 +409,7 @@ export function ProductionTab({
         total_tds: Number(r.total_tds),
         label: scatterLabelMode === 'team' ? r.team_name : r.owner || r.team_name,
         fillColor,
+        compact: isMobile,
         expectedTds,
         tdDiff,
       };
@@ -444,7 +457,7 @@ export function ProductionTab({
       ],
       yDomain: [Math.max(0, Math.floor(minY - padY)), Math.ceil(maxY + padY)] as [number, number],
     };
-  }, [sleeperProduction, colorMap, scatterLabelMode]);
+  }, [sleeperProduction, colorMap, scatterLabelMode, isMobile]);
 
   if (sleeperProduction.length === 0 && sleeperPlayerProduction.length === 0) {
     return (
@@ -465,7 +478,7 @@ export function ProductionTab({
     <div className="space-y-6">
       {/* SECTION 1: Scaled Pie Charts (or Stacked Bars) Across All 12 Teams */}
       {posTeams.length > 0 ? (
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -739,19 +752,23 @@ export function ProductionTab({
             </div>
           ) : (
             <div className="mt-4 grid gap-6 xl:grid-cols-2">
-              <div className="h-[380px] w-full">
+              <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[380px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={posBarData}
                     layout="vertical"
-                    margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
+                    margin={
+                      isMobile
+                        ? { top: 4, right: 10, left: 0, bottom: 4 }
+                        : { top: 4, right: 16, left: 16, bottom: 4 }
+                    }
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                     <XAxis
                       type="number"
                       domain={posChartMode === 'share' ? [0, 100] : ['auto', 'auto']}
                       stroke="#8c806d"
-                      tick={{ fill: '#645b4e', fontSize: 11 }}
+                      tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                       tickFormatter={(v: number) =>
                         posChartMode === 'share' ? `${v.toFixed(0)}%` : formatValue(v)
                       }
@@ -759,11 +776,15 @@ export function ProductionTab({
                     <YAxis
                       type="category"
                       dataKey="owner"
-                      width={100}
+                      width={isMobile ? 74 : 100}
                       stroke="#8c806d"
-                      tick={{ fill: '#2c261f', fontSize: 11 }}
+                      tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                      tickFormatter={(v) =>
+                        isMobile ? truncateChartLabel(String(v), 10) : String(v)
+                      }
                     />
                     <Tooltip
+                      allowEscapeViewBox={{ x: false, y: false }}
                       contentStyle={{
                         backgroundColor: '#fffdf9',
                         borderColor: '#d6be88',
@@ -777,7 +798,7 @@ export function ProductionTab({
                           : [`${Number(val).toFixed(1)} pts`, name]
                       }
                     />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
                     <Bar dataKey="QB" stackId="pos" fill={POSITION_COLORS.QB} />
                     <Bar dataKey="RB" stackId="pos" fill={POSITION_COLORS.RB} />
                     <Bar dataKey="WR" stackId="pos" fill={POSITION_COLORS.WR} />
@@ -791,7 +812,7 @@ export function ProductionTab({
                 </ResponsiveContainer>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="min-w-0 overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#e6dcc8] text-[11px] uppercase text-[#645b4e]">
@@ -910,7 +931,7 @@ export function ProductionTab({
 
       {/* SECTION 2: Detailed Player Point Contributions (Pie or Bar + Table) */}
       {sleeperPlayerProduction.length > 0 ? (
-        <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -1056,7 +1077,7 @@ export function ProductionTab({
           {/* Pie Chart OR Bar Chart */}
           {playerVizMode === 'pie' ? (
             <div className="mt-5 grid items-center gap-6 lg:grid-cols-5">
-              <div className="relative h-[360px] w-full lg:col-span-3">
+              <div className="relative h-[270px] w-full min-w-0 overflow-hidden sm:h-[360px] lg:col-span-3">
                 {spotlightPieData.slices.length === 0 ? (
                   <div className="flex h-full items-center justify-center text-sm text-[#787062]">
                     No matching player scoring data for this filter.
@@ -1064,7 +1085,7 @@ export function ProductionTab({
                 ) : (
                   <>
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                      <div className="font-mono text-2xl font-bold text-[#1c1915]">
+                      <div className="font-mono text-xl font-bold text-[#1c1915] sm:text-2xl">
                         {spotlightPieData.totalPts.toFixed(0)}
                       </div>
                       <div className="text-[11px] text-[#645b4e]">
@@ -1079,8 +1100,8 @@ export function ProductionTab({
                           nameKey="name"
                           cx="50%"
                           cy="50%"
-                          innerRadius={82}
-                          outerRadius={148}
+                          innerRadius="46%"
+                          outerRadius="82%"
                           paddingAngle={1.5}
                           stroke="#fffdf9"
                           strokeWidth={1.5}
@@ -1130,7 +1151,7 @@ export function ProductionTab({
               </div>
 
               {/* Clean Legend List beside the Pie */}
-              <div className="space-y-1.5 lg:col-span-2">
+              <div className="min-w-0 space-y-1.5 lg:col-span-2">
                 {spotlightPieData.slices.map((s, idx) => (
                   <div
                     key={`leg-${s.name}-${idx}`}
@@ -1154,7 +1175,7 @@ export function ProductionTab({
               </div>
             </div>
           ) : (
-            <div className="mt-5 h-[420px] w-full">
+            <div className="mt-5 h-[360px] w-full min-w-0 overflow-hidden sm:h-[420px]">
               {topPlayerChartData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-sm text-[#787062]">
                   No matching player scoring data for this filter.
@@ -1164,22 +1185,30 @@ export function ProductionTab({
                   <BarChart
                     data={topPlayerChartData}
                     layout="vertical"
-                    margin={{ top: 4, right: 24, left: 12, bottom: 4 }}
+                    margin={
+                      isMobile
+                        ? { top: 4, right: 10, left: 0, bottom: 4 }
+                        : { top: 4, right: 24, left: 12, bottom: 4 }
+                    }
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
                     <XAxis
                       type="number"
                       stroke="#8c806d"
-                      tick={{ fill: '#645b4e', fontSize: 11 }}
+                      tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                     />
                     <YAxis
                       type="category"
                       dataKey="chartLabel"
-                      width={activeOwner === 'ALL' ? 185 : 145}
+                      width={isMobile ? 108 : activeOwner === 'ALL' ? 185 : 145}
                       stroke="#8c806d"
-                      tick={{ fill: '#2c261f', fontSize: 11 }}
+                      tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                      tickFormatter={(v) =>
+                        isMobile ? truncateChartLabel(String(v), 15) : String(v)
+                      }
                     />
                     <Tooltip
+                      allowEscapeViewBox={{ x: false, y: false }}
                       content={({ active, payload }) => {
                         if (!active || !payload || payload.length === 0) return null;
                         const row = payload[0].payload as (typeof topPlayerChartData)[number];
@@ -1370,7 +1399,7 @@ export function ProductionTab({
       {/* SECTION 3: Yards vs. Touchdowns Scatter + Linear Regression */}
       {sleeperProduction.length > 0 ? (
         <>
-          <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+          <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -1419,9 +1448,15 @@ export function ProductionTab({
               </div>
             </div>
 
-            <div className="mt-4 h-[430px] w-full">
+            <div className="mt-4 h-[310px] w-full min-w-0 overflow-hidden sm:h-[430px]">
               <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 28, right: 64, bottom: 26, left: 32 }}>
+                <ScatterChart
+                  margin={
+                    isMobile
+                      ? { top: 20, right: 18, bottom: 26, left: 6 }
+                      : { top: 28, right: 64, bottom: 26, left: 32 }
+                  }
+                >
                   <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                   <XAxis
                     type="number"
@@ -1429,30 +1464,37 @@ export function ProductionTab({
                     name="Total Yards"
                     domain={xDomain}
                     stroke="#8c806d"
-                    tick={{ fill: '#645b4e', fontSize: 11 }}
+                    tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                     tickFormatter={(v: number) => `${(v / 1000).toFixed(1)}k`}
                     label={{
-                      value: 'Starter Total Yards (Pass + Rush + Rec)',
+                      value: isMobile
+                        ? 'Starter Total Yards'
+                        : 'Starter Total Yards (Pass + Rush + Rec)',
                       position: 'insideBottom',
                       offset: -12,
                       fill: '#645b4e',
-                      fontSize: 11,
+                      fontSize: isMobile ? 10 : 11,
                     }}
                   />
                   <YAxis
                     type="number"
                     dataKey="total_tds"
                     name="Total TDs"
+                    width={isMobile ? 36 : 52}
                     domain={yDomain}
                     stroke="#8c806d"
-                    tick={{ fill: '#645b4e', fontSize: 11 }}
-                    label={{
-                      value: 'Starter Total Touchdowns',
-                      angle: -90,
-                      position: 'insideLeft',
-                      fill: '#645b4e',
-                      fontSize: 11,
-                    }}
+                    tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
+                    label={
+                      isMobile
+                        ? undefined
+                        : {
+                            value: 'Starter Total Touchdowns',
+                            angle: -90,
+                            position: 'insideLeft',
+                            fill: '#645b4e',
+                            fontSize: 11,
+                          }
+                    }
                   />
                   <ZAxis range={[130, 130]} />
                   {trendSegment ? (
@@ -1465,6 +1507,7 @@ export function ProductionTab({
                     />
                   ) : null}
                   <Tooltip
+                    allowEscapeViewBox={{ x: false, y: false }}
                     cursor={{ strokeDasharray: '3 3', stroke: '#8c806d' }}
                     content={({ active, payload }) => {
                       if (!active || !payload || payload.length === 0) return null;

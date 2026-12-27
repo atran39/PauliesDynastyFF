@@ -24,6 +24,7 @@ import {
 } from '@/lib/analytics';
 import { buildOwnerColorMap } from '@/lib/colors';
 import { formatDelta, formatFullDate, formatShortDate, formatValue } from '@/lib/format';
+import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import { TeamLineFilterBar } from './TeamLineFilterBar';
 import type { League, TeamHistoryPoint, TeamSnapshot } from '@/lib/types';
@@ -77,6 +78,7 @@ export function TrendsTab({
 }: TrendsTabProps) {
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const isMobile = useIsMobile();
   const colorMap = useMemo(
     () => colorMapProp ?? buildOwnerColorMap(owners),
     [colorMapProp, owners]
@@ -151,16 +153,17 @@ export function TrendsTab({
       redraft: t.redraft_overall_value,
       age: t.adjusted_average_age ?? 26,
       rank: t.dynasty_overall_rank,
+      compact: isMobile,
     }));
     return { points, avgDynasty, avgRedraft };
-  }, [latestTeamSnapshots, colorMap]);
+  }, [latestTeamSnapshots, colorMap, isMobile]);
 
   const activeModeInfo = MODE_OPTIONS.find((m) => m.id === mode);
 
   return (
     <div className="space-y-6">
       {/* Main Value Trend Card */}
-      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+      <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -241,7 +244,7 @@ export function TrendsTab({
         </div>
 
         {/* Chart */}
-        <div className="mt-5 h-[400px] w-full">
+        <div className="mt-5 h-[290px] w-full min-w-0 overflow-hidden sm:h-[400px]">
           {chartData.length === 0 ? (
             <div className="flex h-full items-center justify-center text-sm text-[#787062]">
               No snapshot history available for this selection.
@@ -252,18 +255,26 @@ export function TrendsTab({
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 10, right: 20, left: 6, bottom: 8 }}>
+              <LineChart
+                data={chartData}
+                margin={
+                  isMobile
+                    ? { top: 8, right: 8, left: 0, bottom: 4 }
+                    : { top: 10, right: 20, left: 6, bottom: 8 }
+                }
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatShortDate}
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
-                  minTickGap={32}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
+                  minTickGap={isMobile ? 42 : 32}
                 />
                 <YAxis
+                  width={isMobile ? 38 : 50}
                   stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                   domain={['auto', 'auto']}
                   tickFormatter={(v: number) =>
                     mode === 'raw' || mode === 'delta'
@@ -277,13 +288,15 @@ export function TrendsTab({
                   <ReferenceLine y={100} stroke="#8c806d" strokeDasharray="4 4" />
                 ) : null}
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{ maxWidth: '85vw', zIndex: 20 }}
                   content={({ active, payload, label }) => {
                     if (!active || !payload || payload.length === 0) return null;
                     const sorted = [...payload].sort(
                       (a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)
                     );
                     return (
-                      <div className="rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 text-[#1c1915] p-3 shadow-lg backdrop-blur">
+                      <div className="max-w-[240px] rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 p-2.5 text-[#1c1915] shadow-lg backdrop-blur sm:max-w-none sm:p-3">
                         <div className="mb-2 border-b border-[#e6dcc8] pb-1.5 text-xs font-semibold text-[#2c261f]">
                           {formatFullDate(String(label))}
                         </div>
@@ -294,16 +307,16 @@ export function TrendsTab({
                             return (
                               <div
                                 key={owner}
-                                className="flex items-center justify-between gap-5 text-xs"
+                                className="flex items-center justify-between gap-3 text-xs sm:gap-5"
                               >
-                                <span className="flex items-center gap-2 text-[#3b352c]">
+                                <span className="flex min-w-0 items-center gap-2 text-[#3b352c]">
                                   <span
-                                    className="h-2 w-2 rounded-full"
+                                    className="h-2 w-2 shrink-0 rounded-full"
                                     style={{ backgroundColor: entry.color }}
                                   />
-                                  <span className="font-medium">{owner}</span>
+                                  <span className="truncate font-medium">{owner}</span>
                                 </span>
-                                <span className="font-mono font-semibold text-[#1c1915]">
+                                <span className="shrink-0 font-mono font-semibold text-[#1c1915]">
                                   {mode === 'delta'
                                     ? formatDelta(val)
                                     : mode === 'raw'
@@ -349,7 +362,7 @@ export function TrendsTab({
       </section>
 
       {/* Dynasty vs Redraft Quadrant (Contenders vs Rebuilders) */}
-      <section className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-5 shadow-sm shadow-[#3d2e17]/5">
+      <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-serif text-lg font-semibold text-[#1c1915]">
@@ -360,15 +373,21 @@ export function TrendsTab({
               Cores · Click a dot to inspect roster
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs text-[#645b4e]">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#645b4e]">
             <span>Avg Dynasty: {formatValue(quadrantData.avgDynasty)}</span>
             <span>Avg Redraft: {formatValue(quadrantData.avgRedraft)}</span>
           </div>
         </div>
 
-        <div className="mt-4 h-[380px] w-full">
+        <div className="mt-4 h-[300px] w-full min-w-0 overflow-hidden sm:h-[380px]">
           <ResponsiveContainer width="100%" height="100%">
-            <ScatterChart margin={{ top: 24, right: 48, bottom: 20, left: 24 }}>
+            <ScatterChart
+              margin={
+                isMobile
+                  ? { top: 20, right: 20, bottom: 24, left: 4 }
+                  : { top: 24, right: 48, bottom: 20, left: 24 }
+              }
+            >
               <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
               <XAxis
                 type="number"
@@ -376,31 +395,36 @@ export function TrendsTab({
                 name="Dynasty Value"
                 domain={['auto', 'auto']}
                 stroke="#8c806d"
-                tick={{ fill: '#645b4e', fontSize: 11 }}
+                tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                 tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                 label={{
                   value: 'Dynasty Value',
                   position: 'insideBottom',
                   offset: -8,
                   fill: '#645b4e',
-                  fontSize: 11,
+                  fontSize: isMobile ? 10 : 11,
                 }}
               />
               <YAxis
                 type="number"
                 dataKey="redraft"
                 name="Redraft Value"
+                width={isMobile ? 40 : 54}
                 domain={['auto', 'auto']}
                 stroke="#8c806d"
-                tick={{ fill: '#645b4e', fontSize: 11 }}
+                tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
                 tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
-                label={{
-                  value: 'Redraft Value',
-                  angle: -90,
-                  position: 'insideLeft',
-                  fill: '#645b4e',
-                  fontSize: 11,
-                }}
+                label={
+                  isMobile
+                    ? undefined
+                    : {
+                        value: 'Redraft Value',
+                        angle: -90,
+                        position: 'insideLeft',
+                        fill: '#645b4e',
+                        fontSize: 11,
+                      }
+                }
               />
               <ZAxis range={[120, 120]} />
               <ReferenceLine
@@ -414,6 +438,7 @@ export function TrendsTab({
                 strokeDasharray="4 4"
               />
               <Tooltip
+                allowEscapeViewBox={{ x: false, y: false }}
                 cursor={{ strokeDasharray: '3 3', stroke: '#8c806d' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || payload.length === 0) return null;
@@ -470,31 +495,35 @@ function renderQuadrantPoint(props: unknown) {
   const { cx, cy, payload } = props as {
     cx?: number;
     cy?: number;
-    payload?: { owner?: string; fillColor?: string };
+    payload?: { owner?: string; fillColor?: string; compact?: boolean };
   };
   if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) return <g />;
+  const compact = Boolean(payload.compact);
+  const label = compact
+    ? truncateChartLabel(payload.owner || '', 9)
+    : payload.owner || '';
   return (
     <g className="cursor-pointer">
       <circle
         cx={cx}
         cy={cy}
-        r={6.5}
+        r={compact ? 5 : 6.5}
         fill={payload.fillColor || '#9e1f2e'}
         stroke="#fffdf9"
         strokeWidth={1.75}
       />
       <text
         x={cx}
-        y={cy - 11}
+        y={cy - (compact ? 9 : 11)}
         textAnchor="middle"
         fill="#1c1915"
-        fontSize={10.5}
+        fontSize={compact ? 9 : 10.5}
         fontWeight={600}
         stroke="#fffdf9"
         strokeWidth={3.5}
         paintOrder="stroke"
       >
-        {payload.owner || ''}
+        {label}
       </text>
     </g>
   );
