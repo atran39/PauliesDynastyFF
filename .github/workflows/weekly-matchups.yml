@@ -1,5 +1,8 @@
 name: Weekly Matchup Projections & Scores
 
+permissions:
+  contents: read
+
 on:
   schedule:
     # --- Pre-game Projection Harvests (Sep–Jan, covering Regular Season + Fantasy Playoffs) ---
@@ -56,13 +59,21 @@ jobs:
       - name: Determine harvest mode
         id: resolve
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_WEEK: ${{ inputs.week }}
+          CRON_SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            MODE="${{ inputs.mode }}"
-            WEEK="${{ inputs.week }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            MODE="$INPUT_MODE"
+            WEEK="$INPUT_WEEK"
+            if [ -n "$WEEK" ] && ! [[ "$WEEK" =~ ^[0-9]{1,2}$ ]]; then
+              echo "::error::Invalid week input; expected integer 1-18."
+              exit 1
+            fi
           else
-            CRON="${{ github.event.schedule }}"
-            if [ "$CRON" = "0 10 * 9-12,1 2" ] || [ "$CRON" = "0 10 * 9-12,1 4" ]; then
+            if [ "$CRON_SCHEDULE" = "0 10 * 9-12,1 2" ] || [ "$CRON_SCHEDULE" = "0 10 * 9-12,1 4" ]; then
               MODE="scores"
             else
               MODE="projections"
@@ -71,18 +82,20 @@ jobs:
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "week=$WEEK" >> "$GITHUB_OUTPUT"
-          echo "Resolved mode=$MODE week=${WEEK:-auto} (event=${{ github.event_name }}, cron=${{ github.event.schedule }})"
+          echo "Resolved mode=$MODE week=${WEEK:-auto} (event=$EVENT_NAME, cron=$CRON_SCHEDULE)"
 
       - name: Run rate-limited Sleeper weekly harvest
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://zhakqqfanwowhqaxsors.supabase.co
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          RESOLVED_MODE: ${{ steps.resolve.outputs.mode }}
+          RESOLVED_WEEK: ${{ steps.resolve.outputs.week }}
         run: |
-          if [ -n "${{ steps.resolve.outputs.week }}" ]; then
-            npm run harvest:sleeper -- --mode "${{ steps.resolve.outputs.mode }}" --week "${{ steps.resolve.outputs.week }}" --delay-ms 350
+          if [ -n "$RESOLVED_WEEK" ]; then
+            npm run harvest:sleeper -- --mode "$RESOLVED_MODE" --week "$RESOLVED_WEEK" --delay-ms 350
           else
-            npm run harvest:sleeper -- --mode "${{ steps.resolve.outputs.mode }}" --delay-ms 350
+            npm run harvest:sleeper -- --mode "$RESOLVED_MODE" --delay-ms 350
           fi
 
       - name: Revalidate CHESSIE's Alpha dashboard cache

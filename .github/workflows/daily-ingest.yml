@@ -1,5 +1,8 @@
 name: Daily Data Ingest
 
+permissions:
+  contents: read
+
 on:
   schedule:
     # Runs daily at 07:00 UTC (2:00 AM EST / 3:00 AM EDT)
