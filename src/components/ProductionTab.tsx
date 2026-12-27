@@ -234,30 +234,6 @@ export function ProductionTab({
     return result;
   }, [sleeperPlayerProduction, teamTotalByOwner]);
 
-  const posBarData = useMemo(() => {
-    return posTeams.map((t) =>
-      posChartMode === 'points'
-        ? {
-            owner: t.owner,
-            team_name: t.team_name,
-            QB: t.QB,
-            RB: t.RB,
-            WR: t.WR,
-            TE: t.TE,
-            total: t.total,
-          }
-        : {
-            owner: t.owner,
-            team_name: t.team_name,
-            QB: t.qbPct,
-            RB: t.rbPct,
-            WR: t.wrPct,
-            TE: t.tePct,
-            total: t.total,
-          }
-    );
-  }, [posTeams, posChartMode]);
-
   // 2. Player-Level Contributions (filtered)
   const filteredPlayers = useMemo(() => {
     return sleeperPlayerProduction
@@ -348,8 +324,16 @@ export function ProductionTab({
   // Table sort hooks for all 3 tables in ProductionTab
   type PosTableSortKey = 'owner' | 'QB' | 'RB' | 'WR' | 'TE' | 'total';
   const getPosTableVal = useCallback(
-    (t: TeamPositionProductionSummary, key: PosTableSortKey) => t[key],
-    []
+    (t: TeamPositionProductionSummary, key: PosTableSortKey) => {
+      if (posChartMode === 'share') {
+        if (key === 'QB') return t.qbPct;
+        if (key === 'RB') return t.rbPct;
+        if (key === 'WR') return t.wrPct;
+        if (key === 'TE') return t.tePct;
+      }
+      return t[key];
+    },
+    [posChartMode]
   );
   const {
     sortedRows: sortedPosTeams,
@@ -363,6 +347,43 @@ export function ProductionTab({
     getPosTableVal,
     ['owner']
   );
+
+  const posBarData = useMemo(() => {
+    return sortedPosTeams.map((t) =>
+      posChartMode === 'points'
+        ? {
+            owner: t.owner,
+            team_name: t.team_name,
+            QB: t.QB,
+            RB: t.RB,
+            WR: t.WR,
+            TE: t.TE,
+            total: t.total,
+          }
+        : {
+            owner: t.owner,
+            team_name: t.team_name,
+            QB: t.qbPct,
+            RB: t.rbPct,
+            WR: t.wrPct,
+            TE: t.tePct,
+            total: t.total,
+          }
+    );
+  }, [sortedPosTeams, posChartMode]);
+
+  const stackedPosOrder = useMemo(() => {
+    const base: Array<'QB' | 'RB' | 'WR' | 'TE'> = ['QB', 'RB', 'WR', 'TE'];
+    if (
+      posTableSortKey === 'QB' ||
+      posTableSortKey === 'RB' ||
+      posTableSortKey === 'WR' ||
+      posTableSortKey === 'TE'
+    ) {
+      return [posTableSortKey, ...base.filter((p) => p !== posTableSortKey)];
+    }
+    return base;
+  }, [posTableSortKey]);
 
   type PlayerTableRow = (typeof filteredPlayers)[number];
   type PlayerTableSortKey =
@@ -799,15 +820,16 @@ export function ProductionTab({
                       }
                     />
                     <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
-                    <Bar dataKey="QB" stackId="pos" fill={POSITION_COLORS.QB} />
-                    <Bar dataKey="RB" stackId="pos" fill={POSITION_COLORS.RB} />
-                    <Bar dataKey="WR" stackId="pos" fill={POSITION_COLORS.WR} />
-                    <Bar
-                      dataKey="TE"
-                      stackId="pos"
-                      fill={POSITION_COLORS.TE}
-                      radius={[0, 4, 4, 0]}
-                    />
+                    {stackedPosOrder.map((pos, idx) => (
+                      <Bar
+                        key={pos}
+                        dataKey={pos}
+                        stackId="pos"
+                        fill={POSITION_COLORS[pos]}
+                        radius={idx === stackedPosOrder.length - 1 ? [0, 4, 4, 0] : [0, 0, 0, 0]}
+                        isAnimationActive={false}
+                      />
+                    ))}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -895,17 +917,28 @@ export function ProductionTab({
                           </td>
                           {(
                             [
-                              [t.QB, t.QB - leagueAvg.QB],
-                              [t.RB, t.RB - leagueAvg.RB],
-                              [t.WR, t.WR - leagueAvg.WR],
-                              [t.TE, t.TE - leagueAvg.TE],
-                            ] as Array<[number, number]>
-                          ).map(([pts, diff], idx) => (
+                              [t.QB, t.qbPct, t.QB - leagueAvg.QB],
+                              [t.RB, t.rbPct, t.RB - leagueAvg.RB],
+                              [t.WR, t.wrPct, t.WR - leagueAvg.WR],
+                              [t.TE, t.tePct, t.TE - leagueAvg.TE],
+                            ] as Array<[number, number, number]>
+                          ).map(([pts, pct, diff], idx) => (
                             <td key={idx} className="px-2 py-2 text-right">
-                              <div className="text-[#2c261f]">{pts.toFixed(0)}</div>
-                              <div className={`text-[10px] ${deltaColorClass(diff)}`}>
-                                {formatDelta(diff)}
-                              </div>
+                              {posChartMode === 'share' ? (
+                                <>
+                                  <div className="text-[#2c261f]">{pct.toFixed(1)}%</div>
+                                  <div className="text-[10px] text-[#787062]">
+                                    {pts.toFixed(0)} pts
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="text-[#2c261f]">{pts.toFixed(0)}</div>
+                                  <div className={`text-[10px] ${deltaColorClass(diff)}`}>
+                                    {formatDelta(diff)}
+                                  </div>
+                                </>
+                              )}
                             </td>
                           ))}
                           <td className="pl-2 py-2 text-right">
