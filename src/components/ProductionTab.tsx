@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
   BarChart,
@@ -131,22 +132,23 @@ export function ProductionTab({
       ),
     [colorMapProp, owners, sleeperProduction]
   );
-  const [overviewViz, setOverviewViz] = useState<OverviewViz>('pies');
-  const [miniPieMode, setMiniPieMode] = useState<PieSliceMode>('position');
-  const [posChartMode, setPosChartMode] = useState<PosChartMode>('points');
+  const [overviewViz, setOverviewViz] = usePersistedState<OverviewViz>('production:overviewViz', 'pies');
+  const [miniPieMode, setMiniPieMode] = usePersistedState<PieSliceMode>('production:miniPieMode', 'position');
+  const [posChartMode, setPosChartMode] = usePersistedState<PosChartMode>('production:posChartMode', 'points');
 
   const { teams: posTeams, leagueAvg } = useMemo(
     () => summarizePositionGroupProduction(sleeperPlayerProduction),
     [sleeperPlayerProduction]
   );
 
-  const [selectedOwner, setSelectedOwner] = useState<string>(
-    () => posTeams[0]?.owner ?? 'ALL'
+  const [selectedOwner, setSelectedOwner] = usePersistedState<string>(
+    'production:selectedOwner',
+    posTeams[0]?.owner ?? 'ALL'
   );
-  const [posFilter, setPosFilter] = useState<string>('ALL');
-  const [playerVizMode, setPlayerVizMode] = useState<PlayerVizMode>('pie');
-  const [playerChartMode, setPlayerChartMode] = useState<PlayerChartMode>('starter');
-  const [scatterLabelMode, setScatterLabelMode] = useState<'team' | 'owner'>('team');
+  const [posFilter, setPosFilter] = usePersistedState<string>('production:posFilter', 'ALL');
+  const [playerVizMode, setPlayerVizMode] = usePersistedState<PlayerVizMode>('production:playerVizMode', 'pie');
+  const [playerChartMode, setPlayerChartMode] = usePersistedState<PlayerChartMode>('production:playerChartMode', 'starter');
+  const [scatterLabelMode, setScatterLabelMode] = usePersistedState<'team' | 'owner'>('production:scatterLabelMode', 'team');
 
   // Ensure selectedOwner stays valid when switching seasons
   const activeOwner = useMemo(() => {

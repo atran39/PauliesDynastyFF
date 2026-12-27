@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   CartesianGrid,
   Legend,
@@ -80,10 +81,10 @@ export function TrendsTab({
     () => colorMapProp ?? buildOwnerColorMap(owners),
     [colorMapProp, owners]
   );
-  const [metric, setMetric] = useState<ValueMetric>('dynasty');
-  const [mode, setMode] = useState<NormalizationMode>('raw');
-  const [datePreset, setDatePreset] = useState<DatePreset>('all');
-  const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set(owners));
+  const [metric, setMetric] = usePersistedState<ValueMetric>('trends:metric', 'dynasty');
+  const [mode, setMode] = usePersistedState<NormalizationMode>('trends:mode', 'raw');
+  const [datePreset, setDatePreset] = usePersistedState<DatePreset>('trends:datePreset', 'all');
+  const [selectedOwners, setSelectedOwners] = usePersistedOwnerSet('trends:selectedOwners', owners);
 
   const dailySeries = useMemo(
     () => buildDailyTeamSeries(teamHistory, metric),

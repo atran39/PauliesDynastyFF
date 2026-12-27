@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { metric } from '@vercel/functions';
 import {
   computeShipOfTheseusReport,
@@ -6,6 +7,12 @@ import {
   type TurnoverPlayerMeta,
   type TurnoverSnapshotRef,
 } from './analytics';
+import {
+  CACHE_TAGS,
+  CHROME_CACHE_REVALIDATE_SECONDS,
+  DASHBOARD_CACHE_REVALIDATE_SECONDS,
+  normalizeSeasonCacheKey,
+} from './cache';
 import {
   buildChessiesAlphaPayload,
   computeChessiesSeasonReport,
@@ -57,139 +64,179 @@ async function fetchAllRows<T>(
   return all;
 }
 
+const getCachedDashboardChrome = unstable_cache(
+  async (seasonKey: string): Promise<DashboardChromeData> => {
+    const supabase = getSupabasePublicClient();
+    const { data: leaguesData, error: leaguesErr } = await supabase
+      .from('leagues')
+      .select('id, sleeper_league_id, season, name, is_active, season_start_date, settings')
+      .order('season', { ascending: false });
+
+    if (leaguesErr) throw new Error(leaguesErr.message);
+    const leagues = (leaguesData ?? []) as League[];
+
+    if (leagues.length === 0) {
+      return {
+        leagues: [],
+        selectedSeason: 'all',
+        targetLeagueIds: [],
+        latestLeagueId: null,
+        latestSnapshot: null,
+        ingestionHealth: evaluateIngestionHealth(null, null),
+        latestTeamSnapshots: [],
+        owners: [],
+        teamNameByOwner: {},
+      };
+    }
+
+    let selectedSeason: number | 'all' = leagues[0].season;
+    let targetLeagueIds: number[] = [leagues[0].id];
+
+    if (seasonKey === 'all') {
+      selectedSeason = 'all';
+      targetLeagueIds = leagues.map((l) => l.id);
+    } else if (seasonKey !== 'default') {
+      const parsed = Number(seasonKey);
+      const match = leagues.find((l) => l.season === parsed);
+      if (match) {
+        selectedSeason = match.season;
+        targetLeagueIds = [match.id];
+      }
+    }
+
+    const latestLeagueId = targetLeagueIds[0] ?? null;
+    const adminSupabase = getSupabaseAdminClientIfConfigured();
+
+    const [latestSnapRes, latestGlobalSnapRes, latestRunRes] = await Promise.all([
+      supabase
+        .from('snapshots')
+        .select(
+          'id, league_id, captured_at, source_updated_at, snapshot_date, max_qb_value, max_rb_value, max_wr_value, max_te_value, max_pick_value, top_waivers'
+        )
+        .in('league_id', targetLeagueIds)
+        .order('captured_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+
+      supabase
+        .from('snapshots')
+        .select('snapshot_date, captured_at')
+        .order('captured_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+
+      adminSupabase
+        ? adminSupabase
+            .from('ingestion_runs')
+            .select('status, source, started_at, finished_at, snapshots_inserted, error_message')
+            .order('started_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    if (latestSnapRes.error) throw new Error(latestSnapRes.error.message);
+
+    const latestSnapshot = (latestSnapRes.data ?? null) as SnapshotSummary | null;
+    const latestGlobalSnapshot = (latestGlobalSnapRes.data ?? null) as {
+      snapshot_date: string;
+      captured_at: string;
+    } | null;
+    const latestRun = (latestRunRes.data ?? null) as IngestionRunSummary | null;
+    const ingestionHealth = evaluateIngestionHealth(latestGlobalSnapshot, latestRun);
+
+    let latestTeamSnapshots: TeamSnapshot[] = [];
+    if (latestSnapshot) {
+      const { data: teamsData, error: teamsErr } = await supabase
+        .from('team_snapshots')
+        .select(
+          'snapshot_id, league_id, snapshot_date, owner_id, owner, roster_id, team_name, dynasty_overall_value, dynasty_overall_rank, dynasty_qb_value, dynasty_qb_rank, dynasty_rb_value, dynasty_rb_rank, dynasty_wr_value, dynasty_wr_rank, dynasty_te_value, dynasty_te_rank, dynasty_pick_value, dynasty_pick_rank, dynasty_trend_30_day, adjusted_average_age, redraft_overall_value, redraft_overall_rank, redraft_qb_value, redraft_qb_rank, redraft_rb_value, redraft_rb_rank, redraft_wr_value, redraft_wr_rank, redraft_te_value, redraft_te_rank, redraft_trend_30_day, wins, losses, ties, points_scored, ppg_rank, max_points_for_rank'
+        )
+        .eq('snapshot_id', latestSnapshot.id)
+        .order('dynasty_overall_rank', { ascending: true });
+
+      if (teamsErr) throw new Error(teamsErr.message);
+      latestTeamSnapshots = (teamsData ?? []) as TeamSnapshot[];
+    }
+
+    const ownerSet = new Set<string>();
+    const teamNameByOwner: Record<string, string> = {};
+    for (const row of latestTeamSnapshots) {
+      ownerSet.add(row.owner);
+      teamNameByOwner[row.owner] = row.team_name;
+    }
+
+    const owners = [...ownerSet].sort((a, b) => a.localeCompare(b));
+
+    return {
+      leagues,
+      selectedSeason,
+      targetLeagueIds,
+      latestLeagueId,
+      latestSnapshot,
+      ingestionHealth,
+      latestTeamSnapshots,
+      owners,
+      teamNameByOwner,
+    };
+  },
+  ['dashboard-chrome-v1'],
+  {
+    revalidate: CHROME_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.CHROME],
+  }
+);
+
 /**
  * Lightweight shared dashboard chrome loader (leagues, health banner, latest snapshot,
- * and 12 latest team snapshots for the KPI ribbon). Deduplicated per request via React.cache().
+ * and 12 latest team snapshots for the KPI ribbon).
+ * Backed by cross-request Data Cache + per-request React.cache() deduplication.
  */
 export const getDashboardChrome = cache(
   async (seasonParam?: string): Promise<DashboardChromeData> => {
     const startedAt = performance.now();
-    const supabase = getSupabasePublicClient();
-
+    const seasonKey = normalizeSeasonCacheKey(seasonParam);
     try {
-      const { data: leaguesData, error: leaguesErr } = await supabase
-        .from('leagues')
-        .select('id, sleeper_league_id, season, name, is_active, season_start_date, settings')
-        .order('season', { ascending: false });
-
-      if (leaguesErr) throw new Error(leaguesErr.message);
-      const leagues = (leaguesData ?? []) as League[];
-
-      if (leagues.length === 0) {
-        return {
-          leagues: [],
-          selectedSeason: 'all',
-          targetLeagueIds: [],
-          latestLeagueId: null,
-          latestSnapshot: null,
-          ingestionHealth: evaluateIngestionHealth(null, null),
-          latestTeamSnapshots: [],
-          owners: [],
-          teamNameByOwner: {},
-        };
-      }
-
-      let selectedSeason: number | 'all' = leagues[0].season;
-      let targetLeagueIds: number[] = [leagues[0].id];
-
-      if (seasonParam === 'all') {
-        selectedSeason = 'all';
-        targetLeagueIds = leagues.map((l) => l.id);
-      } else if (seasonParam) {
-        const parsed = Number(seasonParam);
-        const match = leagues.find((l) => l.season === parsed);
-        if (match) {
-          selectedSeason = match.season;
-          targetLeagueIds = [match.id];
-        }
-      }
-
-      const latestLeagueId = targetLeagueIds[0] ?? null;
-      const adminSupabase = getSupabaseAdminClientIfConfigured();
-
-      const [latestSnapRes, latestGlobalSnapRes, latestRunRes] = await Promise.all([
-        supabase
-          .from('snapshots')
-          .select(
-            'id, league_id, captured_at, source_updated_at, snapshot_date, max_qb_value, max_rb_value, max_wr_value, max_te_value, max_pick_value, top_waivers'
-          )
-          .in('league_id', targetLeagueIds)
-          .order('captured_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-
-        supabase
-          .from('snapshots')
-          .select('snapshot_date, captured_at')
-          .order('captured_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-
-        adminSupabase
-          ? adminSupabase
-              .from('ingestion_runs')
-              .select('status, source, started_at, finished_at, snapshots_inserted, error_message')
-              .order('started_at', { ascending: false })
-              .limit(1)
-              .maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
-      ]);
-
-      if (latestSnapRes.error) throw new Error(latestSnapRes.error.message);
-
-      const latestSnapshot = (latestSnapRes.data ?? null) as SnapshotSummary | null;
-      const latestGlobalSnapshot = (latestGlobalSnapRes.data ?? null) as {
-        snapshot_date: string;
-        captured_at: string;
-      } | null;
-      const latestRun = (latestRunRes.data ?? null) as IngestionRunSummary | null;
-      const ingestionHealth = evaluateIngestionHealth(latestGlobalSnapshot, latestRun);
-
-      let latestTeamSnapshots: TeamSnapshot[] = [];
-      if (latestSnapshot) {
-        const { data: teamsData, error: teamsErr } = await supabase
-          .from('team_snapshots')
-          .select(
-            'snapshot_id, league_id, snapshot_date, owner_id, owner, roster_id, team_name, dynasty_overall_value, dynasty_overall_rank, dynasty_qb_value, dynasty_qb_rank, dynasty_rb_value, dynasty_rb_rank, dynasty_wr_value, dynasty_wr_rank, dynasty_te_value, dynasty_te_rank, dynasty_pick_value, dynasty_pick_rank, dynasty_trend_30_day, adjusted_average_age, redraft_overall_value, redraft_overall_rank, redraft_qb_value, redraft_qb_rank, redraft_rb_value, redraft_rb_rank, redraft_wr_value, redraft_wr_rank, redraft_te_value, redraft_te_rank, redraft_trend_30_day, wins, losses, ties, points_scored, ppg_rank, max_points_for_rank'
-          )
-          .eq('snapshot_id', latestSnapshot.id)
-          .order('dynasty_overall_rank', { ascending: true });
-
-        if (teamsErr) throw new Error(teamsErr.message);
-        latestTeamSnapshots = (teamsData ?? []) as TeamSnapshot[];
-      }
-
-      const ownerSet = new Set<string>();
-      const teamNameByOwner: Record<string, string> = {};
-      for (const row of latestTeamSnapshots) {
-        ownerSet.add(row.owner);
-        teamNameByOwner[row.owner] = row.team_name;
-      }
-
-      const owners = [...ownerSet].sort((a, b) => a.localeCompare(b));
-
+      const data = await getCachedDashboardChrome(seasonKey);
       metric('dashboard.chrome.loaded', 1, {
         outcome: 'success',
-        season: String(selectedSeason),
+        season: String(data.selectedSeason),
       });
-
-      return {
-        leagues,
-        selectedSeason,
-        targetLeagueIds,
-        latestLeagueId,
-        latestSnapshot,
-        ingestionHealth,
-        latestTeamSnapshots,
-        owners,
-        teamNameByOwner,
-      };
+      return data;
     } catch (error) {
       metric('dashboard.chrome.loaded', 1, { outcome: 'error' });
       throw error;
     } finally {
       metric('dashboard.chrome.duration_ms', performance.now() - startedAt);
     }
+  }
+);
+
+const getCachedTrendsHistory = unstable_cache(
+  async (leagueIdsKey: string): Promise<TeamHistoryPoint[]> => {
+    const leagueIds = leagueIdsKey
+      .split(',')
+      .map(Number)
+      .filter((n) => Number.isFinite(n));
+    if (leagueIds.length === 0) return [];
+
+    const supabase = getSupabasePublicClient();
+    return fetchAllRows<TeamHistoryPoint>((from, to) =>
+      supabase
+        .from('team_snapshots')
+        .select(
+          'snapshot_id, league_id, snapshot_date, owner, dynasty_overall_value, redraft_overall_value'
+        )
+        .in('league_id', leagueIds)
+        .order('snapshot_date', { ascending: true })
+        .order('snapshot_id', { ascending: true })
+        .range(from, to)
+    );
+  },
+  ['dashboard-trends-history-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TRENDS],
   }
 );
 
@@ -201,7 +248,6 @@ export async function getTrendsPageData(seasonParam?: string): Promise<{
   teamHistory: TeamHistoryPoint[];
 }> {
   const startedAt = performance.now();
-  const supabase = getSupabasePublicClient();
   const chrome = await getDashboardChrome(seasonParam);
 
   if (chrome.targetLeagueIds.length === 0) {
@@ -209,17 +255,8 @@ export async function getTrendsPageData(seasonParam?: string): Promise<{
   }
 
   try {
-    const teamHistory = await fetchAllRows<TeamHistoryPoint>((from, to) =>
-      supabase
-        .from('team_snapshots')
-        .select(
-          'snapshot_id, league_id, snapshot_date, owner, dynasty_overall_value, redraft_overall_value'
-        )
-        .in('league_id', chrome.targetLeagueIds)
-        .order('snapshot_date', { ascending: true })
-        .order('snapshot_id', { ascending: true })
-        .range(from, to)
-    );
+    const leagueIdsKey = [...chrome.targetLeagueIds].sort((a, b) => a - b).join(',');
+    const teamHistory = await getCachedTrendsHistory(leagueIdsKey);
 
     // Include any historical owner not present in the latest snapshot
     const ownerSet = new Set(chrome.owners);
@@ -239,6 +276,33 @@ export async function getTrendsPageData(seasonParam?: string): Promise<{
   }
 }
 
+const getCachedAttributionRows = unstable_cache(
+  async (leagueIdsKey: string): Promise<DailyAttributionRow[]> => {
+    const leagueIds = leagueIdsKey
+      .split(',')
+      .map(Number)
+      .filter((n) => Number.isFinite(n));
+    if (leagueIds.length === 0) return [];
+
+    const supabase = getSupabasePublicClient();
+    return fetchAllRows<DailyAttributionRow>((from, to) =>
+      supabase
+        .from('daily_value_attribution')
+        .select(
+          'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
+        )
+        .in('league_id', leagueIds)
+        .order('snapshot_date', { ascending: true })
+        .range(from, to)
+    );
+  },
+  ['dashboard-attribution-rows-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.ATTRIBUTION],
+  }
+);
+
 /**
  * Attribution subpage data (chrome + daily_value_attribution rows).
  */
@@ -247,7 +311,6 @@ export async function getAttributionPageData(seasonParam?: string): Promise<{
   attributionRows: DailyAttributionRow[];
 }> {
   const startedAt = performance.now();
-  const supabase = getSupabasePublicClient();
   const chrome = await getDashboardChrome(seasonParam);
 
   if (chrome.targetLeagueIds.length === 0) {
@@ -255,16 +318,8 @@ export async function getAttributionPageData(seasonParam?: string): Promise<{
   }
 
   try {
-    const attributionRows = await fetchAllRows<DailyAttributionRow>((from, to) =>
-      supabase
-        .from('daily_value_attribution')
-        .select(
-          'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
-        )
-        .in('league_id', chrome.targetLeagueIds)
-        .order('snapshot_date', { ascending: true })
-        .range(from, to)
-    );
+    const leagueIdsKey = [...chrome.targetLeagueIds].sort((a, b) => a - b).join(',');
+    const attributionRows = await getCachedAttributionRows(leagueIdsKey);
 
     metric('dashboard.page.loaded', 1, { page: 'attribution', outcome: 'success' });
     return { chrome, attributionRows };
@@ -276,20 +331,13 @@ export async function getAttributionPageData(seasonParam?: string): Promise<{
   }
 }
 
-/**
- * Tenures & Trades subpage data (chrome + player_tenures + sleeper_trades).
- */
-export async function getTradesPageData(seasonParam?: string): Promise<{
-  chrome: DashboardChromeData;
-  playerTenures: PlayerTenureRow[];
-  sleeperTrades: SleeperTradeRecord[];
-}> {
-  const startedAt = performance.now();
-  const supabase = getSupabasePublicClient();
-
-  try {
-    const [chrome, playerTenures, sleeperTradesRes] = await Promise.all([
-      getDashboardChrome(seasonParam),
+const getCachedTradesData = unstable_cache(
+  async (): Promise<{
+    playerTenures: PlayerTenureRow[];
+    sleeperTrades: SleeperTradeRecord[];
+  }> => {
+    const supabase = getSupabasePublicClient();
+    const [playerTenures, sleeperTradesRes] = await Promise.all([
       fetchAllRows<PlayerTenureRow>((from, to) =>
         supabase
           .from('player_tenures')
@@ -308,10 +356,40 @@ export async function getTradesPageData(seasonParam?: string): Promise<{
     ]);
 
     if (sleeperTradesRes.error) throw new Error(sleeperTradesRes.error.message);
-    const sleeperTrades = (sleeperTradesRes.data ?? []) as SleeperTradeRecord[];
+    return {
+      playerTenures,
+      sleeperTrades: (sleeperTradesRes.data ?? []) as SleeperTradeRecord[],
+    };
+  },
+  ['dashboard-trades-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TRADES],
+  }
+);
+
+/**
+ * Tenures & Trades subpage data (chrome + season-independent cached tenures & trades).
+ */
+export async function getTradesPageData(seasonParam?: string): Promise<{
+  chrome: DashboardChromeData;
+  playerTenures: PlayerTenureRow[];
+  sleeperTrades: SleeperTradeRecord[];
+}> {
+  const startedAt = performance.now();
+
+  try {
+    const [chrome, tradesData] = await Promise.all([
+      getDashboardChrome(seasonParam),
+      getCachedTradesData(),
+    ]);
 
     metric('dashboard.page.loaded', 1, { page: 'trades', outcome: 'success' });
-    return { chrome, playerTenures, sleeperTrades };
+    return {
+      chrome,
+      playerTenures: tradesData.playerTenures,
+      sleeperTrades: tradesData.sleeperTrades,
+    };
   } catch (error) {
     metric('dashboard.page.loaded', 1, { page: 'trades', outcome: 'error' });
     throw error;
@@ -320,19 +398,11 @@ export async function getTradesPageData(seasonParam?: string): Promise<{
   }
 }
 
-/**
- * Ship of Theseus Roster Turnover subpage data.
- */
-export async function getTurnoverPageData(seasonParam?: string): Promise<{
-  chrome: DashboardChromeData;
-  rosterTurnover: RosterTurnoverPayload;
-}> {
-  const startedAt = performance.now();
-  const supabase = getSupabasePublicClient();
-
-  try {
+const getCachedTurnoverPayload = unstable_cache(
+  async (seasonKey: string): Promise<RosterTurnoverPayload> => {
+    const supabase = getSupabasePublicClient();
     const [chrome, allSnapshotsRes, allPlayers, allPlayerProduction] = await Promise.all([
-      getDashboardChrome(seasonParam),
+      getCachedDashboardChrome(seasonKey),
       supabase
         .from('snapshots')
         .select('id, league_id, snapshot_date')
@@ -427,8 +497,33 @@ export async function getTurnoverPageData(seasonParam?: string): Promise<{
           })
         : null;
 
+    return { allTime, season };
+  },
+  ['dashboard-turnover-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TURNOVER],
+  }
+);
+
+/**
+ * Ship of Theseus Roster Turnover subpage data (caches computed report).
+ */
+export async function getTurnoverPageData(seasonParam?: string): Promise<{
+  chrome: DashboardChromeData;
+  rosterTurnover: RosterTurnoverPayload;
+}> {
+  const startedAt = performance.now();
+  const seasonKey = normalizeSeasonCacheKey(seasonParam);
+
+  try {
+    const [chrome, rosterTurnover] = await Promise.all([
+      getDashboardChrome(seasonParam),
+      getCachedTurnoverPayload(seasonKey),
+    ]);
+
     metric('dashboard.page.loaded', 1, { page: 'turnover', outcome: 'success' });
-    return { chrome, rosterTurnover: { allTime, season } };
+    return { chrome, rosterTurnover };
   } catch (error) {
     metric('dashboard.page.loaded', 1, { page: 'turnover', outcome: 'error' });
     throw error;
@@ -437,23 +532,19 @@ export async function getTurnoverPageData(seasonParam?: string): Promise<{
   }
 }
 
-/**
- * CHESSIE's Alpha subpage data (chrome + Sleeper historical matchups & weekly projections).
- */
-export async function getChessiesAlphaPageData(seasonParam?: string): Promise<{
-  chrome: DashboardChromeData;
-  chessiesAlpha: ChessiesAlphaPayload;
-}> {
-  const startedAt = performance.now();
-  const supabase = getSupabasePublicClient();
+const getCachedChessiesAlphaPayload = unstable_cache(
+  async (): Promise<ChessiesAlphaPayload> => {
+    const supabase = getSupabasePublicClient();
 
-  try {
-    const [chrome, sleeperSeasonsRes, allSleeperMatchups, allSleeperMatchupPlayers] =
+    const [sleeperSeasonsRes, sleeperManagersRes, allSleeperMatchups, allSleeperMatchupPlayers] =
       await Promise.all([
-        getDashboardChrome(seasonParam),
         supabase
           .from('sleeper_league_seasons')
           .select('league_id, season, last_scored_week, roster_positions')
+          .order('season', { ascending: true }),
+        supabase
+          .from('sleeper_league_managers')
+          .select('season, display_name, username, team_name')
           .order('season', { ascending: true }),
         fetchAllRows<ChessiesMatchupInput>((from, to) =>
           supabase
@@ -478,6 +569,12 @@ export async function getChessiesAlphaPageData(seasonParam?: string): Promise<{
             .range(from, to)
         ),
       ]);
+
+    const teamNameByOwner: Record<string, string> = {};
+    for (const m of sleeperManagersRes.data ?? []) {
+      const owner = String(m.display_name || m.username || '');
+      if (owner && m.team_name) teamNameByOwner[owner] = String(m.team_name);
+    }
 
     const sleeperSeasonMeta = (sleeperSeasonsRes.data ?? []) as Array<{
       league_id: number;
@@ -509,12 +606,34 @@ export async function getChessiesAlphaPageData(seasonParam?: string): Promise<{
           players: allSleeperMatchupPlayers.filter(
             (p) => Number(p.league_id) === Number(meta.league_id)
           ),
-          teamNameByOwner: chrome.teamNameByOwner,
+          teamNameByOwner,
         })
       )
       .filter((r): r is NonNullable<typeof r> => r !== null);
 
-    const chessiesAlpha = buildChessiesAlphaPayload(seasonReports);
+    return buildChessiesAlphaPayload(seasonReports);
+  },
+  ['dashboard-chessies-alpha-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.WEEKLY, CACHE_TAGS.CHESSIE],
+  }
+);
+
+/**
+ * CHESSIE's Alpha subpage data (season-independent cached optimizer report).
+ */
+export async function getChessiesAlphaPageData(seasonParam?: string): Promise<{
+  chrome: DashboardChromeData;
+  chessiesAlpha: ChessiesAlphaPayload;
+}> {
+  const startedAt = performance.now();
+
+  try {
+    const [chrome, chessiesAlpha] = await Promise.all([
+      getDashboardChrome(seasonParam),
+      getCachedChessiesAlphaPayload(),
+    ]);
 
     metric('dashboard.page.loaded', 1, { page: 'chessies-alpha', outcome: 'success' });
     return { chrome, chessiesAlpha };
@@ -526,30 +645,19 @@ export async function getChessiesAlphaPageData(seasonParam?: string): Promise<{
   }
 }
 
-/**
- * Sleeper Production subpage data (chrome + selected league's team & player season production).
- */
-export async function getProductionPageData(seasonParam?: string): Promise<{
-  chrome: DashboardChromeData;
-  sleeperProduction: SleeperProductionRow[];
-  sleeperPlayerProduction: SleeperPlayerProductionRow[];
-}> {
-  const startedAt = performance.now();
-  const supabase = getSupabasePublicClient();
-  const chrome = await getDashboardChrome(seasonParam);
-
-  if (chrome.latestLeagueId === null) {
-    return { chrome, sleeperProduction: [], sleeperPlayerProduction: [] };
-  }
-
-  try {
+const getCachedProductionData = unstable_cache(
+  async (leagueId: number): Promise<{
+    sleeperProduction: SleeperProductionRow[];
+    sleeperPlayerProduction: SleeperPlayerProductionRow[];
+  }> => {
+    const supabase = getSupabasePublicClient();
     const [prodRes, playerProd] = await Promise.all([
       supabase
         .from('sleeper_team_production')
         .select(
           'league_id, season, last_scored_week, roster_id, owner_id, owner, team_name, total_yards, total_tds, pass_yards, rush_yards, rec_yards, pass_tds, rush_tds, rec_tds'
         )
-        .eq('league_id', chrome.latestLeagueId)
+        .eq('league_id', leagueId)
         .order('total_yards', { ascending: false }),
       fetchAllRows<SleeperPlayerProductionRow>((from, to) =>
         supabase
@@ -557,19 +665,48 @@ export async function getProductionPageData(seasonParam?: string): Promise<{
           .select(
             'league_id, season, last_scored_week, roster_id, owner, team_name, sleeper_player_id, player_name, position, nfl_team, starts, starter_points, bench_points, total_roster_points, max_week_points'
           )
-          .eq('league_id', chrome.latestLeagueId!)
+          .eq('league_id', leagueId)
           .order('starter_points', { ascending: false })
           .range(from, to)
       ),
     ]);
 
     if (prodRes.error) throw new Error(prodRes.error.message);
+    return {
+      sleeperProduction: (prodRes.data ?? []) as SleeperProductionRow[],
+      sleeperPlayerProduction: playerProd,
+    };
+  },
+  ['dashboard-production-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.PRODUCTION],
+  }
+);
+
+/**
+ * Sleeper Production subpage data (chrome + selected league's cached production).
+ */
+export async function getProductionPageData(seasonParam?: string): Promise<{
+  chrome: DashboardChromeData;
+  sleeperProduction: SleeperProductionRow[];
+  sleeperPlayerProduction: SleeperPlayerProductionRow[];
+}> {
+  const startedAt = performance.now();
+  const chrome = await getDashboardChrome(seasonParam);
+
+  if (chrome.latestLeagueId === null) {
+    return { chrome, sleeperProduction: [], sleeperPlayerProduction: [] };
+  }
+
+  try {
+    const prod = await getCachedProductionData(chrome.latestLeagueId);
 
     metric('dashboard.page.loaded', 1, { page: 'production', outcome: 'success' });
     return {
       chrome,
-      sleeperProduction: (prodRes.data ?? []) as SleeperProductionRow[],
-      sleeperPlayerProduction: playerProd,
+      sleeperProduction: prod.sleeperProduction,
+      sleeperPlayerProduction: prod.sleeperPlayerProduction,
     };
   } catch (error) {
     metric('dashboard.page.loaded', 1, { page: 'production', outcome: 'error' });
@@ -579,15 +716,35 @@ export async function getProductionPageData(seasonParam?: string): Promise<{
   }
 }
 
+const getCachedTeamRosterAssets = unstable_cache(
+  async (snapshotId: number): Promise<RosterAssetWithPlayer[]> => {
+    const supabase = getSupabasePublicClient();
+    return fetchAllRows<RosterAssetWithPlayer>((from, to) =>
+      supabase
+        .from('roster_assets')
+        .select(
+          'snapshot_id, owner_id, owner, player_id, occurrence, dynasty_value, redraft_value, overall_rank, position_rank, trend_30_day, starter, tier, player:players(id, sleeper_id, name, position, nfl_team, age, birthday, college, yoe)'
+        )
+        .eq('snapshot_id', snapshotId)
+        .order('dynasty_value', { ascending: false })
+        .range(from, to)
+    );
+  },
+  ['dashboard-team-roster-assets-v1'],
+  {
+    revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TEAM],
+  }
+);
+
 /**
- * Team & Waivers subpage data (chrome + single latest snapshot's roster assets).
+ * Team & Waivers subpage data (chrome + cached latest snapshot's roster assets).
  */
 export async function getTeamDetailPageData(seasonParam?: string): Promise<{
   chrome: DashboardChromeData;
   latestRosterAssets: RosterAssetWithPlayer[];
 }> {
   const startedAt = performance.now();
-  const supabase = getSupabasePublicClient();
   const chrome = await getDashboardChrome(seasonParam);
 
   if (!chrome.latestSnapshot) {
@@ -595,16 +752,7 @@ export async function getTeamDetailPageData(seasonParam?: string): Promise<{
   }
 
   try {
-    const latestRosterAssets = await fetchAllRows<RosterAssetWithPlayer>((from, to) =>
-      supabase
-        .from('roster_assets')
-        .select(
-          'snapshot_id, owner_id, owner, player_id, occurrence, dynasty_value, redraft_value, overall_rank, position_rank, trend_30_day, starter, tier, player:players(id, sleeper_id, name, position, nfl_team, age, birthday, college, yoe)'
-        )
-        .eq('snapshot_id', chrome.latestSnapshot!.id)
-        .order('dynasty_value', { ascending: false })
-        .range(from, to)
-    );
+    const latestRosterAssets = await getCachedTeamRosterAssets(chrome.latestSnapshot.id);
 
     metric('dashboard.page.loaded', 1, { page: 'team', outcome: 'success' });
     return { chrome, latestRosterAssets };

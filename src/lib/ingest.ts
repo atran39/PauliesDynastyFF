@@ -722,18 +722,29 @@ async function fetchFantasyCalcCurrentValueMaps(): Promise<{
   return { valueBySleeperId, valueByName };
 }
 
+export interface LeagueRolloverResult {
+  discovered: League[];
+  deactivatedLeagueIds: number[];
+  issues: string[];
+}
+
 /**
  * Auto-discover annual Sleeper league rollovers (e.g. 2026 -> 2027) via
  * `/v1/user/{user_id}/leagues/nfl/{season + 1}`. Inserts any newly renewed league
  * into `leagues` (`is_active = true`) and deactivates the completed prior season
  * once FantasyCalc serves the renewed league.
+ *
+ * Returns any API, FantasyCalc readiness, or DB errors in `issues` so callers
+ * can surface alerts while still completing today's snapshot for active leagues.
  */
 export async function discoverRenewedSleeperLeagues(
-  activeLeagues: League[]
-): Promise<{ discovered: League[]; deactivatedLeagueIds: number[] }> {
+  activeLeagues: League[],
+  fetchImpl: typeof fetch = fetch
+): Promise<LeagueRolloverResult> {
   const supabase = getSupabaseAdminClient();
   const discovered: League[] = [];
   const deactivatedLeagueIds: number[] = [];
+  const issues: string[] = [];
 
   interface SleeperLeagueBrief {
     league_id: string;
@@ -748,89 +759,134 @@ export async function discoverRenewedSleeperLeagues(
     is_owner?: boolean;
   }
 
-  const { data: existingLeagues } = await supabase
+  const fetchJsonLocal = async <T>(url: string): Promise<T> => {
+    const res = await fetchImpl(url, {
+      headers: buildFetchHeaders(url),
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} fetching ${url}`);
+    }
+    return (await res.json()) as T;
+  };
+
+  const { data: existingLeagues, error: existingErr } = await supabase
     .from('leagues')
     .select('sleeper_league_id');
+  if (existingErr) {
+    issues.push(`Failed loading existing leagues for rollover check: ${existingErr.message}`);
+    return { discovered, deactivatedLeagueIds, issues };
+  }
+
   const existingSleeperIds = new Set(
     (existingLeagues ?? []).map((l) => String(l.sleeper_league_id))
   );
 
   for (const league of activeLeagues) {
-    const [rawLeague, users] = await Promise.all([
-      fetchJson<SleeperLeagueBrief>(
-        `https://api.sleeper.app/v1/league/${league.sleeper_league_id}`
-      ),
-      fetchJson<SleeperUserBrief[]>(
-        `https://api.sleeper.app/v1/league/${league.sleeper_league_id}/users`
-      ),
-    ]);
-
-    const probeUser = users.find((u) => u.is_owner) ?? users[0];
-    if (!probeUser?.user_id) continue;
-
-    const nextSeason = Number(rawLeague.season || league.season) + 1;
-    const userLeagues = await fetchJson<SleeperLeagueBrief[]>(
-      `https://api.sleeper.app/v1/user/${probeUser.user_id}/leagues/nfl/${nextSeason}`
-    );
-
-    const renewed = (userLeagues ?? []).find(
-      (candidate) => candidate.previous_league_id === league.sleeper_league_id
-    );
-    if (!renewed) continue;
-
-    // Verify FantasyCalc has indexed the renewed league before activating it
-    let fantasyCalcReady = false;
     try {
-      const checkRes = await fetch(
-        `https://api.fantasycalc.com/leagues/${renewed.league_id}?site=sleeper`,
-        {
-          headers: buildFetchHeaders(
-            `https://api.fantasycalc.com/leagues/${renewed.league_id}?site=sleeper`
-          ),
-          cache: 'no-store',
-        }
+      const [rawLeague, users] = await Promise.all([
+        fetchJsonLocal<SleeperLeagueBrief>(
+          `https://api.sleeper.app/v1/league/${league.sleeper_league_id}`
+        ),
+        fetchJsonLocal<SleeperUserBrief[]>(
+          `https://api.sleeper.app/v1/league/${league.sleeper_league_id}/users`
+        ),
+      ]);
+
+      const probeUser = (users ?? []).find((u) => u.is_owner) ?? users?.[0];
+      if (!probeUser?.user_id) {
+        issues.push(
+          `Rollover check found no Sleeper users for ${league.season} league ${league.sleeper_league_id}.`
+        );
+        continue;
+      }
+
+      const nextSeason = Number(rawLeague.season || league.season) + 1;
+      const userLeagues = await fetchJsonLocal<SleeperLeagueBrief[]>(
+        `https://api.sleeper.app/v1/user/${probeUser.user_id}/leagues/nfl/${nextSeason}`
       );
-      fantasyCalcReady = checkRes.ok;
-    } catch {
-      fantasyCalcReady = false;
-    }
 
-    if (!fantasyCalcReady) continue;
+      const renewed = (userLeagues ?? []).find(
+        (candidate) => candidate.previous_league_id === league.sleeper_league_id
+      );
+      if (!renewed) continue;
 
-    if (!existingSleeperIds.has(renewed.league_id)) {
-      const { data: inserted, error: insErr } = await supabase
-        .from('leagues')
-        .upsert(
-          {
-            sleeper_league_id: renewed.league_id,
-            season: Number(renewed.season || nextSeason),
-            name: renewed.name || league.name,
-            is_active: true,
-            settings: renewed.settings ?? {},
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'sleeper_league_id' }
-        )
-        .select('id, sleeper_league_id, season, name, is_active, season_start_date, settings')
-        .single();
+      // Verify FantasyCalc has indexed the renewed league before activating it
+      let fantasyCalcReady = false;
+      let fantasyCalcReason = 'unknown error';
+      try {
+        const fcUrl = `https://api.fantasycalc.com/leagues/${renewed.league_id}?site=sleeper`;
+        const checkRes = await fetchImpl(fcUrl, {
+          headers: buildFetchHeaders(fcUrl),
+          cache: 'no-store',
+        });
+        fantasyCalcReady = checkRes.ok;
+        if (!checkRes.ok) {
+          fantasyCalcReason = `HTTP ${checkRes.status}`;
+        }
+      } catch (fcErr) {
+        fantasyCalcReady = false;
+        fantasyCalcReason = fcErr instanceof Error ? fcErr.message : String(fcErr);
+      }
 
-      if (!insErr && inserted) {
+      if (!fantasyCalcReady) {
+        issues.push(
+          `Renewed ${nextSeason} Sleeper league ${renewed.league_id} ("${renewed.name}") was detected, but FantasyCalc returned ${fantasyCalcReason} — rollover could not be activated.`
+        );
+        continue;
+      }
+
+      if (!existingSleeperIds.has(renewed.league_id)) {
+        const { data: inserted, error: insErr } = await supabase
+          .from('leagues')
+          .upsert(
+            {
+              sleeper_league_id: renewed.league_id,
+              season: Number(renewed.season || nextSeason),
+              name: renewed.name || league.name,
+              is_active: true,
+              settings: renewed.settings ?? {},
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'sleeper_league_id' }
+          )
+          .select('id, sleeper_league_id, season, name, is_active, season_start_date, settings')
+          .single();
+
+        if (insErr || !inserted) {
+          issues.push(
+            `Failed to insert renewed ${nextSeason} Sleeper league ${renewed.league_id} into Supabase: ${insErr?.message ?? 'no row returned'}`
+          );
+          continue;
+        }
+
         existingSleeperIds.add(renewed.league_id);
         discovered.push(inserted as League);
       }
-    }
 
-    // Deactivate the prior league once Sleeper marks it complete and the renewed league is live
-    if (rawLeague.status === 'complete') {
-      await supabase
-        .from('leagues')
-        .update({ is_active: false, updated_at: new Date().toISOString() })
-        .eq('id', league.id);
-      deactivatedLeagueIds.push(league.id);
+      // Deactivate the prior league once Sleeper marks it complete and the renewed league is live
+      if (rawLeague.status === 'complete') {
+        const { error: deactErr } = await supabase
+          .from('leagues')
+          .update({ is_active: false, updated_at: new Date().toISOString() })
+          .eq('id', league.id);
+        if (deactErr) {
+          issues.push(
+            `Failed to deactivate completed ${league.season} league ${league.id}: ${deactErr.message}`
+          );
+        } else {
+          deactivatedLeagueIds.push(league.id);
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      issues.push(
+        `Sleeper league rollover check failed for ${league.season} (${league.sleeper_league_id}): ${msg}`
+      );
     }
   }
 
-  return { discovered, deactivatedLeagueIds };
+  return { discovered, deactivatedLeagueIds, issues };
 }
 
 /**
@@ -1282,6 +1338,7 @@ export async function runScheduledIngestion(
     if (leaguesErr) throw new Error(leaguesErr.message);
 
     let leagues = (activeLeagues ?? []) as League[];
+    const rolloverIssues: string[] = [];
 
     // 1. Auto-discover any renewed Sleeper league for next season (e.g. 2026 -> 2027)
     try {
@@ -1295,9 +1352,12 @@ export async function runScheduledIngestion(
         ];
         metric('ingestion.league_rollover', rollover.discovered.length, { outcome: 'success' });
       }
+      if (rollover.issues.length > 0) {
+        rolloverIssues.push(...rollover.issues);
+      }
     } catch (rolloverErr) {
-      console.error('Non-fatal Sleeper league rollover discovery error:', rolloverErr);
-      metric('ingestion.league_rollover', 1, { outcome: 'error' });
+      const msg = rolloverErr instanceof Error ? rolloverErr.message : String(rolloverErr);
+      rolloverIssues.push(`Unexpected league rollover error: ${msg}`);
     }
 
     const capturedAt = new Date().toISOString();
@@ -1344,6 +1404,16 @@ export async function runScheduledIngestion(
     } catch (tenureErr) {
       console.error('Non-fatal player_tenures sync error:', tenureErr);
       metric('ingestion.tenures_synced', 1, { outcome: 'error' });
+    }
+
+    // 4. If league rollover discovery failed or stalled, alert across all channels
+    //    (webhook + ingestion_runs/health banner + non-zero GitHub Actions failure)
+    //    AFTER today's normal snapshot & trade/tenure sync has already been saved.
+    if (rolloverIssues.length > 0) {
+      metric('ingestion.league_rollover', rolloverIssues.length, { outcome: 'error' });
+      const rolloverMessage = `League rollover discovery failed: ${rolloverIssues.join(' | ')}`;
+      console.error(`::error::${rolloverMessage}`);
+      throw new Error(rolloverMessage);
     }
 
     if (runRow?.id) {

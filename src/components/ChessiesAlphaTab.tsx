@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
   BarChart,
@@ -218,11 +219,14 @@ export function ChessiesAlphaTab({
   const defaultSeason: SeasonScope =
     chessiesAlpha.seasons[0] ?? 'allTime';
 
-  const [seasonScope, setSeasonScope] = useState<SeasonScope>(defaultSeason);
-  const [weekScope, setWeekScope] = useState<WeekScope>('all');
-  const [chartMode, setChartMode] = useState<ChartMode>('cumulative');
-  const [showRickIntro, setShowRickIntro] = useState<boolean>(true);
-  const [selectedOwners, setSelectedOwners] = useState<Set<string>>(() => new Set(owners));
+  const [seasonScope, setSeasonScope] = usePersistedState<SeasonScope>(
+    'chessie:seasonScope',
+    defaultSeason
+  );
+  const [weekScope, setWeekScope] = usePersistedState<WeekScope>('chessie:weekScope', 'all');
+  const [chartMode, setChartMode] = usePersistedState<ChartMode>('chessie:chartMode', 'cumulative');
+  const [showRickIntro, setShowRickIntro] = usePersistedState<boolean>('chessie:showRickIntro', true);
+  const [selectedOwners, setSelectedOwners] = usePersistedOwnerSet('chessie:selectedOwners', owners);
 
   const baseReport = useMemo(() => {
     if (seasonScope === 'allTime') return chessiesAlpha.allTime;
@@ -235,7 +239,10 @@ export function ChessiesAlphaTab({
   );
 
   const teams = useMemo(() => report?.teams ?? [], [report]);
-  const [spotlightOwner, setSpotlightOwner] = useState<string>(() => teams[0]?.owner ?? '');
+  const [spotlightOwner, setSpotlightOwner] = usePersistedState<string>(
+    'chessie:spotlightOwner',
+    teams[0]?.owner ?? ''
+  );
   const activeOwner = useMemo(() => {
     if (teams.some((t) => t.owner === spotlightOwner)) return spotlightOwner;
     return teams[0]?.owner ?? '';

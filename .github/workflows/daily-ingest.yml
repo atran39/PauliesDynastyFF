@@ -29,3 +29,14 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: npm run ingest:local
+
+      - name: Revalidate production dashboard cache
+        if: success()
+        env:
+          REVALIDATE_TOKEN: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl -fsS -X POST https://paulies-dynasty-ff.vercel.app/api/revalidate \
+            -H "Authorization: Bearer ${REVALIDATE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"tags":["dashboard:daily","dashboard:chrome"]}' || \
+            echo "::warning::Dashboard cache revalidation call failed; cache will auto-expire on TTL."

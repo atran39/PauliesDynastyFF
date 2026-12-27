@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
   BarChart,
@@ -50,16 +51,20 @@ export function TenuresTradeTab({
   sleeperTrades,
   owners,
 }: TenuresTradeTabProps) {
-  const [scope, setScope] = useState<TradeScope>(
+  const [scope, setScope] = usePersistedState<TradeScope>(
+    'trades:scope',
     sleeperTrades.length > 0 ? 'full' : 'players'
   );
-  const [fullChartMetric, setFullChartMetric] = useState<FullChartMetric>('sell_buy');
-  const [ledgerOwner, setLedgerOwner] = useState<string>('ALL');
-  const [picksOnly, setPicksOnly] = useState(false);
+  const [fullChartMetric, setFullChartMetric] = usePersistedState<FullChartMetric>(
+    'trades:fullChartMetric',
+    'sell_buy'
+  );
+  const [ledgerOwner, setLedgerOwner] = usePersistedState<string>('trades:ledgerOwner', 'ALL');
+  const [picksOnly, setPicksOnly] = usePersistedState<boolean>('trades:picksOnly', false);
 
-  const [tradeView, setTradeView] = useState<TradeViewMode>('combined');
-  const [ownerFilter, setOwnerFilter] = useState<string>('ALL');
-  const [posFilter, setPosFilter] = useState<string>('ALL');
+  const [tradeView, setTradeView] = usePersistedState<TradeViewMode>('trades:tradeView', 'combined');
+  const [ownerFilter, setOwnerFilter] = usePersistedState<string>('trades:ownerFilter', 'ALL');
+  const [posFilter, setPosFilter] = usePersistedState<string>('trades:posFilter', 'ALL');
 
   const fullSummary = useMemo(() => summarizeFullTrades(sleeperTrades), [sleeperTrades]);
 

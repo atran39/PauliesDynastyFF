@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
   BarChart,
@@ -113,13 +114,21 @@ export function TurnoverTab({
     () => colorMapProp ?? buildOwnerColorMap(owners),
     [colorMapProp, owners]
   );
-  const [baselineScope, setBaselineScope] = useState<BaselineScope>(
+  const [baselineScope, setBaselineScope] = usePersistedState<BaselineScope>(
+    'turnover:baselineScope',
     rosterTurnover.allTime ? 'allTime' : 'season'
   );
-  const [barMetric, setBarMetric] = useState<BarMetricMode>('raw_vs_prod');
-  const [trajMetric, setTrajMetric] = useState<TrajectoryMetric>('rawReplaced');
-  const [selectedTrajOwners, setSelectedTrajOwners] = useState<Set<string>>(
-    () => new Set(owners)
+  const [barMetric, setBarMetric] = usePersistedState<BarMetricMode>(
+    'turnover:barMetric',
+    'raw_vs_prod'
+  );
+  const [trajMetric, setTrajMetric] = usePersistedState<TrajectoryMetric>(
+    'turnover:trajMetric',
+    'rawReplaced'
+  );
+  const [selectedTrajOwners, setSelectedTrajOwners] = usePersistedOwnerSet(
+    'turnover:selectedTrajOwners',
+    owners
   );
 
   const report =
@@ -129,7 +138,10 @@ export function TurnoverTab({
 
   const teams = useMemo(() => report?.teams ?? [], [report]);
 
-  const [spotlightOwner, setSpotlightOwner] = useState<string>(() => teams[0]?.owner ?? '');
+  const [spotlightOwner, setSpotlightOwner] = usePersistedState<string>(
+    'turnover:spotlightOwner',
+    teams[0]?.owner ?? ''
+  );
   const activeOwner = useMemo(() => {
     if (teams.some((t) => t.owner === spotlightOwner)) return spotlightOwner;
     return teams[0]?.owner ?? '';

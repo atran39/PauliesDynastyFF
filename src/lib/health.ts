@@ -41,9 +41,14 @@ export function evaluateIngestionHealth(
     : null;
 
   const runStartedMs = latestRun ? Date.parse(latestRun.started_at) : Number.NaN;
+  const runFinishedMs =
+    latestRun?.finished_at ? Date.parse(latestRun.finished_at) : Number.NaN;
+  const runEffectiveMs = Number.isFinite(runFinishedMs)
+    ? Math.max(Number.isFinite(runStartedMs) ? runStartedMs : runFinishedMs, runFinishedMs)
+    : runStartedMs;
   const latestRunIsNewerThanSnapshot =
     !Number.isFinite(capturedMs) ||
-    (Number.isFinite(runStartedMs) && runStartedMs >= capturedMs);
+    (Number.isFinite(runEffectiveMs) && runEffectiveMs >= capturedMs);
 
   if (latestRun?.status === 'failed' && latestRunIsNewerThanSnapshot) {
     return {

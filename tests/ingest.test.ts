@@ -4,6 +4,11 @@ import {
   type StoredPlayerTenure,
 } from '../src/lib/analytics';
 import {
+  ALLOWED_REVALIDATE_TAGS,
+  CACHE_TAGS,
+  normalizeSeasonCacheKey,
+} from '../src/lib/cache';
+import {
   buildFetchHeaders,
   evaluateIngestionHealth,
   STALE_SNAPSHOT_THRESHOLD_HOURS,
@@ -86,6 +91,23 @@ describe('evaluateIngestionHealth', () => {
 
     const result = evaluateIngestionHealth(snap, oldFailedRun, nowMs);
     expect(result.status).toBe('healthy');
+  });
+
+  it('surfaces a post-snapshot rollover failure when finished_at is newer than captured_at', () => {
+    const snap = { snapshot_date: '2026-12-27', captured_at: '2026-12-27T07:01:05Z' };
+    const rolloverFailedRun: IngestionRunSummary = {
+      status: 'failed',
+      source: 'schedule',
+      started_at: '2026-12-27T07:01:00Z',
+      finished_at: '2026-12-27T07:01:12Z',
+      snapshots_inserted: 1,
+      error_message:
+        'League rollover discovery failed: Renewed 2027 Sleeper league 999 was detected, but FantasyCalc returned HTTP 404',
+    };
+
+    const result = evaluateIngestionHealth(snap, rolloverFailedRun, Date.parse('2026-12-27T08:00:00Z'));
+    expect(result.status).toBe('failed');
+    expect(result.reason).toContain('League rollover discovery failed');
   });
 
   it('returns stale when no failed run exists but snapshot exceeds threshold', () => {
@@ -337,5 +359,25 @@ describe('Sleeper trade builder & pick resolution repricing', () => {
     expect(aliceAfterDraft.buyAlpha).toBe(2700); // 6200 - 3500
     expect(aliceAfterDraft.sellAlpha).toBe(100); // 2000 - 1900
     expect(aliceAfterDraft.netAlpha).toBe(2800);
+  });
+});
+
+describe('Dashboard cache key normalization & tags', () => {
+  it('normalizes valid season params and bounds invalid inputs to default', () => {
+    expect(normalizeSeasonCacheKey(undefined)).toBe('default');
+    expect(normalizeSeasonCacheKey('')).toBe('default');
+    expect(normalizeSeasonCacheKey('all')).toBe('all');
+    expect(normalizeSeasonCacheKey('ALL')).toBe('all');
+    expect(normalizeSeasonCacheKey('2026')).toBe('2026');
+    expect(normalizeSeasonCacheKey('2025')).toBe('2025');
+    expect(normalizeSeasonCacheKey('invalid;drop')).toBe('default');
+  });
+
+  it('includes daily, weekly, and per-tab cache tags in the revalidation allowlist', () => {
+    expect(ALLOWED_REVALIDATE_TAGS.has(CACHE_TAGS.ALL)).toBe(true);
+    expect(ALLOWED_REVALIDATE_TAGS.has(CACHE_TAGS.DAILY)).toBe(true);
+    expect(ALLOWED_REVALIDATE_TAGS.has(CACHE_TAGS.WEEKLY)).toBe(true);
+    expect(ALLOWED_REVALIDATE_TAGS.has(CACHE_TAGS.CHESSIE)).toBe(true);
+    expect(ALLOWED_REVALIDATE_TAGS.has('arbitrary-untrusted-tag')).toBe(false);
   });
 });

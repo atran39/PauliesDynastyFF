@@ -83,3 +83,14 @@ jobs:
           else
             npm run harvest:sleeper -- --mode "${{ steps.resolve.outputs.mode }}" --delay-ms 350
           fi
+
+      - name: Revalidate CHESSIE's Alpha dashboard cache
+        if: success()
+        env:
+          REVALIDATE_TOKEN: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          curl -fsS -X POST https://paulies-dynasty-ff.vercel.app/api/revalidate \
+            -H "Authorization: Bearer ${REVALIDATE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"tags":["dashboard:weekly","dashboard:chrome"]}' || \
+            echo "::warning::Weekly cache revalidation call failed; cache will auto-expire on TTL."

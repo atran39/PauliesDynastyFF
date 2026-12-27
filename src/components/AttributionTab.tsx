@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
   BarChart,
@@ -76,8 +77,8 @@ export function AttributionTab({
       buildOwnerColorMap(owners ?? Object.keys(teamNameByOwner)),
     [colorMapProp, owners, teamNameByOwner]
   );
-  const [showExplainer, setShowExplainer] = useState(false);
-  const [basis, setBasis] = useState<ViewBasis>('relative');
+  const [showExplainer, setShowExplainer] = usePersistedState<boolean>('attribution:showExplainer', false);
+  const [basis, setBasis] = usePersistedState<ViewBasis>('attribution:basis', 'relative');
 
   const { summaries, cumulativeByOwner } = useMemo(
     () => summarizeAttribution(attributionRows),
@@ -125,8 +126,9 @@ export function AttributionTab({
     ['owner', 'profile']
   );
 
-  const [spotlightOwner, setSpotlightOwner] = useState<string>(
-    () => summaries[0]?.owner ?? ''
+  const [spotlightOwner, setSpotlightOwner] = usePersistedState<string>(
+    'attribution:spotlightOwner',
+    summaries[0]?.owner ?? ''
   );
 
   const activeOwner = useMemo(() => {

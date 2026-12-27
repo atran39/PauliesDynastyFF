@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
+import { usePersistedState } from '@/lib/usePersistedState';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Flame, TrendingDown, Search } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
@@ -34,23 +35,26 @@ export function TeamDetailTab({
 }: TeamDetailTabProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [localOwner, setLocalOwner] = useState<string>(
+  const hasExplicitOwnerParam = Boolean(searchParams.get('owner'));
+  const [savedOwner, setSavedOwner] = usePersistedState<string>(
+    'team:selectedOwner',
     initialOwner ?? latestTeamSnapshots[0]?.owner ?? ''
   );
 
-  const selectedOwner = controlledOwner ?? localOwner;
+  const selectedOwner =
+    controlledOwner ?? (hasExplicitOwnerParam ? (initialOwner ?? savedOwner) : savedOwner);
   const onSelectOwner = useCallback(
     (owner: string) => {
       if (onSelectOwnerProp) {
         onSelectOwnerProp(owner);
         return;
       }
-      setLocalOwner(owner);
+      setSavedOwner(owner);
       const next = new URLSearchParams(searchParams.toString());
       next.set('owner', owner);
       router.replace(`/team?${next.toString()}`, { scroll: false });
     },
-    [onSelectOwnerProp, router, searchParams]
+    [onSelectOwnerProp, router, searchParams, setSavedOwner]
   );
 
   const colorMap = useMemo(
@@ -59,10 +63,10 @@ export function TeamDetailTab({
       buildOwnerColorMap(owners ?? latestTeamSnapshots.map((t) => t.owner)),
     [colorMapProp, owners, latestTeamSnapshots]
   );
-  const [posFilter, setPosFilter] = useState<string>('ALL');
-  const [waiverPos, setWaiverPos] = useState<string>('ALL');
+  const [posFilter, setPosFilter] = usePersistedState<string>('team:posFilter', 'ALL');
+  const [waiverPos, setWaiverPos] = usePersistedState<string>('team:waiverPos', 'ALL');
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<AssetSort>('dynasty_value');
+  const [sortBy, setSortBy] = usePersistedState<AssetSort>('team:sortBy', 'dynasty_value');
 
   const team = useMemo(
     () =>
