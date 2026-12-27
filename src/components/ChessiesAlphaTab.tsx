@@ -18,9 +18,9 @@ import {
 import {
   Award,
   BookOpen,
+  Cat,
   ChevronDown,
   ChevronUp,
-  Cpu,
   ExternalLink,
   Flame,
   Scale,
@@ -323,7 +323,7 @@ export function ChessiesAlphaTab({
   if (!report || teams.length === 0) {
     return (
       <div className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-8 text-center shadow-sm">
-        <Cpu className="mx-auto h-8 w-8 text-[#9e1f2e]" />
+        <Cat className="mx-auto h-8 w-8 text-[#9e1f2e]" />
         <h2 className="mt-3 font-serif text-lg font-bold text-[#1c1915]">
           CHESSIE&apos;s Alpha Unavailable
         </h2>

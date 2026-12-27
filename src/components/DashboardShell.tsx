@@ -6,7 +6,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
-  Cpu,
+  Cat,
   GitCompareArrows,
   Layers,
   Ship,
@@ -48,7 +48,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
   { id: 'attribution', label: 'Attribution', icon: Layers },
   { id: 'trades', label: 'Tenures & Trades', icon: GitCompareArrows },
   { id: 'turnover', label: 'Ship of Theseus', icon: Ship },
-  { id: 'chessie', label: "CHESSIE's Alpha", icon: Cpu },
+  { id: 'chessie', label: "CHESSIE's Alpha", icon: Cat },
   { id: 'production', label: 'Sleeper Production', icon: Activity },
   { id: 'team', label: 'Team & Waivers', icon: Users },
 ];
