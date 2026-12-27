@@ -5,7 +5,7 @@ import { usePersistedState } from '@/lib/usePersistedState';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Flame, TrendingDown, Search } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
-import { SortHeader, useTableSort } from './SortableTable';
+import { SortHeader, type SortDirection } from './SortableTable';
 import { buildOwnerColorMap } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
 import type { RosterAssetWithPlayer, TeamSnapshot, WaiverPlayer } from '@/lib/types';
@@ -21,7 +21,56 @@ interface TeamDetailTabProps {
   colorMap?: Record<string, string>;
 }
 
-type AssetSort = 'dynasty_value' | 'redraft_value' | 'trend_30_day' | 'age';
+type AssetTableSortKey =
+  | 'name'
+  | 'age'
+  | 'dynasty_value'
+  | 'redraft_value'
+  | 'trend_30_day'
+  | 'position_rank';
+
+const DEFAULT_ASC_ASSET_KEYS: ReadonlyArray<AssetTableSortKey> = [
+  'name',
+  'age',
+  'position_rank',
+];
+
+function defaultDirForAssetKey(key: AssetTableSortKey): SortDirection {
+  return DEFAULT_ASC_ASSET_KEYS.includes(key) ? 'asc' : 'desc';
+}
+
+function getAssetSortValue(
+  a: RosterAssetWithPlayer,
+  key: AssetTableSortKey
+): string | number | null | undefined {
+  if (key === 'name') return a.player?.name ?? '';
+  if (key === 'age') return a.player?.age ?? null;
+  return a[key];
+}
+
+function sortRosterAssets(
+  rows: RosterAssetWithPlayer[],
+  sortKey: AssetTableSortKey,
+  sortDir: SortDirection
+): RosterAssetWithPlayer[] {
+  return [...rows].sort((a, b) => {
+    const av = getAssetSortValue(a, sortKey);
+    const bv = getAssetSortValue(b, sortKey);
+    const aNull =
+      av === null || av === undefined || (typeof av === 'number' && Number.isNaN(av));
+    const bNull =
+      bv === null || bv === undefined || (typeof bv === 'number' && Number.isNaN(bv));
+    if (aNull && bNull) return 0;
+    if (aNull) return 1;
+    if (bNull) return -1;
+    if (typeof av === 'string' && typeof bv === 'string') {
+      const cmp = av.localeCompare(bv, undefined, { sensitivity: 'base' });
+      return sortDir === 'asc' ? cmp : -cmp;
+    }
+    const diff = Number(av) - Number(bv);
+    return sortDir === 'asc' ? diff : -diff;
+  });
+}
 
 export function TeamDetailTab({
   initialOwner,
@@ -66,7 +115,34 @@ export function TeamDetailTab({
   const [posFilter, setPosFilter] = usePersistedState<string>('team:posFilter', 'ALL');
   const [waiverPos, setWaiverPos] = usePersistedState<string>('team:waiverPos', 'ALL');
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = usePersistedState<AssetSort>('team:sortBy', 'dynasty_value');
+  const [sortBy, setSortBy] = usePersistedState<AssetTableSortKey>('team:sortBy', 'dynasty_value');
+  const [sortDir, setSortDir] = useState<SortDirection>(() => defaultDirForAssetKey('dynasty_value'));
+  const [hasCustomDir, setHasCustomDir] = useState(false);
+
+  const effectiveSortDir: SortDirection = hasCustomDir ? sortDir : defaultDirForAssetKey(sortBy);
+
+  const handleSelectSort = useCallback(
+    (nextKey: AssetTableSortKey) => {
+      setSortBy(nextKey);
+      setSortDir(defaultDirForAssetKey(nextKey));
+      setHasCustomDir(false);
+    },
+    [setSortBy]
+  );
+
+  const handleToggleSort = useCallback(
+    (nextKey: AssetTableSortKey) => {
+      if (sortBy === nextKey) {
+        setSortDir(effectiveSortDir === 'asc' ? 'desc' : 'asc');
+        setHasCustomDir(true);
+      } else {
+        setSortBy(nextKey);
+        setSortDir(defaultDirForAssetKey(nextKey));
+        setHasCustomDir(false);
+      }
+    },
+    [sortBy, effectiveSortDir, setSortBy]
+  );
 
   const team = useMemo(
     () =>
@@ -83,19 +159,13 @@ export function TeamDetailTab({
 
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return teamAssets
-      .filter((a) => {
-        if (posFilter !== 'ALL' && a.player?.position !== posFilter) return false;
-        if (q && !(a.player?.name ?? '').toLowerCase().includes(q)) return false;
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'age') {
-          return (a.player?.age ?? 99) - (b.player?.age ?? 99);
-        }
-        return Number(b[sortBy] ?? 0) - Number(a[sortBy] ?? 0);
-      });
-  }, [teamAssets, posFilter, search, sortBy]);
+    const filtered = teamAssets.filter((a) => {
+      if (posFilter !== 'ALL' && a.player?.position !== posFilter) return false;
+      if (q && !(a.player?.name ?? '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    return sortRosterAssets(filtered, sortBy, effectiveSortDir);
+  }, [teamAssets, posFilter, search, sortBy, effectiveSortDir]);
 
   const starters = useMemo(
     () => filteredAssets.filter((a) => a.starter),
@@ -285,7 +355,7 @@ export function TeamDetailTab({
       </div>
 
       {/* Full Roster + Top Waivers */}
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid items-start gap-6 xl:grid-cols-3">
         <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5 xl:col-span-2">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -308,14 +378,17 @@ export function TeamDetailTab({
                 />
               </div>
               <select
+                aria-label="Sort full roster"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as AssetSort)}
+                onChange={(e) => handleSelectSort(e.target.value as AssetTableSortKey)}
                 className="rounded-lg border border-[#d7c9ae] bg-[#fffdf9] px-2.5 py-1.5 text-[#2c261f] focus:border-[#9e1f2e] focus:outline-none"
               >
                 <option value="dynasty_value">Sort: Dynasty</option>
                 <option value="redraft_value">Sort: Redraft</option>
                 <option value="trend_30_day">Sort: 30D Trend</option>
                 <option value="age">Sort: Youngest</option>
+                <option value="position_rank">Sort: Pos Rank</option>
+                <option value="name">Sort: Name (A–Z)</option>
               </select>
             </div>
           </div>
@@ -339,16 +412,28 @@ export function TeamDetailTab({
 
           <div className="space-y-4">
             {starters.length > 0 ? (
-              <AssetTable label="Projected Starters" assets={starters} />
+              <AssetTable
+                label="Projected Starters"
+                assets={starters}
+                sortKey={sortBy}
+                sortDir={effectiveSortDir}
+                onSort={handleToggleSort}
+              />
             ) : null}
             {benchAndPicks.length > 0 ? (
-              <AssetTable label="Bench & Draft Picks" assets={benchAndPicks} />
+              <AssetTable
+                label="Bench & Draft Picks"
+                assets={benchAndPicks}
+                sortKey={sortBy}
+                sortDir={effectiveSortDir}
+                onSort={handleToggleSort}
+              />
             ) : null}
           </div>
         </section>
 
         {/* Top Available Waivers */}
-        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
+        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5 xl:sticky xl:top-28">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h3 className="font-serif text-base font-semibold text-[#1c1915]">Top Available Waivers</h3>
@@ -380,9 +465,9 @@ export function TeamDetailTab({
               filteredWaivers.map((w, idx) => (
                 <div
                   key={`${w.playerId ?? w.name}-${idx}`}
-                  className="flex items-center justify-between rounded-lg border border-[#e6dcc8] bg-[#faf6ee] px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#e6dcc8] bg-[#faf6ee] px-3 py-2 text-xs"
                 >
-                  <div className="flex items-center gap-2 overflow-hidden">
+                  <div className="flex min-w-0 items-center gap-2 overflow-hidden">
                     <PositionBadge position={w.position} />
                     <div className="truncate">
                       <div className="truncate font-medium text-[#1c1915]">{w.name}</div>
@@ -428,35 +513,19 @@ function StatMini({
   );
 }
 
-type AssetTableSortKey =
-  | 'name'
-  | 'age'
-  | 'dynasty_value'
-  | 'redraft_value'
-  | 'trend_30_day'
-  | 'position_rank';
-
 function AssetTable({
   label,
   assets,
+  sortKey,
+  sortDir,
+  onSort,
 }: {
   label: string;
   assets: RosterAssetWithPlayer[];
+  sortKey: AssetTableSortKey;
+  sortDir: SortDirection;
+  onSort: (key: AssetTableSortKey) => void;
 }) {
-  const getValue = useCallback(
-    (a: RosterAssetWithPlayer, key: AssetTableSortKey) => {
-      if (key === 'name') return a.player?.name ?? '';
-      if (key === 'age') return a.player?.age ?? null;
-      return a[key];
-    },
-    []
-  );
-
-  const { sortedRows, sortKey, sortDir, toggleSort } = useTableSort<
-    RosterAssetWithPlayer,
-    AssetTableSortKey
-  >(assets, 'dynasty_value', 'desc', getValue, ['name', 'age', 'position_rank']);
-
   return (
     <div>
       <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#645b4e]">
@@ -472,7 +541,7 @@ function AssetTable({
                   columnKey="name"
                   activeKey={sortKey}
                   direction={sortDir}
-                  onSort={toggleSort}
+                  onSort={onSort}
                   align="left"
                 />
               </th>
@@ -482,7 +551,7 @@ function AssetTable({
                   columnKey="age"
                   activeKey={sortKey}
                   direction={sortDir}
-                  onSort={toggleSort}
+                  onSort={onSort}
                 />
               </th>
               <th className="px-2 py-2 font-medium">
@@ -491,7 +560,7 @@ function AssetTable({
                   columnKey="dynasty_value"
                   activeKey={sortKey}
                   direction={sortDir}
-                  onSort={toggleSort}
+                  onSort={onSort}
                 />
               </th>
               <th className="px-2 py-2 font-medium">
@@ -500,7 +569,7 @@ function AssetTable({
                   columnKey="redraft_value"
                   activeKey={sortKey}
                   direction={sortDir}
-                  onSort={toggleSort}
+                  onSort={onSort}
                 />
               </th>
               <th className="px-2 py-2 font-medium">
@@ -509,7 +578,7 @@ function AssetTable({
                   columnKey="trend_30_day"
                   activeKey={sortKey}
                   direction={sortDir}
-                  onSort={toggleSort}
+                  onSort={onSort}
                 />
               </th>
               <th className="px-3 py-2 font-medium">
@@ -518,13 +587,13 @@ function AssetTable({
                   columnKey="position_rank"
                   activeKey={sortKey}
                   direction={sortDir}
-                  onSort={toggleSort}
+                  onSort={onSort}
                 />
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#ece3d1]">
-            {sortedRows.map((a) => (
+            {assets.map((a) => (
               <tr
                 key={`${a.player_id}-${a.occurrence}`}
                 className="transition hover:bg-[#f5efe2]"

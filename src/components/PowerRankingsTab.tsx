@@ -304,62 +304,66 @@ export function PowerRankingsTab({
 
       {/* Positional Breakdown: Stacked Bar Chart + Positional Rank Matrix */}
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
+        <section className="flex min-w-0 flex-col rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5">
           <h2 className="font-serif text-lg font-semibold text-[#1c1915]">Positional Value Composition</h2>
           <p className="mb-4 text-xs text-[#645b4e]">
             Dynasty value split across QB, RB, WR, TE, and Draft Picks
           </p>
-          <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[380px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={positionalChartData}
-                layout="vertical"
-                margin={
-                  isMobile
-                    ? { top: 4, right: 8, left: 0, bottom: 4 }
-                    : { top: 4, right: 16, left: 16, bottom: 4 }
-                }
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
-                <XAxis
-                  type="number"
-                  stroke="#8c806d"
-                  tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
-                  tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="owner"
-                  width={isMobile ? 74 : 100}
-                  stroke="#8c806d"
-                  tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
-                  tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
-                />
-                <Tooltip
-                  allowEscapeViewBox={{ x: false, y: false }}
-                  contentStyle={{
-                    backgroundColor: '#fffdf9',
-                    borderColor: '#d6be88',
-                    color: '#1c1915',
-                    borderRadius: '0.75rem',
-                    fontSize: '12px',
-                  }}
-                  formatter={(value: number) => formatValue(value)}
-                />
-                <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
-                <Bar dataKey="QB" stackId="a" fill={POSITION_COLORS.QB} />
-                <Bar dataKey="RB" stackId="a" fill={POSITION_COLORS.RB} />
-                <Bar dataKey="WR" stackId="a" fill={POSITION_COLORS.WR} />
-                <Bar dataKey="TE" stackId="a" fill={POSITION_COLORS.TE} />
-                <Bar
-                  dataKey="PICK"
-                  name="Picks"
-                  stackId="a"
-                  fill={POSITION_COLORS.PICK}
-                  radius={[0, 4, 4, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="relative min-h-[340px] w-full min-w-0 flex-1 overflow-hidden">
+            <div className="absolute inset-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={positionalChartData}
+                  layout="vertical"
+                  barCategoryGap="24%"
+                  margin={
+                    isMobile
+                      ? { top: 4, right: 8, left: 0, bottom: 4 }
+                      : { top: 4, right: 16, left: 16, bottom: 4 }
+                  }
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
+                  <XAxis
+                    type="number"
+                    stroke="#8c806d"
+                    tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
+                    tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="owner"
+                    width={isMobile ? 74 : 100}
+                    stroke="#8c806d"
+                    tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
+                    tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
+                  />
+                  <Tooltip
+                    allowEscapeViewBox={{ x: false, y: false }}
+                    contentStyle={{
+                      backgroundColor: '#fffdf9',
+                      borderColor: '#d6be88',
+                      color: '#1c1915',
+                      borderRadius: '0.75rem',
+                      fontSize: '12px',
+                    }}
+                    formatter={(value: number) => formatValue(value)}
+                  />
+                  <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
+                  <Bar dataKey="QB" stackId="a" maxBarSize={24} fill={POSITION_COLORS.QB} />
+                  <Bar dataKey="RB" stackId="a" maxBarSize={24} fill={POSITION_COLORS.RB} />
+                  <Bar dataKey="WR" stackId="a" maxBarSize={24} fill={POSITION_COLORS.WR} />
+                  <Bar dataKey="TE" stackId="a" maxBarSize={24} fill={POSITION_COLORS.TE} />
+                  <Bar
+                    dataKey="PICK"
+                    name="Picks"
+                    stackId="a"
+                    maxBarSize={24}
+                    fill={POSITION_COLORS.PICK}
+                    radius={[0, 4, 4, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </section>
 
