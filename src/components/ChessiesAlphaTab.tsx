@@ -1268,12 +1268,16 @@ function OverrideBiasCard({
         <p className="mt-3 text-xs text-[#787062]">{emptyText}</p>
       ) : (
         <div className="mt-3 space-y-2">
+          <div className="flex items-center justify-between px-1 text-[10px] text-[#787062]">
+            <span>Overrides · Player</span>
+            <span>Avg pts (avg proj) · Net α</span>
+          </div>
           {visible.map((entry) => (
             <div
               key={entry.sleeperPlayerId}
               className="rounded-lg border border-[#e6dac3] bg-[#fffdf9] px-3 py-2"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span
                     className={`inline-flex shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
@@ -1290,9 +1294,14 @@ function OverrideBiasCard({
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 text-[11px]">
-                  <span className="font-mono text-[#645b4e]">
-                    {entry.avgActualPoints.toFixed(1)}{' '}
-                    <span className="opacity-75">(p:{entry.avgProjectedPoints.toFixed(1)})</span>
+                  <span
+                    title={`Average actual (${entry.avgActualPoints.toFixed(1)} pts) vs. average projected (${entry.avgProjectedPoints.toFixed(1)} pts) across ${entry.count} override ${entry.count === 1 ? 'week' : 'weeks'}`}
+                    className="font-mono text-[#645b4e]"
+                  >
+                    avg {entry.avgActualPoints.toFixed(1)}{' '}
+                    <span className="opacity-75">
+                      (proj {entry.avgProjectedPoints.toFixed(1)})
+                    </span>
                   </span>
                   <span
                     title="Cumulative CHESSIE's Alpha across weeks this player was overridden"
