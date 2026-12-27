@@ -1206,3 +1206,174 @@ export function computeShipOfTheseusReport(params: {
     trajectory,
   };
 }
+
+export interface StoredPlayerTenure {
+  player_id: number;
+  tenure_index: number;
+  owner: string;
+  team_name: string;
+  tenure_start: string;
+  tenure_end: string;
+  start_snapshot_id: number;
+  end_snapshot_id: number;
+  start_value: number;
+  end_value: number;
+  start_rank: number | null;
+  end_rank: number | null;
+  value_change: number;
+  pct_change: number | null;
+  days: number;
+  snapshots_count: number;
+  is_direct_trade: boolean;
+  next_owner: string | null;
+  next_end_value: number | null;
+  trade_alpha: number | null;
+}
+
+export interface SnapshotPlayerObservation {
+  player_id: number;
+  owner: string;
+  team_name: string;
+  dynasty_value: number;
+  overall_rank: number | null;
+}
+
+/**
+ * Pure incremental state transition for `player_tenures` when a new chronological
+ * snapshot arrives.
+ *
+ * Rules match the historical backfill exactly:
+ * - Same owner as previous snapshot: extends tenure end date/value/rank/days/snapshots_count
+ *   and updates the immediately preceding direct-trade tenure's `next_end_value` & `trade_alpha`.
+ * - Different owner on consecutive snapshot: marks the previous tenure `is_direct_trade = true`,
+ *   records `next_owner`, `next_end_value`, `trade_alpha = prev.end_value - curr.dynasty_value`,
+ *   and opens a brand-new tenure (`tenure_index = maxIndex + 1`) for the acquiring manager.
+ * - Player not present in previous snapshot (rookie or waiver add): opens a brand-new tenure
+ *   with `is_direct_trade = false` (`tenure_index = maxIndex + 1`).
+ */
+export function applySnapshotToPlayerTenures(params: {
+  snapshot: { id: number; captured_at: string };
+  observations: SnapshotPlayerObservation[];
+  openTenuresByPlayerId: Map<number, StoredPlayerTenure>;
+  parentTradeTenuresByPlayerId: Map<number, StoredPlayerTenure>;
+  maxTenureIndexByPlayerId: Map<number, number>;
+}): StoredPlayerTenure[] {
+  const {
+    snapshot,
+    observations,
+    openTenuresByPlayerId,
+    parentTradeTenuresByPlayerId,
+    maxTenureIndexByPlayerId,
+  } = params;
+
+  // Deduplicate by player_id just in case (keep highest dynasty_value observation)
+  const deduped = new Map<number, SnapshotPlayerObservation>();
+  for (const obs of observations) {
+    const existing = deduped.get(obs.player_id);
+    if (!existing || obs.dynasty_value > existing.dynasty_value) {
+      deduped.set(obs.player_id, obs);
+    }
+  }
+
+  const upserts: StoredPlayerTenure[] = [];
+  const snapMs = Date.parse(snapshot.captured_at);
+
+  for (const obs of deduped.values()) {
+    const open = openTenuresByPlayerId.get(obs.player_id);
+
+    if (open && open.owner === obs.owner) {
+      const valueChange = obs.dynasty_value - open.start_value;
+      const pctChange =
+        open.start_value > 0
+          ? Math.round((valueChange / open.start_value) * 1000) / 10
+          : null;
+      const days = Math.max(
+        0,
+        Math.floor((snapMs - Date.parse(open.tenure_start)) / 86_400_000)
+      );
+
+      upserts.push({
+        ...open,
+        team_name: obs.team_name || open.team_name,
+        tenure_end: snapshot.captured_at,
+        end_snapshot_id: snapshot.id,
+        end_value: obs.dynasty_value,
+        end_rank: obs.overall_rank,
+        value_change: valueChange,
+        pct_change: pctChange,
+        days,
+        snapshots_count: open.snapshots_count + 1,
+      });
+
+      const parent = parentTradeTenuresByPlayerId.get(obs.player_id);
+      if (parent && parent.is_direct_trade && parent.next_owner === obs.owner) {
+        upserts.push({
+          ...parent,
+          next_end_value: obs.dynasty_value,
+          trade_alpha: parent.end_value - obs.dynasty_value,
+        });
+      }
+    } else if (open && open.owner !== obs.owner) {
+      // Consecutive-snapshot transfer -> direct trade
+      upserts.push({
+        ...open,
+        is_direct_trade: true,
+        next_owner: obs.owner,
+        next_end_value: obs.dynasty_value,
+        trade_alpha: open.end_value - obs.dynasty_value,
+      });
+
+      const nextIndex =
+        Math.max(maxTenureIndexByPlayerId.get(obs.player_id) ?? 0, open.tenure_index) + 1;
+      upserts.push({
+        player_id: obs.player_id,
+        tenure_index: nextIndex,
+        owner: obs.owner,
+        team_name: obs.team_name,
+        tenure_start: snapshot.captured_at,
+        tenure_end: snapshot.captured_at,
+        start_snapshot_id: snapshot.id,
+        end_snapshot_id: snapshot.id,
+        start_value: obs.dynasty_value,
+        end_value: obs.dynasty_value,
+        start_rank: obs.overall_rank,
+        end_rank: obs.overall_rank,
+        value_change: 0,
+        pct_change: obs.dynasty_value > 0 ? 0 : null,
+        days: 0,
+        snapshots_count: 1,
+        is_direct_trade: false,
+        next_owner: null,
+        next_end_value: null,
+        trade_alpha: null,
+      });
+    } else {
+      // Newly rostered player (rookie draft pick or waiver pickup after gap)
+      const nextIndex = (maxTenureIndexByPlayerId.get(obs.player_id) ?? 0) + 1;
+      upserts.push({
+        player_id: obs.player_id,
+        tenure_index: nextIndex,
+        owner: obs.owner,
+        team_name: obs.team_name,
+        tenure_start: snapshot.captured_at,
+        tenure_end: snapshot.captured_at,
+        start_snapshot_id: snapshot.id,
+        end_snapshot_id: snapshot.id,
+        start_value: obs.dynasty_value,
+        end_value: obs.dynasty_value,
+        start_rank: obs.overall_rank,
+        end_rank: obs.overall_rank,
+        value_change: 0,
+        pct_change: obs.dynasty_value > 0 ? 0 : null,
+        days: 0,
+        snapshots_count: 1,
+        is_direct_trade: false,
+        next_owner: null,
+        next_end_value: null,
+        trade_alpha: null,
+      });
+    }
+  }
+
+  return upserts;
+}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  convertEspnStatsToSleeper,
+  indexEspnWeeklyProjections,
+} from '@/lib/espn-fallback';
+import {
+  applyEspnFallbackToMatchupRows,
   applyProjectionLockPolicy,
   buildWeekMatchups,
   computeLeagueFantasyPoints,
@@ -314,5 +319,107 @@ describe('applyProjectionLockPolicy', () => {
 
     expect(scoresRun.lockedPreserved).toBe(2);
     expect(scoresRun.matchups[0].projected_points).toBe(34);
+  });
+
+  it('automatically patches wiped 0.00 Sleeper projections from ESPN and preserves them on subsequent runs', () => {
+    const scoring = { rec: 0.5, rec_yd: 0.1, rec_td: 6, rush_yd: 0.1, rush_td: 6 };
+    const built = buildWeekMatchups({
+      leagueId: 2,
+      season: 2026,
+      week: 6,
+      isPlayoff: false,
+      isWeekScored: true,
+      rosterPositions: ['WR', 'BN'],
+      scoringSettings: scoring,
+      managersByRosterId: new Map([[1, { owner: 'dvdtequa', team_name: 'Eager Entelodonts' }]]),
+      playerCatalog: new Map([
+        ['2133', { name: 'Davante Adams', position: 'WR', nfl_team: 'LAR' }],
+        ['10229', { name: 'Tre Tucker', position: 'WR', nfl_team: 'LV' }],
+      ]),
+      rawMatchups: [
+        {
+          roster_id: 1,
+          matchup_id: 1,
+          points: 5.4,
+          starters: ['2133'],
+          starters_points: [5.4],
+          players: ['2133', '10229'],
+          players_points: { '2133': 5.4, '10229': 24.2 },
+        },
+      ],
+      weekStats: { '2133': { gp: 1, rec: 3, rec_yd: 39 } },
+      // Sleeper wiped Davante Adams's projection to 0 while Tre Tucker kept 7.6
+      weekProjections: {
+        '2133': { rec: 0, rec_yd: 0 },
+        '10229': { rec: 4, rec_yd: 56 }, // 2.0 + 5.6 = 7.6
+      },
+    });
+
+    const converted = convertEspnStatsToSleeper({ '53': 5.2, '42': 71.0, '43': 0.7 });
+    expect(converted).toEqual({ rec: 5.2, rec_yd: 71, rec_td: 0.7 });
+
+    const espnIndex = indexEspnWeeklyProjections(
+      [
+        {
+          id: 16800,
+          player: {
+            fullName: 'Davante Adams',
+            stats: [
+              {
+                seasonId: 2026,
+                scoringPeriodId: 6,
+                statSourceId: 1,
+                stats: { '53': 5.2, '42': 71.0, '43': 0.7 }, // 2.6 + 7.1 + 4.2 = 13.9
+              },
+            ],
+          },
+        },
+      ],
+      2026,
+      6
+    );
+
+    const patched = applyEspnFallbackToMatchupRows({
+      season: 2026,
+      week: 6,
+      matchups: built.matchups,
+      matchupPlayers: built.matchupPlayers,
+      scoringSettings: scoring,
+      espnIndex,
+      espnIdBySleeperId: new Map([['2133', 16800]]),
+    });
+
+    expect(patched.patchedCount).toBe(1);
+    const adams = patched.matchupPlayers.find((p) => p.sleeper_player_id === '2133')!;
+    expect(adams.projected_points).toBe(13.9);
+    expect(adams.projection_source).toBe('espn_fallback');
+    expect(patched.matchups[0].projected_points).toBe(13.9);
+
+    // Subsequent Thursday stat-correction score run preserves the ESPN fallback!
+    const rerun = applyProjectionLockPolicy({
+      mode: 'scores',
+      nowIso: '2026-10-15T10:00:00Z',
+      builtMatchups: built.matchups,
+      builtPlayers: built.matchupPlayers,
+      existingByKey: new Map([
+        [
+          '1:2133',
+          {
+            roster_id: 1,
+            sleeper_player_id: '2133',
+            projected_points: adams.projected_points,
+            projected_stats: adams.projected_stats,
+            projection_captured_at: null,
+            projection_source: 'espn_fallback',
+          },
+        ],
+      ]),
+      weekStats: { '2133': { gp: 1 } },
+    });
+
+    const adamsAfterRerun = rerun.matchupPlayers.find((p) => p.sleeper_player_id === '2133')!;
+    expect(adamsAfterRerun.projected_points).toBe(13.9);
+    expect(adamsAfterRerun.projection_source).toBe('espn_fallback');
+    expect(rerun.matchups[0].projected_points).toBe(13.9);
   });
 });

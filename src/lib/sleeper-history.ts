@@ -12,6 +12,12 @@
  * - Traded future draft picks (`sleeper_traded_picks`)
  */
 import { getSupabaseAdminClient } from './supabase';
+import {
+  fetchEspnSeasonCatalog,
+  indexEspnWeeklyProjections,
+  normalizePlayerName,
+  type EspnWeeklyProjectionIndex,
+} from './espn-fallback';
 
 const SLEEPER_BASE = 'https://api.sleeper.app/v1';
 
@@ -361,6 +367,7 @@ export interface SleeperMatchupPlayerRow {
   actual_stats: Record<string, number>;
   projected_stats: Record<string, number>;
   projection_captured_at?: string | null;
+  projection_source?: 'sleeper' | 'espn_fallback';
 }
 
 export interface SleeperPlayoffBracketRow {
@@ -1198,6 +1205,43 @@ export interface ExistingPlayerProjection {
   projected_points: number | null;
   projected_stats: Record<string, number> | null;
   projection_captured_at: string | null;
+  projection_source?: 'sleeper' | 'espn_fallback' | null;
+}
+
+/**
+ * Recompute team-level projected totals on `matchups` from player-level rows.
+ */
+function recomputeMatchupProjectionTotals(
+  matchups: SleeperMatchupRow[],
+  players: SleeperMatchupPlayerRow[]
+): SleeperMatchupRow[] {
+  const projSumsByRoster = new Map<number, { starterProj: number; benchProj: number }>();
+  for (const p of players) {
+    const agg = projSumsByRoster.get(p.roster_id) ?? { starterProj: 0, benchProj: 0 };
+    if (p.is_starter) agg.starterProj += p.projected_points ?? 0;
+    else agg.benchProj += p.projected_points ?? 0;
+    projSumsByRoster.set(p.roster_id, agg);
+  }
+
+  return matchups.map((m) => {
+    const sums = projSumsByRoster.get(m.roster_id);
+    const oppSums =
+      m.opponent_roster_id !== null ? projSumsByRoster.get(m.opponent_roster_id) : undefined;
+    const projectedPoints = round2(sums?.starterProj ?? m.projected_points);
+    const benchProjectedPoints = round2(sums?.benchProj ?? m.bench_projected_points);
+    const opponentProjectedPoints =
+      m.opponent_roster_id !== null
+        ? round2(oppSums?.starterProj ?? m.opponent_projected_points ?? 0)
+        : null;
+
+    return {
+      ...m,
+      projected_points: projectedPoints,
+      opponent_projected_points: opponentProjectedPoints,
+      bench_projected_points: benchProjectedPoints,
+      points_over_projected: round2(m.points - projectedPoints),
+    };
+  });
 }
 
 /**
@@ -1206,7 +1250,8 @@ export interface ExistingPlayerProjection {
  *   AND already has a saved projection, preserve that pre-game projection untouched; otherwise
  *   capture the fresh pre-game projection and stamp `projection_captured_at = nowIso`.
  * - In `scores` mode: always preserve any player's already-captured pre-game projection
- *   (`projection_captured_at !== null`), only filling in projections when previously missing.
+ *   (`projection_captured_at !== null`) or previously patched `espn_fallback` projection,
+ *   only filling in projections when previously missing.
  */
 export function applyProjectionLockPolicy(params: {
   mode: 'projections' | 'scores';
@@ -1221,7 +1266,7 @@ export function applyProjectionLockPolicy(params: {
   let updatedProjections = 0;
   let lockedPreserved = 0;
 
-  const finalPlayers = builtPlayers.map((row) => {
+  const finalPlayers: SleeperMatchupPlayerRow[] = builtPlayers.map((row) => {
     const key = `${row.roster_id}:${row.sleeper_player_id}`;
     const prev = existingByKey.get(key);
     const statsForPlayer = weekStats[row.sleeper_player_id];
@@ -1229,12 +1274,14 @@ export function applyProjectionLockPolicy(params: {
       Boolean(statsForPlayer && Number(statsForPlayer.gp ?? 0) > 0) ||
       Math.abs(row.actual_points) > 0;
 
+    const prevIsEspnFallback = prev?.projection_source === 'espn_fallback';
     const shouldPreserveExisting =
       prev &&
       prev.projected_points !== null &&
-      (mode === 'scores'
-        ? Boolean(prev.projection_captured_at)
-        : hasPlayed);
+      (prevIsEspnFallback ||
+        (mode === 'scores'
+          ? Boolean(prev.projection_captured_at)
+          : hasPlayed));
 
     if (shouldPreserveExisting && prev) {
       lockedPreserved += 1;
@@ -1245,6 +1292,7 @@ export function applyProjectionLockPolicy(params: {
         projected_stats: prev.projected_stats ?? row.projected_stats,
         points_diff: round2(row.actual_points - lockedProj),
         projection_captured_at: prev.projection_captured_at,
+        projection_source: prev.projection_source ?? 'sleeper',
       };
     }
 
@@ -1254,47 +1302,90 @@ export function applyProjectionLockPolicy(params: {
       return {
         ...row,
         projection_captured_at: nowIso,
+        projection_source: 'sleeper',
       };
     }
 
     return {
       ...row,
       projection_captured_at: prev?.projection_captured_at ?? null,
+      projection_source: prev?.projection_source ?? 'sleeper',
     };
   });
 
-  // Recompute team-level starter & bench projected totals from final locked+fresh player rows
-  const projSumsByRoster = new Map<number, { starterProj: number; benchProj: number }>();
-  for (const p of finalPlayers) {
-    const agg = projSumsByRoster.get(p.roster_id) ?? { starterProj: 0, benchProj: 0 };
-    if (p.is_starter) agg.starterProj += p.projected_points ?? 0;
-    else agg.benchProj += p.projected_points ?? 0;
-    projSumsByRoster.set(p.roster_id, agg);
-  }
-
-  const finalMatchups = builtMatchups.map((m) => {
-    const sums = projSumsByRoster.get(m.roster_id);
-    const oppSums =
-      m.opponent_roster_id !== null ? projSumsByRoster.get(m.opponent_roster_id) : undefined;
-    const projectedPoints = round2(sums?.starterProj ?? m.projected_points);
-    const benchProjectedPoints = round2(sums?.benchProj ?? m.bench_projected_points);
-    const opponentProjectedPoints =
-      m.opponent_roster_id !== null ? round2(oppSums?.starterProj ?? m.opponent_projected_points ?? 0) : null;
-
-    return {
-      ...m,
-      projected_points: projectedPoints,
-      opponent_projected_points: opponentProjectedPoints,
-      bench_projected_points: benchProjectedPoints,
-      points_over_projected: round2(m.points - projectedPoints),
-    };
-  });
+  const finalMatchups = recomputeMatchupProjectionTotals(builtMatchups, finalPlayers);
 
   return {
     matchups: finalMatchups,
     matchupPlayers: finalPlayers,
     updatedProjections,
     lockedPreserved,
+  };
+}
+
+/**
+ * Pure helper that patches rows where a player actually scored points (`actual_points != 0`)
+ * but Sleeper returned a wiped `0.00` (or null) projection, using ESPN's pre-game projected
+ * stat line scored under the league's exact `scoringSettings`.
+ */
+export function applyEspnFallbackToMatchupRows(params: {
+  season: number;
+  week: number;
+  matchups: SleeperMatchupRow[];
+  matchupPlayers: SleeperMatchupPlayerRow[];
+  scoringSettings: Record<string, number>;
+  espnIndex: EspnWeeklyProjectionIndex;
+  espnIdBySleeperId: Map<string, number>;
+}): {
+  matchups: SleeperMatchupRow[];
+  matchupPlayers: SleeperMatchupPlayerRow[];
+  patchedCount: number;
+} {
+  const {
+    season,
+    week,
+    matchups,
+    matchupPlayers,
+    scoringSettings,
+    espnIndex,
+    espnIdBySleeperId,
+  } = params;
+
+  let patchedCount = 0;
+
+  const nextPlayers = matchupPlayers.map((row) => {
+    const isWipedActive =
+      Math.abs(row.actual_points) > 0 &&
+      (row.projected_points === null || row.projected_points === 0);
+    if (!isWipedActive) return row;
+
+    const espnId = espnIdBySleeperId.get(row.sleeper_player_id);
+    const normName = normalizePlayerName(row.player_name);
+    const stats =
+      (espnId !== undefined ? espnIndex.byEspnId.get(`${season}:${espnId}:${week}`) : undefined) ??
+      espnIndex.byNormName.get(`${season}:${normName}:${week}`);
+
+    const pts = stats ? computeLeagueFantasyPoints(stats, scoringSettings) : null;
+    if (pts === null || pts <= 0) return row;
+
+    patchedCount += 1;
+    return {
+      ...row,
+      projected_points: pts,
+      points_diff: round2(row.actual_points - pts),
+      projected_stats: stats!,
+      projection_source: 'espn_fallback' as const,
+    };
+  });
+
+  if (patchedCount === 0) {
+    return { matchups, matchupPlayers, patchedCount: 0 };
+  }
+
+  return {
+    matchups: recomputeMatchupProjectionTotals(matchups, nextPlayers),
+    matchupPlayers: nextPlayers,
+    patchedCount,
   };
 }
 
@@ -1351,6 +1442,7 @@ export interface WeeklyHarvestResult {
   playersUpserted: number;
   updatedProjections: number;
   lockedPreserved: number;
+  espnFallbacksPatched: number;
   requestCount: number;
   retryCount: number;
 }
@@ -1387,6 +1479,7 @@ async function runWeeklyHarvest(params: {
       playersUpserted: 0,
       updatedProjections: 0,
       lockedPreserved: 0,
+      espnFallbacksPatched: 0,
       requestCount: client.requestCount,
       retryCount: client.retryCount,
     };
@@ -1409,6 +1502,7 @@ async function runWeeklyHarvest(params: {
       playersUpserted: 0,
       updatedProjections: 0,
       lockedPreserved: 0,
+      espnFallbacksPatched: 0,
       requestCount: client.requestCount,
       retryCount: client.retryCount,
     };
@@ -1420,6 +1514,9 @@ async function runWeeklyHarvest(params: {
   let playersUpserted = 0;
   let updatedProjections = 0;
   let lockedPreserved = 0;
+  let espnFallbacksPatched = 0;
+  const espnIndexBySeason = new Map<number, EspnWeeklyProjectionIndex>();
+  let espnIdBySleeperIdCache: Map<string, number> | null = null;
 
   for (const league of activeLeagues) {
     const dbLeagueId = Number(league.id);
@@ -1496,7 +1593,7 @@ async function runWeeklyHarvest(params: {
       const { data: existingRows } = await supabase
         .from('sleeper_matchup_players')
         .select(
-          'roster_id, sleeper_player_id, projected_points, projected_stats, projection_captured_at'
+          'roster_id, sleeper_player_id, projected_points, projected_stats, projection_captured_at, projection_source'
         )
         .eq('league_id', dbLeagueId)
         .eq('week', week);
@@ -1509,6 +1606,8 @@ async function runWeeklyHarvest(params: {
           projected_points: row.projected_points != null ? Number(row.projected_points) : null,
           projected_stats: (row.projected_stats as Record<string, number> | null) ?? null,
           projection_captured_at: (row.projection_captured_at as string | null) ?? null,
+          projection_source:
+            (row.projection_source as 'sleeper' | 'espn_fallback' | null) ?? null,
         });
       }
 
@@ -1536,16 +1635,72 @@ async function runWeeklyHarvest(params: {
         weekStats: weekStats ?? {},
       });
 
+      let finalMatchups = merged.matchups;
+      let finalPlayers = merged.matchupPlayers;
+
+      // In scores mode, if any active player still has a wiped 0.00 projection, fall back to ESPN
+      if (mode === 'scores') {
+        const hasWipedActive = finalPlayers.some(
+          (p) =>
+            Math.abs(p.actual_points) > 0 &&
+            (p.projected_points === null || p.projected_points === 0)
+        );
+        if (hasWipedActive) {
+          try {
+            let espnIndex = espnIndexBySeason.get(season);
+            if (!espnIndex) {
+              onProgress?.(
+                `[harvest:scores] Detected wiped 0.00 projection(s) in ${season} Wk ${week}; fetching ESPN fallback...`
+              );
+              const catalog = await fetchEspnSeasonCatalog(season, { delayMs });
+              espnIndex = indexEspnWeeklyProjections(catalog, season);
+              espnIndexBySeason.set(season, espnIndex);
+            }
+            if (!espnIdBySleeperIdCache) {
+              espnIdBySleeperIdCache = new Map<string, number>();
+              const rawNfl = await client.getJson<Record<string, { espn_id?: number | null }>>(
+                '/players/nfl'
+              );
+              for (const [sid, p] of Object.entries(rawNfl ?? {})) {
+                if (p?.espn_id) espnIdBySleeperIdCache.set(sid, Number(p.espn_id));
+              }
+            }
+            const fallbackResult = applyEspnFallbackToMatchupRows({
+              season,
+              week,
+              matchups: finalMatchups,
+              matchupPlayers: finalPlayers,
+              scoringSettings,
+              espnIndex,
+              espnIdBySleeperId: espnIdBySleeperIdCache,
+            });
+            finalMatchups = fallbackResult.matchups;
+            finalPlayers = fallbackResult.matchupPlayers;
+            espnFallbacksPatched += fallbackResult.patchedCount;
+            if (fallbackResult.patchedCount > 0) {
+              onProgress?.(
+                `[harvest:scores] Patched ${fallbackResult.patchedCount} wiped row(s) from ESPN in ${season} Wk ${week}.`
+              );
+            }
+          } catch (espnErr) {
+            console.error(
+              `Non-fatal ESPN fallback error for ${season} Wk ${week}:`,
+              espnErr
+            );
+          }
+        }
+      }
+
       const { error: mErr } = await supabase
         .from('sleeper_matchups')
         .upsert(
-          merged.matchups.map((m) => ({ ...m, updated_at: nowIso })),
+          finalMatchups.map((m) => ({ ...m, updated_at: nowIso })),
           { onConflict: 'league_id,week,roster_id' }
         );
       if (mErr) throw new Error(`Failed upserting sleeper_matchups week ${week}: ${mErr.message}`);
 
-      for (let i = 0; i < merged.matchupPlayers.length; i += 500) {
-        const slice = merged.matchupPlayers.slice(i, i + 500).map((p) => ({
+      for (let i = 0; i < finalPlayers.length; i += 500) {
+        const slice = finalPlayers.slice(i, i + 500).map((p) => ({
           ...p,
           updated_at: nowIso,
         }));
@@ -1558,8 +1713,8 @@ async function runWeeklyHarvest(params: {
       }
 
       weeksProcessed.add(week);
-      matchupsUpserted += merged.matchups.length;
-      playersUpserted += merged.matchupPlayers.length;
+      matchupsUpserted += finalMatchups.length;
+      playersUpserted += finalPlayers.length;
       updatedProjections += merged.updatedProjections;
       lockedPreserved += merged.lockedPreserved;
     }
@@ -1695,6 +1850,7 @@ async function runWeeklyHarvest(params: {
     playersUpserted,
     updatedProjections,
     lockedPreserved,
+    espnFallbacksPatched,
     requestCount: client.requestCount,
     retryCount: client.retryCount,
   };
