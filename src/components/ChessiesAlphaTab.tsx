@@ -551,7 +551,7 @@ export function ChessiesAlphaTab({
 
           <div className="rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-4 shadow-xs">
             <div className="flex items-center justify-between text-xs text-[#645b4e]">
-              <span className="font-medium">Biggest Computer-Fighter</span>
+              <span className="font-medium">Biggest Cloen</span>
               <Flame className="h-4 w-4 text-[#b45309]" />
             </div>
             <div className="mt-2 font-mono text-2xl font-bold text-[#1c1915]">
