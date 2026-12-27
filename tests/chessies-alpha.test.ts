@@ -301,4 +301,32 @@ describe('computeChessiesSeasonReport & buildChessiesAlphaPayload', () => {
     expect(bias.haters[0].avgActualPoints).toBe(11);
     expect(bias.haters[0].avgProjectedPoints).toBe(14.5);
   });
+
+  it('rounds projected points to 2 decimal places (matching Sleeper UI) and defaults exact ties to starter', () => {
+    const roster: ChessiesPlayerInput[] = [
+      makePlayer({
+        sleeper_player_id: 'starter_te',
+        player_name: 'Theo Johnson',
+        position: 'TE',
+        is_starter: true,
+        starter_slot: 'TE',
+        projected_points: 4.524,
+        actual_points: 1.5,
+      }),
+      makePlayer({
+        sleeper_player_id: 'bench_te',
+        player_name: 'Noah Gray',
+        position: 'TE',
+        is_starter: false,
+        starter_slot: 'BN',
+        projected_points: 4.521,
+        actual_points: 3.2,
+      }),
+    ];
+
+    const picked = selectOptimalLineup(roster, ['TE', 'BN'], 'projected');
+    expect(picked).toHaveLength(1);
+    // Both round to 4.52 in Sleeper's 2-decimal UI -> treated as tied -> starter wins
+    expect(picked[0].player.sleeper_player_id).toBe('starter_te');
+  });
 });

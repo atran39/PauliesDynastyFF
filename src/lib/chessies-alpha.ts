@@ -92,7 +92,8 @@ function isEligibleForSlot(position: string, slot: string): boolean {
  * `scoreKey` ('projected' or 'actual').
  *
  * Filling slots in strictly increasing generality (dedicated -> REC_FLEX -> FLEX -> SUPER_FLEX)
- * solves the nested-eligibility matroid optimally. Ties prefer players the manager actually
+ * solves the nested-eligibility matroid optimally. Projected points are compared rounded to
+ * 2 decimal places (matching Sleeper's UI display), and ties prefer players the manager actually
  * started so identical projections never fabricate fake overrides.
  */
 export function selectOptimalLineup(
@@ -121,7 +122,9 @@ export function selectOptimalLineup(
       if (!isEligibleForSlot(p.position, slot)) continue;
 
       const score =
-        mode === 'projected' ? Number(p.projected_points ?? 0) : Number(p.actual_points ?? 0);
+        mode === 'projected'
+          ? round2(Number(p.projected_points ?? 0))
+          : Number(p.actual_points ?? 0);
 
       if (best === null) {
         best = p;

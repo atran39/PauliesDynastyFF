@@ -1388,7 +1388,7 @@ function SwapChip({ player, kind }: { player: ChessiesPlayerSwap; kind: 'in' | '
       <span className="inline-flex items-center gap-1 font-mono text-[#645b4e]">
         <span>{player.actualPoints.toFixed(1)}</span>
         <span className="inline-flex items-center gap-0.5 opacity-80">
-          (p:{player.projectedPoints.toFixed(1)}
+          (p:{player.projectedPoints.toFixed(2)}
           {isEspnFallback ? (
             <span
               title="Projection backfilled from ESPN historical pre-game data (Sleeper archive returned 0.0)"
