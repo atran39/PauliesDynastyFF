@@ -268,7 +268,16 @@ export interface RawSleeperPlayerCatalogEntry {
   first_name?: string;
   last_name?: string;
   position?: string | null;
+  fantasy_positions?: string[] | null;
   team?: string | null;
+}
+
+const OFFENSIVE_FANTASY_POSITIONS = new Set(['QB', 'RB', 'WR', 'TE', 'FB', 'K', 'DEF']);
+
+function resolveSleeperFantasyPosition(p: RawSleeperPlayerCatalogEntry): string {
+  if (p.position && OFFENSIVE_FANTASY_POSITIONS.has(p.position)) return p.position;
+  const offPos = (p.fantasy_positions ?? []).find((pos) => OFFENSIVE_FANTASY_POSITIONS.has(pos));
+  return offPos || p.position || 'UNK';
 }
 
 // --- Normalized DB row types ---
@@ -827,7 +836,7 @@ export async function fetchFullSleeperLeagueHistory(params: {
       `Player ${pid}`;
     playerCatalog.set(pid, {
       name,
-      position: p.position || 'UNK',
+      position: resolveSleeperFantasyPosition(p),
       nfl_team: p.team || null,
     });
   }
@@ -1425,7 +1434,11 @@ async function loadPlayerCatalogFromDbAndSleeper(
         p.full_name ||
         [p.first_name, p.last_name].filter(Boolean).join(' ').trim() ||
         `Player ${pid}`;
-      catalog.set(pid, { name, position: p.position || 'UNK', nfl_team: p.team || null });
+      catalog.set(pid, {
+        name,
+        position: resolveSleeperFantasyPosition(p),
+        nfl_team: p.team || null,
+      });
     }
   }
 

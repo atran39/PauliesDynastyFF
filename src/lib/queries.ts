@@ -230,10 +230,11 @@ const getCachedTrendsHistory = unstable_cache(
         .in('league_id', leagueIds)
         .order('snapshot_date', { ascending: true })
         .order('snapshot_id', { ascending: true })
+        .order('owner', { ascending: true })
         .range(from, to)
     );
   },
-  ['dashboard-trends-history-v1'],
+  ['dashboard-trends-history-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TRENDS],
@@ -293,10 +294,12 @@ const getCachedAttributionRows = unstable_cache(
         )
         .in('league_id', leagueIds)
         .order('snapshot_date', { ascending: true })
+        .order('snapshot_id', { ascending: true })
+        .order('owner', { ascending: true })
         .range(from, to)
     );
   },
-  ['dashboard-attribution-rows-v1'],
+  ['dashboard-attribution-rows-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.ATTRIBUTION],
@@ -346,6 +349,7 @@ const getCachedTradesData = unstable_cache(
             'id, player_id, tenure_index, owner, team_name, tenure_start, tenure_end, start_snapshot_id, end_snapshot_id, start_value, end_value, start_rank, end_rank, value_change, pct_change, days, snapshots_count, is_direct_trade, next_owner, next_end_value, trade_alpha, player:players(id, name, position, nfl_team)'
           )
           .order('value_change', { ascending: false })
+          .order('id', { ascending: true })
           .range(from, to)
       ),
       supabase
@@ -460,6 +464,9 @@ const getCachedTurnoverPayload = unstable_cache(
             'league_id, season, last_scored_week, roster_id, owner, team_name, sleeper_player_id, player_name, position, nfl_team, starts, starter_points, bench_points, total_roster_points, max_week_points'
           )
           .order('starter_points', { ascending: false })
+          .order('league_id', { ascending: true })
+          .order('roster_id', { ascending: true })
+          .order('sleeper_player_id', { ascending: true })
           .range(from, to)
       ),
     ]);
@@ -504,6 +511,9 @@ const getCachedTurnoverPayload = unstable_cache(
               .select('snapshot_id, owner, player_id, dynasty_value, starter')
               .in('snapshot_id', checkpointIds)
               .order('snapshot_id', { ascending: true })
+              .order('owner', { ascending: true })
+              .order('player_id', { ascending: true })
+              .order('occurrence', { ascending: true })
               .range(from, to)
           )
         : [];
@@ -559,7 +569,7 @@ const getCachedTurnoverPayload = unstable_cache(
 
     return { allTime, season };
   },
-  ['dashboard-turnover-v3'],
+  ['dashboard-turnover-v4'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TURNOVER],
@@ -613,6 +623,7 @@ const getCachedChessiesAlphaPayload = unstable_cache(
               'league_id, season, week, is_playoff, roster_id, owner, team_name, opponent_roster_id, opponent_owner, opponent_points, points, result, starters'
             )
             .order('season', { ascending: true })
+            .order('league_id', { ascending: true })
             .order('week', { ascending: true })
             .order('roster_id', { ascending: true })
             .range(from, to)
@@ -624,8 +635,10 @@ const getCachedChessiesAlphaPayload = unstable_cache(
               'league_id, season, week, roster_id, owner, sleeper_player_id, player_name, position, nfl_team, is_starter, starter_slot, actual_points, projected_points, projection_source'
             )
             .order('season', { ascending: true })
+            .order('league_id', { ascending: true })
             .order('week', { ascending: true })
             .order('roster_id', { ascending: true })
+            .order('sleeper_player_id', { ascending: true })
             .range(from, to)
         ),
       ]);
@@ -673,7 +686,7 @@ const getCachedChessiesAlphaPayload = unstable_cache(
 
     return buildChessiesAlphaPayload(seasonReports);
   },
-  ['dashboard-chessies-alpha-v2'],
+  ['dashboard-chessies-alpha-v3'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.WEEKLY, CACHE_TAGS.CHESSIE],
@@ -737,6 +750,9 @@ const getCachedProductionData = unstable_cache(
           .in('league_id', leagueIds)
           .order('season', { ascending: false })
           .order('starter_points', { ascending: false })
+          .order('league_id', { ascending: true })
+          .order('roster_id', { ascending: true })
+          .order('sleeper_player_id', { ascending: true })
           .range(from, to)
       ),
     ]);
@@ -820,7 +836,7 @@ const getCachedProductionData = unstable_cache(
       ),
     };
   },
-  ['dashboard-production-v2'],
+  ['dashboard-production-v3'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.PRODUCTION],
@@ -871,10 +887,13 @@ const getCachedTeamRosterAssets = unstable_cache(
         )
         .eq('snapshot_id', snapshotId)
         .order('dynasty_value', { ascending: false })
+        .order('owner', { ascending: true })
+        .order('player_id', { ascending: true })
+        .order('occurrence', { ascending: true })
         .range(from, to)
     );
   },
-  ['dashboard-team-roster-assets-v1'],
+  ['dashboard-team-roster-assets-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TEAM],
