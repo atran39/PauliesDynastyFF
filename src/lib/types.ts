@@ -419,6 +419,8 @@ export interface RosterTurnoverPayload {
   season: ShipOfTheseusReport | null;
 }
 
+export type ProjectionSource = 'sleeper' | 'espn_fallback' | 'sleeper_nearby_avg';
+
 export interface ChessiesPlayerSwap {
   sleeperPlayerId: string;
   name: string;
@@ -427,6 +429,7 @@ export interface ChessiesPlayerSwap {
   slot: string;
   projectedPoints: number;
   actualPoints: number;
+  projectionSource?: ProjectionSource;
 }
 
 export interface TeamChessiesWeek {
@@ -448,6 +451,7 @@ export interface TeamChessiesWeek {
   swapCount: number;
   swappedIn: ChessiesPlayerSwap[];
   swappedOut: ChessiesPlayerSwap[];
+  espnFallbackPlayers: string[];
   outcomeImpact: 'won_by_alpha' | 'lost_by_alpha' | 'none';
 }
 
@@ -487,6 +491,7 @@ export interface ChessiesAlphaReport {
   weeksCount: number;
   maxWeek: number;
   leagueAvgAlpha: number;
+  espnFallbackCount: number;
   teams: TeamChessiesSummary[];
   trajectory: ChessiesTrajectoryPoint[];
   bestCalls: TeamChessiesWeek[];

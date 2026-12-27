@@ -470,7 +470,7 @@ export async function getChessiesAlphaPageData(seasonParam?: string): Promise<{
           supabase
             .from('sleeper_matchup_players')
             .select(
-              'league_id, season, week, roster_id, owner, sleeper_player_id, player_name, position, nfl_team, is_starter, starter_slot, actual_points, projected_points'
+              'league_id, season, week, roster_id, owner, sleeper_player_id, player_name, position, nfl_team, is_starter, starter_slot, actual_points, projected_points, projection_source'
             )
             .order('season', { ascending: true })
             .order('week', { ascending: true })

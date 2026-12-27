@@ -11,6 +11,7 @@ import type {
   ChessiesAlphaReport,
   ChessiesPlayerSwap,
   ChessiesTrajectoryPoint,
+  ProjectionSource,
   TeamChessiesSummary,
   TeamChessiesWeek,
 } from './types';
@@ -44,6 +45,7 @@ export interface ChessiesPlayerInput {
   starter_slot: string;
   actual_points: number;
   projected_points: number | null;
+  projection_source?: ProjectionSource | null;
 }
 
 const SLOT_ELIGIBILITY: Record<string, Set<string>> = {
@@ -227,6 +229,7 @@ export function computeChessiesSeasonReport(params: {
         slot: p.starter_slot,
         projectedPoints: round2(Number(p.projected_points ?? 0)),
         actualPoints: round2(Number(p.actual_points ?? 0)),
+        projectionSource: p.projection_source ?? 'sleeper',
       }))
       .sort((a, b) => b.actualPoints - a.actualPoints);
 
@@ -240,8 +243,18 @@ export function computeChessiesSeasonReport(params: {
         slot: projSlotByPid.get(x.player.sleeper_player_id) ?? x.slot,
         projectedPoints: round2(Number(x.player.projected_points ?? 0)),
         actualPoints: round2(Number(x.player.actual_points ?? 0)),
+        projectionSource: x.player.projection_source ?? 'sleeper',
       }))
       .sort((a, b) => b.actualPoints - a.actualPoints);
+
+    const espnFallbackPlayers = roster
+      .filter(
+        (p) =>
+          p.projection_source &&
+          p.projection_source !== 'sleeper' &&
+          (p.is_starter || projOptimalIds.has(p.sleeper_player_id))
+      )
+      .map((p) => `${p.player_name} (${round2(Number(p.projected_points ?? 0)).toFixed(1)})`);
 
     // Did CHESSIE's Alpha change the W/L outcome of the matchup against opponent's actual score?
     let outcomeImpact: 'won_by_alpha' | 'lost_by_alpha' | 'none' = 'none';
@@ -272,6 +285,7 @@ export function computeChessiesSeasonReport(params: {
       swapCount: Math.max(swappedIn.length, swappedOut.length),
       swappedIn,
       swappedOut,
+      espnFallbackPlayers,
       outcomeImpact,
     };
 
@@ -388,11 +402,17 @@ export function computeChessiesSeasonReport(params: {
       ? round2(teams.reduce((s, t) => s + t.totalAlpha, 0) / teams.length)
       : 0;
 
+  const espnFallbackCount = teams.reduce(
+    (sum, t) => sum + t.weekly.reduce((ws, w) => ws + w.espnFallbackPlayers.length, 0),
+    0
+  );
+
   return {
     season,
     weeksCount: orderedWeeks.length,
     maxWeek: orderedWeeks[orderedWeeks.length - 1],
     leagueAvgAlpha,
+    espnFallbackCount,
     teams,
     trajectory,
     bestCalls,
@@ -538,6 +558,10 @@ export function buildChessiesAlphaPayload(
       allTeams.length > 0
         ? round2(allTeams.reduce((s, t) => s + t.totalAlpha, 0) / allTeams.length)
         : 0,
+    espnFallbackCount: allTeams.reduce(
+      (sum, t) => sum + t.weekly.reduce((ws, w) => ws + w.espnFallbackPlayers.length, 0),
+      0
+    ),
     teams: allTeams,
     trajectory,
     bestCalls: [...allCalls]

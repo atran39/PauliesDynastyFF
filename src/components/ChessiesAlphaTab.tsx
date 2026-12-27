@@ -185,6 +185,10 @@ function filterReportByScope(
       teams.length > 0
         ? round2(teams.reduce((s, t) => s + t.totalAlpha, 0) / teams.length)
         : 0,
+    espnFallbackCount: teams.reduce(
+      (sum, t) => sum + t.weekly.reduce((ws, w) => ws + w.espnFallbackPlayers.length, 0),
+      0
+    ),
     teams,
     trajectory,
     bestCalls: [...allCalls]
@@ -368,6 +372,18 @@ export function ChessiesAlphaTab({
               — Actual weekly score minus what your lineup would have scored by maximizing
               Sleeper&apos;s projected points.
             </p>
+            {report.espnFallbackCount > 0 ? (
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#645b4e]">
+                <span className="inline-flex items-center rounded border border-sky-300 bg-sky-50 px-1.5 py-0.2 font-mono text-[10px] font-bold text-sky-800">
+                  ESPN
+                </span>
+                <span>
+                  {report.espnFallbackCount} active starter projection
+                  {report.espnFallbackCount === 1 ? '' : 's'} backfilled from ESPN historical
+                  pre-game data where Sleeper&apos;s archive returned 0.0.
+                </span>
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1055,6 +1071,14 @@ export function ChessiesAlphaTab({
                           PO
                         </span>
                       ) : null}
+                      {w.espnFallbackPlayers.length > 0 ? (
+                        <span
+                          title={`ESPN fallback projection used where Sleeper returned 0.0: ${w.espnFallbackPlayers.join(', ')}`}
+                          className="ml-1 rounded border border-sky-300 bg-sky-50 px-1 py-0.5 text-[9px] font-bold text-sky-800 uppercase"
+                        >
+                          ESPN
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-2 py-2 whitespace-nowrap">
                       {w.result ? (
@@ -1160,6 +1184,7 @@ export function ChessiesAlphaTab({
 }
 
 function SwapChip({ player, kind }: { player: ChessiesPlayerSwap; kind: 'in' | 'out' }) {
+  const isEspnFallback = player.projectionSource === 'espn_fallback';
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-[10px] ${
@@ -1174,6 +1199,14 @@ function SwapChip({ player, kind }: { player: ChessiesPlayerSwap; kind: 'in' | '
         {player.actualPoints.toFixed(1)}
         <span className="opacity-70"> (p:{player.projectedPoints.toFixed(1)})</span>
       </span>
+      {isEspnFallback ? (
+        <span
+          title="Projection backfilled from ESPN historical pre-game data (Sleeper archive returned 0.0)"
+          className="rounded border border-sky-300 bg-sky-50 px-1 py-0 font-mono text-[9px] font-bold text-sky-800"
+        >
+          ESPN
+        </span>
+      ) : null}
     </span>
   );
 }
