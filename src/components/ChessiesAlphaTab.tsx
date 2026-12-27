@@ -1057,8 +1057,8 @@ export function ChessiesAlphaTab({
                   <th className="px-2 py-2 text-right font-semibold">Sleeper Opt</th>
                   <th className="px-2 py-2 text-right font-semibold">Alpha</th>
                   <th className="px-2 py-2 text-right font-semibold">Cumul.</th>
-                  <th className="px-2 py-2 font-semibold">Started Over Sleeper</th>
-                  <th className="px-2 py-2 font-semibold">Benched vs. Sleeper</th>
+                  <th className="px-2 py-2 font-semibold">Started</th>
+                  <th className="px-2 py-2 font-semibold">Benched</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#efe6d2]">
@@ -1140,7 +1140,7 @@ export function ChessiesAlphaTab({
                           ))}
                         </div>
                       ) : (
-                        <span className="text-[11px] text-[#9c9282]">Followed Sleeper</span>
+                        <span className="text-[11px] text-[#9c9282]">Chalk picks</span>
                       )}
                     </td>
                     <td className="px-2 py-2">
