@@ -77,6 +77,7 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://zhakqqfanwowhqaxsors.supabase.co
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
           if [ -n "${{ steps.resolve.outputs.week }}" ]; then
             npm run harvest:sleeper -- --mode "${{ steps.resolve.outputs.mode }}" --week "${{ steps.resolve.outputs.week }}" --delay-ms 350

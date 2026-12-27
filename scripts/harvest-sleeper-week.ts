@@ -13,10 +13,13 @@
  *   --week <number>    : Override week number instead of auto-detecting from /v1/state/nfl
  *   --delay-ms <ms>    : Polite rate-limit spacing (default: 350ms)
  */
+import crypto from 'node:crypto';
+import { sendIngestionFailureAlert } from '../src/lib/ingest';
 import {
   harvestWeeklyProjections,
   harvestWeeklyScores,
 } from '../src/lib/sleeper-history';
+import { getSupabaseAdminClient } from '../src/lib/supabase';
 
 function parseArgs(argv: string[]) {
   let mode: 'projections' | 'scores' = 'projections';
@@ -42,24 +45,62 @@ function parseArgs(argv: string[]) {
 
 async function main() {
   const { mode, weekOverride, delayMs } = parseArgs(process.argv.slice(2));
+  const ghaRunId = process.env.GITHUB_RUN_ID;
+  const ghaAttempt = process.env.GITHUB_RUN_ATTEMPT ?? '1';
+  const executionId = ghaRunId
+    ? `weekly-${mode}-${ghaRunId}-${ghaAttempt}`
+    : `weekly-${mode}-manual-${crypto.randomUUID()}`;
+  const source: 'schedule' | 'manual' =
+    process.env.GITHUB_EVENT_NAME === 'schedule' ? 'schedule' : 'manual';
+
   console.log(
-    `[harvest:sleeper] starting mode=${mode} weekOverride=${weekOverride ?? 'auto'} delayMs=${delayMs}`
+    `[harvest:sleeper] starting execution=${executionId} mode=${mode} weekOverride=${weekOverride ?? 'auto'} delayMs=${delayMs}`
   );
 
-  if (mode === 'projections') {
-    const res = await harvestWeeklyProjections({
-      weekOverride,
-      delayMs,
-      onProgress: (m) => console.log(m),
-    });
-    console.log('[harvest:sleeper] projections result:', res);
-  } else {
-    const res = await harvestWeeklyScores({
-      weekOverride,
-      delayMs,
-      onProgress: (m) => console.log(m),
-    });
-    console.log('[harvest:sleeper] scores result:', res);
+  try {
+    if (mode === 'projections') {
+      const res = await harvestWeeklyProjections({
+        weekOverride,
+        delayMs,
+        onProgress: (m) => console.log(m),
+      });
+      console.log('[harvest:sleeper] projections result:', res);
+    } else {
+      const res = await harvestWeeklyScores({
+        weekOverride,
+        delayMs,
+        onProgress: (m) => console.log(m),
+      });
+      console.log('[harvest:sleeper] scores result:', res);
+    }
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const message = `Weekly Sleeper ${mode} harvest failed: ${rawMsg}`;
+    console.error(`::error::${message}`);
+
+    // Log failure into ingestion_runs so /api/health and the dashboard banner surface it
+    try {
+      const supabase = getSupabaseAdminClient();
+      const nowIso = new Date().toISOString();
+      await supabase.from('ingestion_runs').upsert(
+        {
+          execution_id: executionId,
+          source,
+          status: 'failed',
+          leagues_processed: 0,
+          snapshots_inserted: 0,
+          error_message: message,
+          started_at: nowIso,
+          finished_at: nowIso,
+        },
+        { onConflict: 'execution_id' }
+      );
+    } catch (dbErr) {
+      console.error('[harvest:sleeper] Failed logging failure to ingestion_runs:', dbErr);
+    }
+
+    await sendIngestionFailureAlert(message, executionId, source);
+    throw err;
   }
 }
 

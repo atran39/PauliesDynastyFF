@@ -1338,7 +1338,7 @@ export async function runScheduledIngestion(
     if (leaguesErr) throw new Error(leaguesErr.message);
 
     let leagues = (activeLeagues ?? []) as League[];
-    const rolloverIssues: string[] = [];
+    const stepErrors: string[] = [];
 
     // 1. Auto-discover any renewed Sleeper league for next season (e.g. 2026 -> 2027)
     try {
@@ -1353,11 +1353,13 @@ export async function runScheduledIngestion(
         metric('ingestion.league_rollover', rollover.discovered.length, { outcome: 'success' });
       }
       if (rollover.issues.length > 0) {
-        rolloverIssues.push(...rollover.issues);
+        metric('ingestion.league_rollover', rollover.issues.length, { outcome: 'error' });
+        stepErrors.push(...rollover.issues.map((i) => `League rollover: ${i}`));
       }
     } catch (rolloverErr) {
       const msg = rolloverErr instanceof Error ? rolloverErr.message : String(rolloverErr);
-      rolloverIssues.push(`Unexpected league rollover error: ${msg}`);
+      metric('ingestion.league_rollover', 1, { outcome: 'error' });
+      stepErrors.push(`League rollover error: ${msg}`);
     }
 
     const capturedAt = new Date().toISOString();
@@ -1372,11 +1374,13 @@ export async function runScheduledIngestion(
       try {
         sleeperTeamsUpdated += await syncSleeperProductionForLeague(league);
       } catch (sleeperErr) {
+        const msg = sleeperErr instanceof Error ? sleeperErr.message : String(sleeperErr);
         console.error(
-          `Non-fatal Sleeper production sync error for league ${league.sleeper_league_id}:`,
+          `Sleeper production sync error for league ${league.sleeper_league_id}:`,
           sleeperErr
         );
         metric('ingestion.sleeper_sync', 1, { outcome: 'error' });
+        stepErrors.push(`Sleeper production (${league.sleeper_league_id}): ${msg}`);
       }
 
       leaguesProcessed += 1;
@@ -1393,8 +1397,10 @@ export async function runScheduledIngestion(
       tradesRepriced = await refreshSleeperTradesCurrentValues(fcMaps, resolvedPicks);
       metric('ingestion.trades_synced', newTradesInserted, { outcome: 'success' });
     } catch (tradeErr) {
-      console.error('Non-fatal Sleeper trade sync/re-valuation error:', tradeErr);
+      const msg = tradeErr instanceof Error ? tradeErr.message : String(tradeErr);
+      console.error('Sleeper trade sync/re-valuation error:', tradeErr);
       metric('ingestion.trades_synced', 1, { outcome: 'error' });
+      stepErrors.push(`Sleeper trades sync: ${msg}`);
     }
 
     // 3. Incrementally advance player_tenures for any newly ingested snapshots
@@ -1402,18 +1408,19 @@ export async function runScheduledIngestion(
       tenuresUpserted = await syncPlayerTenures();
       metric('ingestion.tenures_synced', tenuresUpserted, { outcome: 'success' });
     } catch (tenureErr) {
-      console.error('Non-fatal player_tenures sync error:', tenureErr);
+      const msg = tenureErr instanceof Error ? tenureErr.message : String(tenureErr);
+      console.error('player_tenures sync error:', tenureErr);
       metric('ingestion.tenures_synced', 1, { outcome: 'error' });
+      stepErrors.push(`Player tenures sync: ${msg}`);
     }
 
-    // 4. If league rollover discovery failed or stalled, alert across all channels
+    // 4. If any rollover or secondary sync step failed, alert across all channels
     //    (webhook + ingestion_runs/health banner + non-zero GitHub Actions failure)
-    //    AFTER today's normal snapshot & trade/tenure sync has already been saved.
-    if (rolloverIssues.length > 0) {
-      metric('ingestion.league_rollover', rolloverIssues.length, { outcome: 'error' });
-      const rolloverMessage = `League rollover discovery failed: ${rolloverIssues.join(' | ')}`;
-      console.error(`::error::${rolloverMessage}`);
-      throw new Error(rolloverMessage);
+    //    AFTER today's primary snapshot has already been saved.
+    if (stepErrors.length > 0) {
+      const combinedMessage = `Daily ingest partial failure (${stepErrors.length}): ${stepErrors.join(' | ')}`;
+      console.error(`::error::${combinedMessage}`);
+      throw new Error(combinedMessage);
     }
 
     if (runRow?.id) {

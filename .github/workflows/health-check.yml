@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check production /api/health endpoint
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
           BODY=$(curl -sS -w "\n%{http_code}" https://paulies-dynasty-ff.vercel.app/api/health)
           STATUS=$(echo "$BODY" | tail -n1)
@@ -19,5 +21,17 @@ jobs:
           echo "$PAYLOAD"
           if [ "$STATUS" -ne 200 ]; then
             echo "::error::Production ingestion health check failed (HTTP $STATUS): $PAYLOAD"
+            if [ -n "$ALERT_WEBHOOK_URL" ]; then
+              MSG="⚠️ Paulie's Dynasty FF nightly health check failed (HTTP ${STATUS}): ${PAYLOAD}" \
+              node -e '
+                const url = process.env.ALERT_WEBHOOK_URL;
+                const text = process.env.MSG;
+                fetch(url, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ text, content: text, source: "health-check", timestamp: new Date().toISOString() }),
+                }).catch((e) => console.error("Webhook alert failed:", e));
+              ' || true
+            fi
             exit 1
           fi
