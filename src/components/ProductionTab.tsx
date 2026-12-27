@@ -491,7 +491,7 @@ export function ProductionTab({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs lg:justify-end">
               {overviewViz === 'pies' ? (
                 <div className="inline-flex rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5">
                   <button
@@ -948,7 +948,7 @@ export function ProductionTab({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs lg:justify-end">
               <select
                 aria-label="Filter player production by team"
                 value={activeOwner}
@@ -1414,7 +1414,7 @@ export function ProductionTab({
                   trendline = TD efficiency; below = positive TD regression candidate
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
                 {regression ? (
                   <div className="rounded-lg border border-[#dfd2b8] bg-[#f4ede0] px-3 py-1.5 font-mono text-xs text-[#3b352c]">
                     R² = {regression.rSquared.toFixed(3)} · {(regression.slope * 1000).toFixed(2)}{' '}

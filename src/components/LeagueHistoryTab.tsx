@@ -295,7 +295,7 @@ export function LeagueHistoryTab({
               {leagueHistory.seasons.length === 1 ? '' : 's'}.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:justify-end">
             <span className="rounded-full border border-[#d6be88] bg-[#fffdf9] px-3 py-1 font-mono font-semibold text-[#645b4e]">
               {leagueHistory.seasons[leagueHistory.seasons.length - 1]?.season}–
               {leagueHistory.seasons[0]?.season} Archive
@@ -417,7 +417,7 @@ export function LeagueHistoryTab({
               manager to open their roster
             </p>
           </div>
-          <div className="inline-flex shrink-0 rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs">
+          <div className="inline-flex shrink-0 self-center rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs sm:self-auto">
             <button
               type="button"
               onClick={() => setRecordBasis('overall')}
@@ -654,7 +654,7 @@ export function LeagueHistoryTab({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
               {selectedSeason === 'all' && leagueHistory.seasons.length > 1 ? (
                 <div className="inline-flex rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs">
                   {leagueHistory.seasons.map((s) => (
@@ -810,7 +810,7 @@ export function LeagueHistoryTab({
               points for/against
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
             <select
               aria-label="Spotlight rivalries for manager"
               value={activeRivalryOwner}
@@ -1099,7 +1099,7 @@ export function LeagueHistoryTab({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs lg:justify-end">
               <div className="inline-flex rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5">
                 {leagueHistory.drafts.map((d) => (
                   <button

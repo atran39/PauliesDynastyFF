@@ -168,7 +168,7 @@ export function DashboardFrame({
           </Link>
 
           {/* Season Switcher */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-center gap-2.5 lg:justify-end">
             {isPending ? (
               <span
                 role="status"

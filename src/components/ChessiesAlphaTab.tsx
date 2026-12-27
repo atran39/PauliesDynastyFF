@@ -415,7 +415,7 @@ export function ChessiesAlphaTab({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
             {/* Week Scope Toggle (Playoffs excluded by default) */}
             <div className="inline-flex rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs">
               {(
@@ -626,7 +626,7 @@ export function ChessiesAlphaTab({
               followed Sleeper&apos;s projection. Click manager chips to isolate lines.
             </p>
           </div>
-          <div className="inline-flex rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs">
+          <div className="inline-flex self-center rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs sm:self-auto">
             <button
               type="button"
               onClick={() => setChartMode('cumulative')}
@@ -1038,7 +1038,7 @@ export function ChessiesAlphaTab({
             <select
               value={activeOwner}
               onChange={(e) => setSpotlightOwner(e.target.value)}
-              className="max-w-full rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none"
+              className="max-w-full self-center rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#1c1915] focus:border-[#9e1f2e] focus:outline-none sm:self-auto"
             >
               {teams.map((t) => (
                 <option key={t.owner} value={t.owner}>

@@ -446,7 +446,7 @@ export function AttributionTab({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
               <select
                 aria-label="Select team to spotlight"
                 value={activeOwner}
@@ -664,7 +664,7 @@ export function AttributionTab({
                   : 'Shown as raw cumulative dynasty value change'}
               </p>
             </div>
-            <div className="inline-flex shrink-0 rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs">
+            <div className="inline-flex shrink-0 self-center rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs sm:self-auto">
               <button
                 type="button"
                 onClick={() => setBasis('relative')}

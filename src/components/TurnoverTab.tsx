@@ -392,7 +392,7 @@ export function TurnoverTab({
                   : 'Share of Day-1 dynasty value belonging to players no longer on the roster'}
               </p>
             </div>
-            <div className="inline-flex shrink-0 rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-[11px]">
+            <div className="inline-flex shrink-0 self-center rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-[11px] sm:self-auto">
               {(
                 [
                   { id: 'raw_vs_prod', label: 'Raw vs Prod' },
@@ -632,7 +632,7 @@ export function TurnoverTab({
               {formatFullDate(report.latestDate)}
             </p>
           </div>
-          <div className="inline-flex rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs">
+          <div className="inline-flex self-center rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs sm:self-auto">
             {(
               [
                 { id: 'rawReplaced', label: 'Raw Players %' },
@@ -951,7 +951,7 @@ export function TurnoverTab({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
               <select
                 aria-label="Inspect team ship"
                 value={activeOwner}

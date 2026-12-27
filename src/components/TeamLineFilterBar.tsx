@@ -53,8 +53,8 @@ export function TeamLineFilterBar({
 
   return (
     <div className={className}>
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+      <div className="mb-2.5 flex flex-wrap items-center justify-center gap-2 text-xs sm:justify-between">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-2 sm:justify-start">
           <label className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-[#645b4e]">
             <span className="shrink-0 font-medium">Focus:</span>
             <select
@@ -89,7 +89,7 @@ export function TeamLineFilterBar({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-end">
           <button
             type="button"
             onClick={selectAll}
@@ -119,7 +119,7 @@ export function TeamLineFilterBar({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap justify-center gap-1.5 sm:justify-start">
         {owners.map((owner) => {
           const active = selectedOwners.has(owner);
           const isSolo = soloedOwner === owner;

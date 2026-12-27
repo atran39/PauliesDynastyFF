@@ -179,7 +179,7 @@ export function TrendsTab({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
             {/* Dynasty / Redraft Toggle */}
             <div className="inline-flex rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-xs">
               {(['dynasty', 'redraft'] as const).map((m) => (
@@ -226,7 +226,7 @@ export function TrendsTab({
         </div>
 
         {/* Mode Selector Pills */}
-        <div className="mt-4 flex flex-wrap gap-1.5">
+        <div className="mt-4 flex flex-wrap justify-center gap-1.5 sm:justify-start">
           {MODE_OPTIONS.map((opt) => (
             <button
               key={opt.id}

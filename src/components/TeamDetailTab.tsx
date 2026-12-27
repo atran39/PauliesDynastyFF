@@ -198,7 +198,7 @@ export function TeamDetailTab({
   return (
     <div className="space-y-6">
       {/* Team Selector Pills */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap justify-center gap-1.5 sm:justify-start">
         {[...latestTeamSnapshots]
           .sort((a, b) => a.dynasty_overall_rank - b.dynasty_overall_rank)
           .map((t) => {
@@ -366,7 +366,7 @@ export function TeamDetailTab({
                 Starters ({starters.length}) & Bench / Draft Picks ({benchAndPicks.length})
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:justify-end">
               <div className="relative">
                 <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-[#787062]" />
                 <input
@@ -393,7 +393,7 @@ export function TeamDetailTab({
             </div>
           </div>
 
-          <div className="mb-4 flex flex-wrap gap-1">
+          <div className="mb-4 flex flex-wrap justify-center gap-1 sm:justify-start">
             {['ALL', 'QB', 'RB', 'WR', 'TE', 'PICK'].map((pos) => (
               <button
                 key={pos}
@@ -440,7 +440,7 @@ export function TeamDetailTab({
               <p className="text-xs text-[#645b4e]">Highest-valued unrostered players</p>
             </div>
           </div>
-          <div className="mb-3 flex flex-wrap gap-1">
+          <div className="mb-3 flex flex-wrap justify-center gap-1 sm:justify-start">
             {['ALL', 'QB', 'RB', 'WR', 'TE'].map((pos) => (
               <button
                 key={pos}

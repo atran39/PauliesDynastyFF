@@ -255,7 +255,7 @@ export function TenuresTradeTab({
                       : 'Includes players, future draft picks, and resolved 2026 rookies'}
                   </p>
                 </div>
-                <div className="inline-flex shrink-0 rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-[11px]">
+                <div className="inline-flex shrink-0 self-center rounded-lg border border-[#dfd2b8] bg-[#f4ede0] p-0.5 text-[11px] sm:self-auto">
                   {(
                     [
                       { id: 'sell_buy', label: 'Sell vs Buy' },
@@ -499,7 +499,7 @@ export function TenuresTradeTab({
                   Side-by-side breakdown of every player, future pick, and resolved 2026 rookie
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:justify-end">
                 <select
                   aria-label="Filter trade ledger by manager"
                   value={ledgerOwner}
@@ -897,7 +897,7 @@ export function TenuresTradeTab({
               Value created or lost while a player stayed continuously with one owner
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs sm:justify-end">
             <select
               value={ownerFilter}
               onChange={(e) => setOwnerFilter(e.target.value)}
