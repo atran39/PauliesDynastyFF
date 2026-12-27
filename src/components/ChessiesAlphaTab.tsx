@@ -736,66 +736,69 @@ export function ChessiesAlphaTab({
 
       {/* Season Totals Bar Chart + Leaderboard */}
       <section className="grid gap-6 lg:grid-cols-5">
-        <div className="min-w-0 rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5 lg:col-span-2">
+        <div className="flex min-w-0 flex-col rounded-2xl border border-[#dfd2b8] bg-[#fffdf9] p-3.5 shadow-sm shadow-[#3d2e17]/5 sm:p-5 lg:col-span-2">
           <h3 className="font-serif text-base font-bold text-[#1c1915]">
             Total CHESSIE&apos;s Alpha by Manager
           </h3>
           <p className="mt-0.5 text-xs text-[#645b4e]">
             Net points gained (+) or lost (−) vs. Sleeper&apos;s projected-optimal lineup.
           </p>
-          <div className="mt-4 h-[320px] w-full min-w-0 overflow-hidden sm:h-[360px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={barData}
-                layout="vertical"
-                margin={
-                  isMobile
-                    ? { top: 4, right: 10, left: 0, bottom: 4 }
-                    : { top: 4, right: 16, left: 6, bottom: 4 }
-                }
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" horizontal={false} />
-                <XAxis
-                  type="number"
-                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
-                  stroke="#cbbba0"
-                  tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="owner"
-                  width={isMobile ? 76 : 104}
-                  tick={{ fontSize: isMobile ? 10 : 11, fill: '#1c1915', fontWeight: 500 }}
-                  tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
-                  stroke="#cbbba0"
-                />
-                <ReferenceLine x={0} stroke="#1c1915" strokeWidth={1.25} />
-                <Tooltip
-                  allowEscapeViewBox={{ x: false, y: false }}
-                  contentStyle={{
-                    backgroundColor: '#fffdf9',
-                    borderColor: '#d7c9ae',
-                    borderRadius: 12,
-                    fontSize: 12,
-                  }}
-                  formatter={(value: unknown) => [
-                    `${formatAlpha(Number(value ?? 0))} pts`,
-                    "CHESSIE's Alpha",
-                  ]}
-                />
-                <Bar dataKey="totalAlpha" radius={[4, 4, 4, 4]}>
-                  {barData.map((entry) => (
-                    <Cell
-                      key={entry.owner}
-                      fill={entry.totalAlpha >= 0 ? '#146c43' : '#a61c2b'}
-                      fillOpacity={entry.owner === activeOwner ? 1 : 0.8}
-                      className="cursor-pointer"
-                      onClick={() => setSpotlightOwner(entry.owner)}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="relative mt-4 min-h-[340px] w-full min-w-0 flex-1 overflow-hidden">
+            <div className="absolute inset-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={barData}
+                  layout="vertical"
+                  barCategoryGap="24%"
+                  margin={
+                    isMobile
+                      ? { top: 4, right: 10, left: 0, bottom: 4 }
+                      : { top: 4, right: 16, left: 6, bottom: 4 }
+                  }
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" horizontal={false} />
+                  <XAxis
+                    type="number"
+                    tick={{ fontSize: isMobile ? 10 : 11, fill: '#645b4e' }}
+                    stroke="#cbbba0"
+                    tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="owner"
+                    width={isMobile ? 76 : 104}
+                    tick={{ fontSize: isMobile ? 10 : 11, fill: '#1c1915', fontWeight: 500 }}
+                    tickFormatter={(v) => (isMobile ? truncateChartLabel(String(v), 10) : String(v))}
+                    stroke="#cbbba0"
+                  />
+                  <ReferenceLine x={0} stroke="#1c1915" strokeWidth={1.25} />
+                  <Tooltip
+                    allowEscapeViewBox={{ x: false, y: false }}
+                    contentStyle={{
+                      backgroundColor: '#fffdf9',
+                      borderColor: '#d7c9ae',
+                      borderRadius: 12,
+                      fontSize: 12,
+                    }}
+                    formatter={(value: unknown) => [
+                      `${formatAlpha(Number(value ?? 0))} pts`,
+                      "CHESSIE's Alpha",
+                    ]}
+                  />
+                  <Bar dataKey="totalAlpha" maxBarSize={24} radius={[4, 4, 4, 4]}>
+                    {barData.map((entry) => (
+                      <Cell
+                        key={entry.owner}
+                        fill={entry.totalAlpha >= 0 ? '#146c43' : '#a61c2b'}
+                        fillOpacity={entry.owner === activeOwner ? 1 : 0.8}
+                        className="cursor-pointer"
+                        onClick={() => setSpotlightOwner(entry.owner)}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
 
