@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
 import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
@@ -32,7 +31,6 @@ import {
   formatShortDate,
   formatValue,
 } from '@/lib/format';
-import { buildSeasonHref } from '@/lib/navigation';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   RosterTurnoverPayload,
@@ -110,7 +108,6 @@ export function TurnoverTab({
   selectedSeason,
   onSelectTeam: onSelectTeamProp,
 }: TurnoverTabProps) {
-  const router = useRouter();
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
   const colorMap = useMemo(
@@ -125,18 +122,6 @@ export function TurnoverTab({
       : rosterTurnover.season
         ? 'season'
         : 'allTime';
-
-  const setBaselineScope = useCallback(
-    (next: BaselineScope) => {
-      if (next === 'allTime') {
-        router.push(buildSeasonHref('/turnover', 'all'));
-      } else {
-        const targetSeason = rosterTurnover.season?.baselineSeason;
-        router.push(buildSeasonHref('/turnover', targetSeason));
-      }
-    },
-    [router, rosterTurnover.season?.baselineSeason]
-  );
   const [barMetric, setBarMetric] = usePersistedState<BarMetricMode>(
     'turnover:barMetric',
     'raw_vs_prod'
@@ -290,33 +275,11 @@ export function TurnoverTab({
             </p>
           </div>
 
-          {rosterTurnover.allTime && rosterTurnover.season ? (
-            <div className="inline-flex shrink-0 rounded-xl border border-[#d7c9ae] bg-[#fffdf9] p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setBaselineScope('allTime')}
-                className={`rounded-lg px-3 py-1.5 font-medium transition ${
-                  baselineScope === 'allTime'
-                    ? 'bg-[#9e1f2e] text-[#fffdf9] shadow-xs'
-                    : 'text-[#645b4e] hover:text-[#1c1915]'
-                }`}
-              >
-                All-Time ({formatShortDate(rosterTurnover.allTime.baselineDate)})
-              </button>
-              <button
-                type="button"
-                onClick={() => setBaselineScope('season')}
-                className={`rounded-lg px-3 py-1.5 font-medium transition ${
-                  baselineScope === 'season'
-                    ? 'bg-[#9e1f2e] text-[#fffdf9] shadow-xs'
-                    : 'text-[#645b4e] hover:text-[#1c1915]'
-                }`}
-              >
-                {rosterTurnover.season.baselineSeason} Season (
-                {formatShortDate(rosterTurnover.season.baselineDate)})
-              </button>
-            </div>
-          ) : null}
+          <div className="shrink-0 rounded-xl border border-[#d7c9ae] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#4f4638]">
+            {baselineScope === 'allTime'
+              ? `All Seasons · ${formatShortDate(report.baselineDate)} – ${formatShortDate(report.latestDate)}`
+              : `${report.baselineSeason} Season · ${formatShortDate(report.baselineDate)} – ${formatShortDate(report.latestDate)}`}
+          </div>
         </div>
       </section>
 

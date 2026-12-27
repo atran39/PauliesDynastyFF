@@ -469,13 +469,27 @@ const getCachedTurnoverPayload = unstable_cache(
     const allSnapshots = (allSnapshotsRes.data ?? []) as TurnoverSnapshotRef[];
     const checkpointIdSet = new Set<number>();
     const firstByLeague = new Map<number, number>();
+    const firstInSeasonByLeague = new Map<number, number>();
     const lastByLeagueMonth = new Map<string, number>();
+
+    const seasonByLeagueId = new Map<number, number>(
+      chrome.leagues.map((l) => [l.id, l.season])
+    );
 
     for (const s of allSnapshots) {
       if (!firstByLeague.has(s.league_id)) firstByLeague.set(s.league_id, s.id);
+      const leagueSeason = seasonByLeagueId.get(s.league_id);
+      if (
+        leagueSeason !== undefined &&
+        !firstInSeasonByLeague.has(s.league_id) &&
+        s.snapshot_date >= `${leagueSeason}-09-01`
+      ) {
+        firstInSeasonByLeague.set(s.league_id, s.id);
+      }
       lastByLeagueMonth.set(`${s.league_id}:${s.snapshot_date.slice(0, 7)}`, s.id);
     }
     for (const id of firstByLeague.values()) checkpointIdSet.add(id);
+    for (const id of firstInSeasonByLeague.values()) checkpointIdSet.add(id);
     for (const id of lastByLeagueMonth.values()) checkpointIdSet.add(id);
     if (chrome.latestSnapshot) checkpointIdSet.add(chrome.latestSnapshot.id);
 
@@ -517,9 +531,17 @@ const getCachedTurnoverPayload = unstable_cache(
 
     const activeTargetLeague =
       chrome.leagues.find((l) => l.id === chrome.latestLeagueId) ?? latestLeague ?? null;
-    const seasonCheckpoints = activeTargetLeague
+    // Align single-season turnover to NFL season kickoff (Sep 1+), falling back to
+    // league creation during the offseason before September snapshots exist.
+    const kickoffCutoff = activeTargetLeague ? `${activeTargetLeague.season}-09-01` : null;
+    const allLeagueCheckpoints = activeTargetLeague
       ? checkpointSnapshots.filter((s) => s.league_id === activeTargetLeague.id)
       : [];
+    const inSeasonCheckpoints =
+      kickoffCutoff && allLeagueCheckpoints.some((s) => s.snapshot_date >= kickoffCutoff)
+        ? allLeagueCheckpoints.filter((s) => s.snapshot_date >= kickoffCutoff)
+        : allLeagueCheckpoints;
+    const seasonCheckpoints = inSeasonCheckpoints;
     const seasonCheckpointIdSet = new Set(seasonCheckpoints.map((s) => s.id));
     const season =
       activeTargetLeague && seasonCheckpoints.length > 0
@@ -537,7 +559,7 @@ const getCachedTurnoverPayload = unstable_cache(
 
     return { allTime, season };
   },
-  ['dashboard-turnover-v1'],
+  ['dashboard-turnover-v2'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TURNOVER],

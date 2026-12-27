@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
@@ -40,7 +39,6 @@ import {
   type ManagerOverrideBiasEntry,
 } from '@/lib/chessies-alpha';
 import { buildOwnerColorMap } from '@/lib/colors';
-import { buildSeasonHref } from '@/lib/navigation';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   ChessiesAlphaPayload,
@@ -218,7 +216,6 @@ export function ChessiesAlphaTab({
   selectedSeason,
   onSelectTeam: onSelectTeamProp,
 }: ChessiesAlphaTabProps) {
-  const router = useRouter();
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
   const colorMap = useMemo(
@@ -232,14 +229,6 @@ export function ChessiesAlphaTab({
       : typeof selectedSeason === 'number' && selectedSeason in chessiesAlpha.bySeason
         ? selectedSeason
         : (chessiesAlpha.seasons[0] ?? 'allTime');
-
-  const setSeasonScope = useCallback(
-    (next: SeasonScope) => {
-      const nextParam = next === 'allTime' ? 'all' : next;
-      router.push(buildSeasonHref('/chessies-alpha', nextParam));
-    },
-    [router]
-  );
   const [weekScope, setWeekScope] = usePersistedState<WeekScope>('chessie:weekScope', 'all');
   const [chartMode, setChartMode] = usePersistedState<ChartMode>('chessie:chartMode', 'cumulative');
   const [showRickIntro, setShowRickIntro] = usePersistedState<boolean>('chessie:showRickIntro', true);
@@ -419,37 +408,6 @@ export function ChessiesAlphaTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Season Switcher */}
-            <div className="inline-flex rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs">
-              {chessiesAlpha.seasons.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setSeasonScope(s)}
-                  className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                    seasonScope === s
-                      ? 'bg-[#9e1f2e] text-white shadow-xs'
-                      : 'text-[#645b4e] hover:text-[#1c1915]'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-              {chessiesAlpha.seasons.length > 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setSeasonScope('allTime')}
-                  className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                    seasonScope === 'allTime'
-                      ? 'bg-[#9e1f2e] text-white shadow-xs'
-                      : 'text-[#645b4e] hover:text-[#1c1915]'
-                  }`}
-                >
-                  All-Time
-                </button>
-              ) : null}
-            </div>
-
             {/* Week Scope Toggle */}
             <div className="inline-flex rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs">
               {(
