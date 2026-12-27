@@ -141,6 +141,32 @@ export interface DailyAttributionRow {
   reported_value_change: number;
 }
 
+export interface AttributionMoveAsset {
+  name: string;
+  position: string;
+  nflTeam: string | null;
+  value: number;
+}
+
+export interface AttributionMatchedTrade {
+  transactionId: string;
+  tradeDate: string;
+  partners: string[];
+  received: string[];
+  sent: string[];
+}
+
+export interface AttributionMoveDayDetail {
+  snapshotId: number;
+  snapshotDate: string;
+  prevSnapshotDate: string | null;
+  owner: string;
+  kind: 'trade' | 'rookie_draft' | 'waiver_add' | 'drop' | 'roster_move';
+  added: AttributionMoveAsset[];
+  departed: AttributionMoveAsset[];
+  matchedTrades: AttributionMatchedTrade[];
+}
+
 export interface PlayerTenureRow {
   id?: number;
   player_id: number;

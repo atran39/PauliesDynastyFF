@@ -1,4 +1,7 @@
 import type {
+  AttributionMatchedTrade,
+  AttributionMoveAsset,
+  AttributionMoveDayDetail,
   CombinedTradeAlphaLeader,
   CumulativeAttributionPoint,
   DailyAttributionRow,
@@ -342,6 +345,152 @@ export function getTopRosterMoveDays(
     )
     .sort((a, b) => Math.abs(b.net_roster_change) - Math.abs(a.net_roster_change))
     .slice(0, limit);
+}
+
+export interface AttributionSnapshotAssetInput {
+  snapshot_id: number;
+  owner: string;
+  player_id: number;
+  occurrence: number;
+  dynasty_value: number;
+  name: string;
+  position: string;
+  nfl_team: string | null;
+}
+
+function normalizeAssetName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Diff snapshot asset lists for each top move day and correlate with Sleeper trade
+ * records so the Attribution tab can explain the exact trades, draft picks, and
+ * waiver moves behind every big single-day move swing.
+ */
+export function buildAttributionMoveDetails(params: {
+  moveDays: DailyAttributionRow[];
+  prevSnapshotByCurrId: Map<number, { id: number; snapshot_date: string }>;
+  snapshotAssets: AttributionSnapshotAssetInput[];
+  trades: SleeperTradeRecord[];
+}): Record<string, AttributionMoveDayDetail> {
+  const { moveDays, prevSnapshotByCurrId, snapshotAssets, trades } = params;
+
+  // Index assets by `${snapshot_id}:${owner}` -> Map<`${player_id}#${occurrence}`, AttributionMoveAsset>
+  const assetsBySnapOwner = new Map<string, Map<string, AttributionMoveAsset>>();
+  for (const a of snapshotAssets) {
+    const bucketKey = `${a.snapshot_id}:${a.owner}`;
+    let map = assetsBySnapOwner.get(bucketKey);
+    if (!map) {
+      map = new Map<string, AttributionMoveAsset>();
+      assetsBySnapOwner.set(bucketKey, map);
+    }
+    map.set(`${a.player_id}#${a.occurrence}`, {
+      name: a.name,
+      position: a.position || '—',
+      nflTeam: a.nfl_team ?? null,
+      value: Math.round(Number(a.dynasty_value ?? 0)),
+    });
+  }
+
+  const result: Record<string, AttributionMoveDayDetail> = {};
+
+  for (const day of moveDays) {
+    const key = `${day.owner}:${day.snapshot_id}`;
+    if (result[key]) continue;
+
+    const prevSnap = prevSnapshotByCurrId.get(day.snapshot_id) ?? null;
+    const currAssets = assetsBySnapOwner.get(`${day.snapshot_id}:${day.owner}`);
+    const prevAssets = prevSnap
+      ? assetsBySnapOwner.get(`${prevSnap.id}:${day.owner}`)
+      : undefined;
+
+    const added: AttributionMoveAsset[] = [];
+    const departed: AttributionMoveAsset[] = [];
+
+    if (currAssets && prevAssets) {
+      for (const [assetKey, asset] of currAssets.entries()) {
+        if (!prevAssets.has(assetKey)) {
+          added.push(asset);
+        }
+      }
+      for (const [assetKey, asset] of prevAssets.entries()) {
+        if (!currAssets.has(assetKey)) {
+          departed.push(asset);
+        }
+      }
+    }
+
+    added.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+    departed.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+
+    const addedNames = new Set(added.map((a) => normalizeAssetName(a.name)));
+    const departedNames = new Set(departed.map((a) => normalizeAssetName(a.name)));
+
+    // Match Sleeper trades involving this owner in the snapshot capture window
+    const matchedTrades: AttributionMatchedTrade[] = [];
+    const prevDate = prevSnap?.snapshot_date ?? null;
+    for (const tr of trades) {
+      const ownerSide = tr.sides.find((s) => s.owner === day.owner);
+      if (!ownerSide) continue;
+
+      const trDate = tr.trade_date;
+      const strictlyInWindow =
+        prevDate !== null
+          ? trDate > prevDate && trDate <= day.snapshot_date
+          : trDate === day.snapshot_date;
+      const onBoundaryDate = prevDate !== null && trDate === prevDate;
+
+      if (!strictlyInWindow && !onBoundaryDate) continue;
+
+      const receivedNames = ownerSide.acquired.map((a) => a.name);
+      const sentNames = ownerSide.sent.map((a) => a.name);
+
+      const hasAssetOverlap =
+        receivedNames.some((n) => addedNames.has(normalizeAssetName(n))) ||
+        sentNames.some((n) => departedNames.has(normalizeAssetName(n)));
+
+      // Boundary-date trades (e.g., trade happened after previous day's 07:00 UTC capture)
+      // require asset overlap so they aren't attributed to an adjacent non-trade waiver day
+      if (onBoundaryDate && !hasAssetOverlap) continue;
+
+      matchedTrades.push({
+        transactionId: tr.transaction_id,
+        tradeDate: tr.trade_date,
+        partners: tr.sides
+          .filter((s) => s.owner !== day.owner)
+          .map((s) => s.owner),
+        received: receivedNames,
+        sent: sentNames,
+      });
+    }
+
+    const hasDepartedPick = departed.some((a) => a.position.toUpperCase() === 'PICK');
+    const hasAddedPlayer = added.some((a) => a.position.toUpperCase() !== 'PICK');
+
+    const kind: AttributionMoveDayDetail['kind'] =
+      matchedTrades.length > 0
+        ? 'trade'
+        : hasDepartedPick && hasAddedPlayer
+          ? 'rookie_draft'
+          : added.length > 0 && departed.length === 0
+            ? 'waiver_add'
+            : departed.length > 0 && added.length === 0
+              ? 'drop'
+              : 'roster_move';
+
+    result[key] = {
+      snapshotId: day.snapshot_id,
+      snapshotDate: day.snapshot_date,
+      prevSnapshotDate: prevDate,
+      owner: day.owner,
+      kind,
+      added,
+      departed,
+      matchedTrades,
+    };
+  }
+
+  return result;
 }
 
 /**

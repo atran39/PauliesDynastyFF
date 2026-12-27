@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildAttributionMoveDetails,
   buildDailyTeamSeries,
   classifyAttributionArchetype,
   classifyShipArchetype,
@@ -770,5 +771,139 @@ describe('Ship of Theseus roster turnover', () => {
       reacquired: true,
       departedDate: '2025-11-30',
     });
+  });
+});
+
+describe('buildAttributionMoveDetails', () => {
+  it('diffs added/departed assets and classifies trades, rookie drafts, and waivers accurately', () => {
+    const moveDays: DailyAttributionRow[] = [
+      // Snap 2: Trade day (alice acquires Chase, sends Pick + WR)
+      {
+        league_id: 1,
+        snapshot_id: 2,
+        snapshot_date: '2026-10-15',
+        owner: 'alice',
+        retained_asset_repricing: 200,
+        additions_value: 9500,
+        departures_value: -5000,
+        net_roster_change: 4500,
+        reported_value_change: 4700,
+      },
+      // Snap 3: Waiver add only on next day (must NOT falsely match Oct 15 trade!)
+      {
+        league_id: 1,
+        snapshot_id: 3,
+        snapshot_date: '2026-10-16',
+        owner: 'alice',
+        retained_asset_repricing: 0,
+        additions_value: 1200,
+        departures_value: 0,
+        net_roster_change: 1200,
+        reported_value_change: 1200,
+      },
+      // Snap 4: Rookie draft day (departed PICK + added rookie player, no trade)
+      {
+        league_id: 1,
+        snapshot_id: 4,
+        snapshot_date: '2026-05-10',
+        owner: 'bob',
+        retained_asset_repricing: 0,
+        additions_value: 6200,
+        departures_value: -5800,
+        net_roster_change: 400,
+        reported_value_change: 400,
+      },
+    ];
+
+    const prevSnapshotByCurrId = new Map<number, { id: number; snapshot_date: string }>([
+      [2, { id: 1, snapshot_date: '2026-10-14' }],
+      [3, { id: 2, snapshot_date: '2026-10-15' }],
+      [4, { id: 10, snapshot_date: '2026-05-09' }],
+    ]);
+
+    const snapshotAssets = [
+      // Snap 1 (alice before trade)
+      { snapshot_id: 1, owner: 'alice', player_id: 10, occurrence: 1, dynasty_value: 5000, name: '2026 1st', position: 'PICK', nfl_team: null },
+      // Snap 2 (alice after trade)
+      { snapshot_id: 2, owner: 'alice', player_id: 20, occurrence: 1, dynasty_value: 9500, name: "Ja'Marr Chase", position: 'WR', nfl_team: 'CIN' },
+      // Snap 3 (alice adds waiver RB)
+      { snapshot_id: 3, owner: 'alice', player_id: 20, occurrence: 1, dynasty_value: 9500, name: "Ja'Marr Chase", position: 'WR', nfl_team: 'CIN' },
+      { snapshot_id: 3, owner: 'alice', player_id: 30, occurrence: 1, dynasty_value: 1200, name: 'Waiver RB', position: 'RB', nfl_team: 'PHI' },
+      // Snap 10 -> 4 (bob spends 1st round pick on rookie)
+      { snapshot_id: 10, owner: 'bob', player_id: 40, occurrence: 1, dynasty_value: 5800, name: '2026 1st', position: 'PICK', nfl_team: null },
+      { snapshot_id: 4, owner: 'bob', player_id: 41, occurrence: 1, dynasty_value: 6200, name: 'Ashton Jeanty', position: 'RB', nfl_team: 'LV' },
+    ];
+
+    const trades: SleeperTradeRecord[] = [
+      {
+        id: 1,
+        transaction_id: 'tx_100',
+        league_id: 1,
+        season: 2026,
+        week: 6,
+        traded_at: '2026-10-15T02:00:00Z',
+        trade_date: '2026-10-15',
+        roster_ids: [1, 2],
+        has_picks: true,
+        sides: [
+          {
+            roster_id: 1,
+            owner: 'alice',
+            team_name: 'Team Alice',
+            acquired: [{ kind: 'player', name: "Ja'Marr Chase", position: 'WR', valueAtTrade: 9500, valueNow: 9500, delta: 0 }],
+            sent: [{ kind: 'pick', name: '2026 1st', position: 'PICK', valueAtTrade: 5000, valueNow: 5000, delta: 0 }],
+            acquiredAtTrade: 9500,
+            sentAtTrade: 5000,
+            acquiredNow: 9500,
+            sentNow: 5000,
+            netAtTrade: 4500,
+            netNow: 4500,
+            sellAlpha: 0,
+            buyAlpha: 0,
+            netAlpha: 0,
+          },
+          {
+            roster_id: 2,
+            owner: 'bob',
+            team_name: 'Team Bob',
+            acquired: [{ kind: 'pick', name: '2026 1st', position: 'PICK', valueAtTrade: 5000, valueNow: 5000, delta: 0 }],
+            sent: [{ kind: 'player', name: "Ja'Marr Chase", position: 'WR', valueAtTrade: 9500, valueNow: 9500, delta: 0 }],
+            acquiredAtTrade: 5000,
+            sentAtTrade: 9500,
+            acquiredNow: 5000,
+            sentNow: 9500,
+            netAtTrade: -4500,
+            netNow: -4500,
+            sellAlpha: 0,
+            buyAlpha: 0,
+            netAlpha: 0,
+          },
+        ],
+      },
+    ];
+
+    const details = buildAttributionMoveDetails({
+      moveDays,
+      prevSnapshotByCurrId,
+      snapshotAssets,
+      trades,
+    });
+
+    // Trade day matched cleanly with partner & exact assets
+    expect(details['alice:2'].kind).toBe('trade');
+    expect(details['alice:2'].matchedTrades).toHaveLength(1);
+    expect(details['alice:2'].matchedTrades[0].partners).toEqual(['bob']);
+    expect(details['alice:2'].added.map((a) => a.name)).toEqual(["Ja'Marr Chase"]);
+    expect(details['alice:2'].departed.map((a) => a.name)).toEqual(['2026 1st']);
+
+    // Next-day waiver add does NOT falsely attach Oct 15 trade
+    expect(details['alice:3'].kind).toBe('waiver_add');
+    expect(details['alice:3'].matchedTrades).toHaveLength(0);
+    expect(details['alice:3'].added.map((a) => a.name)).toEqual(['Waiver RB']);
+
+    // Rookie draft pick conversion classified as rookie_draft
+    expect(details['bob:4'].kind).toBe('rookie_draft');
+    expect(details['bob:4'].added.map((a) => a.name)).toEqual(['Ashton Jeanty']);
+    expect(details['bob:4'].departed.map((a) => a.name)).toEqual(['2026 1st']);
   });
 });

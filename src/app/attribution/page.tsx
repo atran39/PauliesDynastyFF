@@ -15,12 +15,13 @@ export default async function AttributionPage({
   searchParams: Promise<{ season?: string }>;
 }) {
   const params = await searchParams;
-  const { chrome, attributionRows } = await getAttributionPageData(params.season);
+  const { chrome, attributionRows, moveDetails } = await getAttributionPageData(params.season);
 
   return (
     <DashboardFrame chrome={chrome} activeTab="attribution">
       <AttributionTab
         attributionRows={attributionRows}
+        moveDetails={moveDetails}
         teamNameByOwner={chrome.teamNameByOwner}
         owners={chrome.owners}
         selectedSeason={chrome.selectedSeason}

@@ -2,7 +2,10 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { metric } from '@vercel/functions';
 import {
+  buildAttributionMoveDetails,
   computeShipOfTheseusReport,
+  getTopRosterMoveDays,
+  type AttributionSnapshotAssetInput,
   type TurnoverCheckpointAsset,
   type TurnoverPlayerMeta,
   type TurnoverSnapshotRef,
@@ -36,6 +39,7 @@ import {
   getSupabasePublicClient,
 } from './supabase';
 import type {
+  AttributionMoveDayDetail,
   ChessiesAlphaPayload,
   DailyAttributionRow,
   DashboardChromeData,
@@ -289,29 +293,140 @@ export async function getTrendsPageData(seasonParam?: string): Promise<{
   }
 }
 
-const getCachedAttributionRows = unstable_cache(
-  async (leagueIdsKey: string): Promise<DailyAttributionRow[]> => {
+const getCachedAttributionData = unstable_cache(
+  async (
+    leagueIdsKey: string
+  ): Promise<{
+    attributionRows: DailyAttributionRow[];
+    moveDetails: Record<string, AttributionMoveDayDetail>;
+  }> => {
     const leagueIds = leagueIdsKey
       .split(',')
       .map(Number)
       .filter((n) => Number.isFinite(n));
-    if (leagueIds.length === 0) return [];
+    if (leagueIds.length === 0) {
+      return { attributionRows: [], moveDetails: {} };
+    }
 
     const supabase = getSupabasePublicClient();
-    return fetchAllRows<DailyAttributionRow>((from, to) =>
+    const [attributionRows, snapshotsRes, tradesRes] = await Promise.all([
+      fetchAllRows<DailyAttributionRow>((from, to) =>
+        supabase
+          .from('daily_value_attribution')
+          .select(
+            'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
+          )
+          .in('league_id', leagueIds)
+          .order('snapshot_date', { ascending: true })
+          .order('snapshot_id', { ascending: true })
+          .order('owner', { ascending: true })
+          .range(from, to)
+      ),
       supabase
-        .from('daily_value_attribution')
-        .select(
-          'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
-        )
-        .in('league_id', leagueIds)
+        .from('snapshots')
+        .select('id, league_id, snapshot_date, captured_at')
         .order('snapshot_date', { ascending: true })
-        .order('snapshot_id', { ascending: true })
-        .order('owner', { ascending: true })
-        .range(from, to)
+        .order('captured_at', { ascending: true })
+        .order('id', { ascending: true }),
+      supabase
+        .from('sleeper_trades')
+        .select(
+          'id, transaction_id, league_id, season, week, traded_at, trade_date, roster_ids, has_picks, sides'
+        )
+        .order('traded_at', { ascending: false }),
+    ]);
+
+    if (snapshotsRes.error) throw new Error(snapshotsRes.error.message);
+    if (tradesRes.error) throw new Error(tradesRes.error.message);
+
+    // Build latest snapshot per date to match ingest.ts's exact prior-day snapshot lookup
+    const latestSnapByDate = new Map<string, { id: number; snapshot_date: string }>();
+    for (const s of snapshotsRes.data ?? []) {
+      latestSnapByDate.set(String(s.snapshot_date), {
+        id: Number(s.id),
+        snapshot_date: String(s.snapshot_date),
+      });
+    }
+    const orderedDateSnaps = [...latestSnapByDate.values()].sort((a, b) =>
+      a.snapshot_date.localeCompare(b.snapshot_date)
     );
+
+    const uniqueOwners = Array.from(new Set(attributionRows.map((r) => r.owner)));
+    const topMoveDays: DailyAttributionRow[] = [];
+    for (const owner of uniqueOwners) {
+      topMoveDays.push(...getTopRosterMoveDays(attributionRows, owner, 6));
+    }
+
+    const prevSnapshotByCurrId = new Map<number, { id: number; snapshot_date: string }>();
+    const neededSnapIds = new Set<number>();
+    for (const day of topMoveDays) {
+      neededSnapIds.add(day.snapshot_id);
+      let prev: { id: number; snapshot_date: string } | null = null;
+      for (const ds of orderedDateSnaps) {
+        if (ds.snapshot_date < day.snapshot_date) {
+          prev = ds;
+        } else {
+          break;
+        }
+      }
+      if (prev) {
+        prevSnapshotByCurrId.set(day.snapshot_id, prev);
+        neededSnapIds.add(prev.id);
+      }
+    }
+
+    let snapshotAssets: AttributionSnapshotAssetInput[] = [];
+    if (neededSnapIds.size > 0) {
+      const snapIdList = [...neededSnapIds].sort((a, b) => a - b);
+      const rawAssets = await fetchAllRows<{
+        snapshot_id: number;
+        owner: string;
+        player_id: number;
+        occurrence: number;
+        dynasty_value: number;
+        player:
+          | { name: string; position: string; nfl_team: string | null }
+          | Array<{ name: string; position: string; nfl_team: string | null }>
+          | null;
+      }>((from, to) =>
+        supabase
+          .from('roster_assets')
+          .select(
+            'snapshot_id, owner, player_id, occurrence, dynasty_value, player:players(name, position, nfl_team)'
+          )
+          .in('snapshot_id', snapIdList)
+          .order('snapshot_id', { ascending: true })
+          .order('owner', { ascending: true })
+          .order('player_id', { ascending: true })
+          .order('occurrence', { ascending: true })
+          .range(from, to)
+      );
+
+      snapshotAssets = rawAssets.map((a) => {
+        const p = Array.isArray(a.player) ? a.player[0] ?? null : a.player;
+        return {
+          snapshot_id: Number(a.snapshot_id),
+          owner: a.owner,
+          player_id: Number(a.player_id),
+          occurrence: Number(a.occurrence),
+          dynasty_value: Number(a.dynasty_value ?? 0),
+          name: p?.name ?? `Player #${a.player_id}`,
+          position: p?.position ?? '—',
+          nfl_team: p?.nfl_team ?? null,
+        };
+      });
+    }
+
+    const moveDetails = buildAttributionMoveDetails({
+      moveDays: topMoveDays,
+      prevSnapshotByCurrId,
+      snapshotAssets,
+      trades: (tradesRes.data ?? []) as SleeperTradeRecord[],
+    });
+
+    return { attributionRows, moveDetails };
   },
-  ['dashboard-attribution-rows-v2'],
+  ['dashboard-attribution-rows-v3'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.ATTRIBUTION],
@@ -319,25 +434,26 @@ const getCachedAttributionRows = unstable_cache(
 );
 
 /**
- * Attribution subpage data (chrome + daily_value_attribution rows).
+ * Attribution subpage data (chrome + daily_value_attribution rows + top move day diffs).
  */
 export async function getAttributionPageData(seasonParam?: string): Promise<{
   chrome: DashboardChromeData;
   attributionRows: DailyAttributionRow[];
+  moveDetails: Record<string, AttributionMoveDayDetail>;
 }> {
   const startedAt = performance.now();
   const chrome = await getDashboardChrome(seasonParam);
 
   if (chrome.targetLeagueIds.length === 0) {
-    return { chrome, attributionRows: [] };
+    return { chrome, attributionRows: [], moveDetails: {} };
   }
 
   try {
     const leagueIdsKey = [...chrome.targetLeagueIds].sort((a, b) => a - b).join(',');
-    const attributionRows = await getCachedAttributionRows(leagueIdsKey);
+    const { attributionRows, moveDetails } = await getCachedAttributionData(leagueIdsKey);
 
     metric('dashboard.page.loaded', 1, { page: 'attribution', outcome: 'success' });
-    return { chrome, attributionRows };
+    return { chrome, attributionRows, moveDetails };
   } catch (error) {
     metric('dashboard.page.loaded', 1, { page: 'attribution', outcome: 'error' });
     throw error;

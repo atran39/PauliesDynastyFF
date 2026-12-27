@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { usePersistedState } from '@/lib/usePersistedState';
 import {
   CartesianGrid,
@@ -27,6 +28,7 @@ import {
   type AnimatedBarSeriesDef,
   type AnimatedDivergingBarRow,
 } from './AnimatedBarCharts';
+import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import {
   classifyAttributionArchetype,
@@ -41,13 +43,20 @@ import {
   formatDelta,
   formatFullDate,
   formatShortDate,
+  formatValue,
 } from '@/lib/format';
+import { buildSeasonHref } from '@/lib/navigation';
 import { useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
-import type { DailyAttributionRow, TeamAttributionSummary } from '@/lib/types';
+import type {
+  AttributionMoveDayDetail,
+  DailyAttributionRow,
+  TeamAttributionSummary,
+} from '@/lib/types';
 
 interface AttributionTabProps {
   attributionRows: DailyAttributionRow[];
+  moveDetails?: Record<string, AttributionMoveDayDetail>;
   teamNameByOwner: Record<string, string>;
   owners?: string[];
   colorMap?: Record<string, string>;
@@ -71,6 +80,7 @@ const ATTRIBUTION_BAR_SERIES: AnimatedBarSeriesDef[] = [
 
 export function AttributionTab({
   attributionRows,
+  moveDetails = {},
   teamNameByOwner,
   owners,
   colorMap: colorMapProp,
@@ -80,6 +90,15 @@ export function AttributionTab({
   const navigateToTeam = useNavigateToTeam(selectedSeason);
   const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
   const isMobile = useIsMobile();
+  const [expandedMoveKeys, setExpandedMoveKeys] = useState<Set<string>>(() => new Set());
+  const toggleMoveExpanded = useCallback((key: string) => {
+    setExpandedMoveKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
   const colorMap = useMemo(
     () =>
       colorMapProp ??
@@ -618,50 +637,179 @@ export function AttributionTab({
 
             {/* Biggest Single-Day Move Events */}
             <div className="min-w-0">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#3b352c]">
-                <Calendar className="h-3.5 w-3.5 text-orange-700" />
-                <span>Biggest Single-Day Move Swings</span>
+              <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium text-[#3b352c]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-orange-700" />
+                  <span>Biggest Single-Day Move Swings</span>
+                </span>
+                <span className="text-[10px] text-[#787062]">Exact trades &amp; roster moves</span>
               </div>
-              <div className="space-y-2 rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-3">
+              <div className="max-h-[340px] space-y-2 overflow-y-auto rounded-xl border border-[#e6dcc8] bg-[#faf6ee] p-3">
                 {topMoveDays.length === 0 ? (
                   <div className="py-8 text-center text-xs text-[#787062]">
                     No single-day roster moves recorded in this window.
                   </div>
                 ) : (
-                  topMoveDays.map((day) => (
-                    <div
-                      key={`${day.snapshot_id}-${day.snapshot_date}`}
-                      className="rounded-lg border border-[#e6dcc8] bg-[#fffdf9] px-3 py-2 text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium text-[#2c261f]">
-                          {formatFullDate(day.snapshot_date)}
-                        </span>
-                        <span
-                          className={`font-mono font-semibold ${deltaColorClass(
-                            day.net_roster_change
-                          )}`}
-                        >
-                          {formatDelta(day.net_roster_change)} net
-                        </span>
+                  topMoveDays.map((day) => {
+                    const detailKey = `${day.owner}:${day.snapshot_id}`;
+                    const detail = moveDetails[detailKey] ?? null;
+                    const isExpanded = expandedMoveKeys.has(detailKey);
+                    const totalAssetsMoved =
+                      (detail?.added.length ?? 0) + (detail?.departed.length ?? 0);
+                    const addedPreview = detail
+                      ? isExpanded
+                        ? detail.added
+                        : detail.added.slice(0, 2)
+                      : [];
+                    const departedPreview = detail
+                      ? isExpanded
+                        ? detail.departed
+                        : detail.departed.slice(0, 2)
+                      : [];
+                    const hiddenCount = detail
+                      ? Math.max(0, detail.added.length - addedPreview.length) +
+                        Math.max(0, detail.departed.length - departedPreview.length)
+                      : 0;
+
+                    const badge = detail
+                      ? detail.kind === 'trade'
+                        ? {
+                            label:
+                              detail.matchedTrades.length === 1 &&
+                              detail.matchedTrades[0].partners.length > 0
+                                ? `Trade w/ @${detail.matchedTrades[0].partners.join(', @')}`
+                                : `${detail.matchedTrades.length} Trades`,
+                            cls: 'border-violet-300 bg-violet-50 text-violet-800',
+                          }
+                        : detail.kind === 'rookie_draft'
+                          ? {
+                              label: 'Rookie Draft',
+                              cls: 'border-amber-300 bg-amber-50 text-amber-900',
+                            }
+                          : detail.kind === 'waiver_add'
+                            ? {
+                                label: 'Waiver Add',
+                                cls: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+                              }
+                            : detail.kind === 'drop'
+                              ? {
+                                  label: 'Drop',
+                                  cls: 'border-rose-300 bg-rose-50 text-rose-800',
+                                }
+                              : {
+                                  label: 'Add / Drop',
+                                  cls: 'border-sky-300 bg-sky-50 text-sky-800',
+                                }
+                      : null;
+
+                    return (
+                      <div
+                        key={`${day.snapshot_id}-${day.snapshot_date}`}
+                        className="rounded-lg border border-[#e6dcc8] bg-[#fffdf9] px-3 py-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-[#2c261f]">
+                              {formatFullDate(day.snapshot_date)}
+                            </span>
+                            {badge ? (
+                              <span
+                                className={`inline-flex items-center rounded-full border px-1.5 py-0.2 text-[9.5px] font-semibold ${badge.cls}`}
+                              >
+                                {badge.label}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span
+                            className={`font-mono font-semibold ${deltaColorClass(
+                              day.net_roster_change
+                            )}`}
+                          >
+                            {formatDelta(day.net_roster_change)} net
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex items-center justify-between font-mono text-[10.5px] text-[#645b4e]">
+                          <span>
+                            <span className="text-emerald-700">
+                              {formatDelta(day.additions_value)}
+                            </span>{' '}
+                            in /{' '}
+                            <span className="text-rose-700">
+                              {formatDelta(day.departures_value)}
+                            </span>{' '}
+                            out
+                          </span>
+                          <span className="text-sky-700">
+                            {formatDelta(day.retained_asset_repricing)} repricing
+                          </span>
+                        </div>
+
+                        {/* Exact Players & Draft Picks Moved */}
+                        {detail && totalAssetsMoved > 0 ? (
+                          <div className="mt-2 space-y-1 border-t border-[#efe6d2] pt-1.5">
+                            {addedPreview.map((a, idx) => (
+                              <div
+                                key={`in-${a.name}-${idx}`}
+                                className="flex items-center justify-between gap-1.5 text-[11px]"
+                              >
+                                <span className="flex min-w-0 items-center gap-1 text-[#1c1915]">
+                                  <span className="font-mono font-bold text-emerald-700">+</span>
+                                  <PositionBadge position={a.position} />
+                                  <span className="truncate font-medium">{a.name}</span>
+                                </span>
+                                <span className="shrink-0 font-mono text-[10.5px] font-semibold text-emerald-700">
+                                  +{formatValue(a.value)}
+                                </span>
+                              </div>
+                            ))}
+                            {departedPreview.map((a, idx) => (
+                              <div
+                                key={`out-${a.name}-${idx}`}
+                                className="flex items-center justify-between gap-1.5 text-[11px]"
+                              >
+                                <span className="flex min-w-0 items-center gap-1 text-[#473f33]">
+                                  <span className="font-mono font-bold text-rose-700">−</span>
+                                  <PositionBadge position={a.position} />
+                                  <span className="truncate">{a.name}</span>
+                                </span>
+                                <span className="shrink-0 font-mono text-[10.5px] font-semibold text-rose-700">
+                                  −{formatValue(a.value)}
+                                </span>
+                              </div>
+                            ))}
+
+                            {hiddenCount > 0 || isExpanded || detail.matchedTrades.length > 0 ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px]">
+                                {hiddenCount > 0 || isExpanded ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleMoveExpanded(detailKey)}
+                                    className="font-semibold text-[#645b4e] underline decoration-[#d6be88] hover:text-[#1c1915]"
+                                  >
+                                    {isExpanded
+                                      ? 'Show less'
+                                      : `+${hiddenCount} more asset${hiddenCount === 1 ? '' : 's'}`}
+                                  </button>
+                                ) : (
+                                  <span />
+                                )}
+                                {detail.matchedTrades.length > 0 ? (
+                                  <Link
+                                    href={buildSeasonHref('/trades', selectedSeason)}
+                                    className="inline-flex items-center gap-0.5 font-semibold text-violet-700 hover:text-violet-900 hover:underline"
+                                  >
+                                    <span>View in Trades</span>
+                                    <ArrowRight className="h-3 w-3" />
+                                  </Link>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-[#645b4e]">
-                        <span>
-                          <span className="text-emerald-700">
-                            {formatDelta(day.additions_value)}
-                          </span>{' '}
-                          in /{' '}
-                          <span className="text-rose-700">
-                            {formatDelta(day.departures_value)}
-                          </span>{' '}
-                          out
-                        </span>
-                        <span className="text-sky-700">
-                          {formatDelta(day.retained_asset_repricing)} repricing
-                        </span>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
