@@ -232,7 +232,10 @@ export function ChessiesAlphaTab({
       : typeof selectedSeason === 'number' && selectedSeason in chessiesAlpha.bySeason
         ? selectedSeason
         : (chessiesAlpha.seasons[0] ?? 'allTime');
-  const [weekScope, setWeekScope] = usePersistedState<WeekScope>('chessie:weekScope', 'all');
+  const [weekScope, setWeekScope] = usePersistedState<WeekScope>(
+    'chessie:weekScope:v2',
+    'regular'
+  );
   const [chartMode, setChartMode] = usePersistedState<ChartMode>('chessie:chartMode', 'cumulative');
   const [showRickIntro, setShowRickIntro] = usePersistedState<boolean>('chessie:showRickIntro', true);
   const [selectedOwners, setSelectedOwners] = usePersistedOwnerSet('chessie:selectedOwners', owners);
@@ -413,13 +416,13 @@ export function ChessiesAlphaTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Week Scope Toggle */}
+            {/* Week Scope Toggle (Playoffs excluded by default) */}
             <div className="inline-flex rounded-xl border border-[#dfd2b8] bg-[#f8f3e8] p-0.5 text-xs">
               {(
                 [
-                  { id: 'all', label: 'All Weeks' },
-                  { id: 'regular', label: 'Regular' },
-                  { id: 'playoffs', label: 'Playoffs' },
+                  { id: 'regular', label: 'Regular Season' },
+                  { id: 'all', label: 'Include Playoffs' },
+                  { id: 'playoffs', label: 'Playoffs Only' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -849,26 +852,30 @@ export function ChessiesAlphaTab({
                       align="right"
                     />
                   </th>
-                  <th className="px-2 py-2">
-                    <SortHeader
-                      label="Reg"
-                      columnKey="regularSeasonAlpha"
-                      activeKey={leaderboardSort.sortKey}
-                      direction={leaderboardSort.sortDir}
-                      onSort={leaderboardSort.toggleSort}
-                      align="right"
-                    />
-                  </th>
-                  <th className="px-2 py-2">
-                    <SortHeader
-                      label="Playoffs"
-                      columnKey="playoffAlpha"
-                      activeKey={leaderboardSort.sortKey}
-                      direction={leaderboardSort.sortDir}
-                      onSort={leaderboardSort.toggleSort}
-                      align="right"
-                    />
-                  </th>
+                  {weekScope === 'all' ? (
+                    <>
+                      <th className="px-2 py-2">
+                        <SortHeader
+                          label="Reg"
+                          columnKey="regularSeasonAlpha"
+                          activeKey={leaderboardSort.sortKey}
+                          direction={leaderboardSort.sortDir}
+                          onSort={leaderboardSort.toggleSort}
+                          align="right"
+                        />
+                      </th>
+                      <th className="px-2 py-2">
+                        <SortHeader
+                          label="Playoffs"
+                          columnKey="playoffAlpha"
+                          activeKey={leaderboardSort.sortKey}
+                          direction={leaderboardSort.sortDir}
+                          onSort={leaderboardSort.toggleSort}
+                          align="right"
+                        />
+                      </th>
+                    </>
+                  ) : null}
                   <th className="px-2 py-2">
                     <SortHeader
                       label="Swaps"
@@ -964,20 +971,24 @@ export function ChessiesAlphaTab({
                       >
                         {formatAlpha(t.avgWeeklyAlpha)}
                       </td>
-                      <td
-                        className={`px-2 py-2.5 text-right font-mono ${alphaColorClass(
-                          t.regularSeasonAlpha
-                        )}`}
-                      >
-                        {formatAlpha(t.regularSeasonAlpha)}
-                      </td>
-                      <td
-                        className={`px-2 py-2.5 text-right font-mono ${alphaColorClass(
-                          t.playoffAlpha
-                        )}`}
-                      >
-                        {formatAlpha(t.playoffAlpha)}
-                      </td>
+                      {weekScope === 'all' ? (
+                        <>
+                          <td
+                            className={`px-2 py-2.5 text-right font-mono ${alphaColorClass(
+                              t.regularSeasonAlpha
+                            )}`}
+                          >
+                            {formatAlpha(t.regularSeasonAlpha)}
+                          </td>
+                          <td
+                            className={`px-2 py-2.5 text-right font-mono ${alphaColorClass(
+                              t.playoffAlpha
+                            )}`}
+                          >
+                            {formatAlpha(t.playoffAlpha)}
+                          </td>
+                        </>
+                      ) : null}
                       <td className="px-2 py-2.5 text-right font-mono text-[#3f382d]">
                         {t.totalSwaps}
                       </td>
