@@ -365,6 +365,8 @@ export interface TurnoverPlayerItem {
   currentStarter: boolean;
   baselineSeasonPoints: number;
   currentSeasonPoints: number;
+  reacquired?: boolean;
+  departedDate?: string;
 }
 
 export interface TeamTurnoverSummary {

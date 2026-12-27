@@ -712,4 +712,63 @@ describe('Ship of Theseus roster turnover', () => {
     expect(report!.trajectory.map((t) => t.date)).toEqual(['2025-09-05', '2026-03-30']);
     expect(report!.trajectory[1].rawReplaced.bob).toBe(0);
   });
+
+  it('enforces strict continuous ownership when a Day-1 player leaves and is later re-acquired', () => {
+    const playersById = new Map<number, TurnoverPlayerMeta>([
+      [1, { id: 1, sleeper_id: 's1', name: 'Loyal QB', position: 'QB', nfl_team: 'BUF' }],
+      [2, { id: 2, sleeper_id: 's2', name: 'Boomerang WR', position: 'WR', nfl_team: 'LAR' }],
+      [3, { id: 3, sleeper_id: 's3', name: 'Temp RB', position: 'RB', nfl_team: 'DET' }],
+    ]);
+
+    const checkpoints: TurnoverSnapshotRef[] = [
+      { id: 1, league_id: 1, snapshot_date: '2025-09-05' },
+      { id: 2, league_id: 1, snapshot_date: '2025-11-30' },
+      { id: 3, league_id: 2, snapshot_date: '2026-12-27' },
+    ];
+
+    const assets: TurnoverCheckpointAsset[] = [
+      // Snap 1 (Day 1): alice has Loyal QB + Boomerang WR
+      { snapshot_id: 1, owner: 'alice', player_id: 1, dynasty_value: 6000, starter: true },
+      { snapshot_id: 1, owner: 'alice', player_id: 2, dynasty_value: 4000, starter: true },
+      // Snap 2: Boomerang WR leaves, Temp RB added
+      { snapshot_id: 2, owner: 'alice', player_id: 1, dynasty_value: 6000, starter: true },
+      { snapshot_id: 2, owner: 'alice', player_id: 3, dynasty_value: 3000, starter: true },
+      // Snap 3: Boomerang WR returns to alice!
+      { snapshot_id: 3, owner: 'alice', player_id: 1, dynasty_value: 6200, starter: true },
+      { snapshot_id: 3, owner: 'alice', player_id: 2, dynasty_value: 3800, starter: true },
+    ];
+
+    const report = computeShipOfTheseusReport({
+      checkpoints,
+      assets,
+      playersById,
+      teamNameByOwner: { alice: 'Team Alice' },
+      baselineSeasonProduction: [],
+      currentSeasonProduction: [],
+      baselineSeason: 2025,
+      currentSeason: 2026,
+    });
+
+    expect(report).not.toBeNull();
+    // Trajectory stays monotonic: 0% -> 50% -> 50% (does NOT dip back to 0%)
+    expect(report!.trajectory.map((t) => t.rawReplaced.alice)).toEqual([0, 50, 50]);
+    expect(report!.trajectory.map((t) => t.valueReplaced.alice)).toEqual([0, 40, 40]);
+
+    const alice = report!.teams[0];
+    expect(alice.survivingOriginalCount).toBe(1);
+    expect(alice.departedOriginalCount).toBe(1);
+    expect(alice.newAdditionsCount).toBe(1);
+    expect(alice.rawReplacedPct).toBe(50);
+    expect(alice.survivingOriginals.map((p) => p.playerId)).toEqual([1]);
+    expect(alice.departedOriginals[0]).toMatchObject({
+      playerId: 2,
+      reacquired: true,
+      departedDate: '2025-11-30',
+    });
+    expect(alice.newAdditions[0]).toMatchObject({
+      playerId: 2,
+      reacquired: true,
+      departedDate: '2025-11-30',
+    });
+  });
 });

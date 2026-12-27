@@ -1004,8 +1004,17 @@ export function computeShipOfTheseusReport(params: {
   const round1 = (n: number) => Number(n.toFixed(1));
   const pct = (part: number, whole: number) => (whole > 0 ? round1((part / whole) * 100) : 0);
 
-  // Build trajectory across all checkpoints
-  const trajectory: TurnoverTrajectoryPoint[] = orderedSnaps.map((snap) => {
+  // Strict continuous ownership: once a Day-1 plank leaves a manager's roster
+  // at any valid checkpoint, it stays permanently replaced even if re-acquired later.
+  const survivingIdsByOwner = new Map<string, Set<number>>();
+  const firstDepartedDateByOwner = new Map<string, Map<number, string>>();
+  for (const [owner, origPlayers] of baselineOwners.entries()) {
+    survivingIdsByOwner.set(owner, new Set(origPlayers.keys()));
+    firstDepartedDateByOwner.set(owner, new Map());
+  }
+
+  // Build strictly monotonic trajectory across all checkpoints
+  const trajectory: TurnoverTrajectoryPoint[] = orderedSnaps.map((snap, snapIdx) => {
     const snapOwners = bySnap.get(snap.id)!;
     const rawReplaced: Record<string, number> = {};
     const valueReplaced: Record<string, number> = {};
@@ -1014,6 +1023,19 @@ export function computeShipOfTheseusReport(params: {
     for (const [owner, origPlayers] of baselineOwners.entries()) {
       const currPlayers = snapOwners.get(owner) ?? new Map<number, TurnoverCheckpointAsset>();
       const basePtsMap = baseProd.byOwnerPlayer.get(owner) ?? new Map<number, number>();
+      const survivingIds = survivingIdsByOwner.get(owner)!;
+      const departedDates = firstDepartedDateByOwner.get(owner)!;
+
+      if (snapIdx > 0) {
+        for (const pid of [...survivingIds]) {
+          if (!currPlayers.has(pid)) {
+            survivingIds.delete(pid);
+            if (!departedDates.has(pid)) {
+              departedDates.set(pid, snap.snapshot_date);
+            }
+          }
+        }
+      }
 
       let origCount = 0;
       let depCount = 0;
@@ -1027,7 +1049,7 @@ export function computeShipOfTheseusReport(params: {
         origVal += origAsset.dynasty_value;
         const pPts = basePtsMap.get(pid) ?? 0;
         origPts += pPts;
-        if (!currPlayers.has(pid)) {
+        if (!survivingIds.has(pid)) {
           depCount += 1;
           depVal += origAsset.dynasty_value;
           depPts += pPts;
@@ -1047,12 +1069,14 @@ export function computeShipOfTheseusReport(params: {
     };
   });
 
-  // Build detailed per-team summaries comparing Day 1 -> Latest
+  // Build detailed per-team summaries comparing Day 1 -> Latest (strict continuous ownership)
   const teams: TeamTurnoverSummary[] = [];
   for (const [owner, origPlayers] of baselineOwners.entries()) {
     const currPlayers = latestOwners.get(owner) ?? new Map<number, TurnoverCheckpointAsset>();
     const basePtsMap = baseProd.byOwnerPlayer.get(owner) ?? new Map<number, number>();
     const currPtsMap = currProd.byOwnerPlayer.get(owner) ?? new Map<number, number>();
+    const survivingIds = survivingIdsByOwner.get(owner)!;
+    const departedDates = firstDepartedDateByOwner.get(owner)!;
 
     const survivingOriginals: TurnoverPlayerItem[] = [];
     const departedOriginals: TurnoverPlayerItem[] = [];
@@ -1070,6 +1094,9 @@ export function computeShipOfTheseusReport(params: {
       const currAsset = currPlayers.get(pid);
       const basePts = round1(basePtsMap.get(pid) ?? 0);
       const currPts = round1(currPtsMap.get(pid) ?? 0);
+      const isContinuouslyOriginal = survivingIds.has(pid);
+      const departedDate = departedDates.get(pid);
+      const isReacquired = !isContinuouslyOriginal && Boolean(currAsset);
 
       originalDynastyValue += origAsset.dynasty_value;
       baselineSeasonTotalPoints += basePts;
@@ -1086,9 +1113,11 @@ export function computeShipOfTheseusReport(params: {
         currentStarter: currAsset?.starter ?? false,
         baselineSeasonPoints: basePts,
         currentSeasonPoints: currPts,
+        ...(isReacquired ? { reacquired: true } : {}),
+        ...(departedDate ? { departedDate } : {}),
       };
 
-      if (currAsset) {
+      if (isContinuouslyOriginal) {
         survivingOriginals.push(item);
         if (origAsset.starter) survivingOriginalStartersCount += 1;
       } else {
@@ -1105,33 +1134,41 @@ export function computeShipOfTheseusReport(params: {
     for (const [pid, currAsset] of currPlayers.entries()) {
       currentDynastyValue += currAsset.dynasty_value;
       const currPts = round1(currPtsMap.get(pid) ?? 0);
-      if (origPlayers.has(pid)) {
+      if (survivingIds.has(pid)) {
         survivingCurrentSeasonPts += currPts;
       } else {
         newTimberCurrentValue += currAsset.dynasty_value;
         const meta = playersById.get(pid);
+        const origAsset = origPlayers.get(pid);
+        const departedDate = departedDates.get(pid);
         newAdditions.push({
           playerId: pid,
           name: meta?.name ?? `Player #${pid}`,
           position: meta?.position ?? '—',
           nflTeam: meta?.nfl_team ?? null,
-          baselineValue: 0,
+          baselineValue: origAsset?.dynasty_value ?? 0,
           currentValue: currAsset.dynasty_value,
-          baselineStarter: false,
+          baselineStarter: origAsset?.starter ?? false,
           currentStarter: currAsset.starter,
           baselineSeasonPoints: round1(basePtsMap.get(pid) ?? 0),
           currentSeasonPoints: currPts,
+          ...(origAsset ? { reacquired: true } : {}),
+          ...(departedDate ? { departedDate } : {}),
         });
       }
     }
 
-    // Current season production share from non-original players (includes mid-season rentals/new pickups!)
+    // Current season production share from non-original players (includes mid-season rentals/new pickups).
+    // Day-1 players who departed BEFORE currentSeason started (and were later re-acquired) count as
+    // New Timber for currentSeason scoring; players continuously owned or traded mid-currentSeason do not.
     const currentSeasonTotalPoints = round1(currProd.totalByOwner.get(owner) ?? 0);
-    // Also count any original player who scored points for this owner in currentSeason even if later traded away?
-    // Keep strictly aligned with "original Day-1 players": sum current-season points of ALL Day-1 players on this team
+    const currentSeasonKickoff = `${currentSeason}-09-01`;
     let originalPlayersCurrentSeasonPts = 0;
     for (const pid of origPlayers.keys()) {
-      originalPlayersCurrentSeasonPts += currPtsMap.get(pid) ?? 0;
+      const depDate = departedDates.get(pid);
+      if (survivingIds.has(pid) || (depDate !== undefined && depDate >= currentSeasonKickoff)) {
+        originalPlayersCurrentSeasonPts += currPtsMap.get(pid) ?? 0;
+      }
     }
     const clampedOriginalPts = Math.min(currentSeasonTotalPoints, originalPlayersCurrentSeasonPts);
     const newTimberCurrentPoints = round1(

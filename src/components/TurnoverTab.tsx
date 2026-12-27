@@ -275,7 +275,8 @@ export function TurnoverTab({
               <strong className="text-[#1c1915]">{formatFullDate(report.latestDate)}</strong>{' '}
               (players only, excluding draft picks):{' '}
               <span className="font-semibold text-[#9e1f2e]">Raw Players Replaced</span> tracks
-              how many Day-1 roster spots are gone (100% = brand-new ship), while{' '}
+              how many Day-1 roster spots have left (strict continuous ownership — once a plank
+              leaves, it stays replaced even if re-acquired later), while{' '}
               <span className="font-semibold text-sky-700">Original Production Replaced</span>{' '}
               weights every player by their {report.baselineSeason} starter fantasy points so moving
               high-performing stars counts far more than churning bench depth.
@@ -1001,7 +1002,7 @@ export function TurnoverTab({
           <div className="mt-5 grid gap-4 lg:grid-cols-3">
             <PlayerColumn
               title={`Original Planks Remaining (${activeTeam.survivingOriginals.length})`}
-              subtitle="Day-1 players still on the roster today"
+              subtitle="Day-1 players continuously rostered without leaving"
               icon={<Shield className="h-3.5 w-3.5 text-[#146c43]" />}
               players={activeTeam.survivingOriginals}
               mode="surviving"
@@ -1103,7 +1104,21 @@ function PlayerColumn({
                 <div className="flex min-w-0 items-center gap-1.5">
                   <PositionBadge position={p.position} />
                   <div className="min-w-0">
-                    <div className="truncate font-medium text-[#1c1915]">{p.name}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-medium text-[#1c1915]">{p.name}</span>
+                      {p.reacquired ? (
+                        <span
+                          title={
+                            p.departedDate
+                              ? `Originally on Day-1 roster, departed by ${formatFullDate(p.departedDate)}, later re-acquired`
+                              : 'Originally on Day-1 roster, departed, and later re-acquired'
+                          }
+                          className="shrink-0 rounded border border-amber-300 bg-amber-50 px-1 py-0 text-[9px] font-semibold text-amber-800"
+                        >
+                          Re-acquired
+                        </span>
+                      ) : null}
+                    </div>
                     <div className="text-[10px] text-[#787062]">
                       {p.nflTeam ?? 'FA'}
                       {mode === 'surviving' && p.baselineStarter ? ' · Day-1 Starter' : ''}

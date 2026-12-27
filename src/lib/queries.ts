@@ -559,7 +559,7 @@ const getCachedTurnoverPayload = unstable_cache(
 
     return { allTime, season };
   },
-  ['dashboard-turnover-v2'],
+  ['dashboard-turnover-v3'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TURNOVER],
