@@ -1647,38 +1647,25 @@ export function LeagueHistoryTab({
               </button>
             </div>
 
-            {/* #1 ALL-TIME RECORD HERO MONUMENT */}
-            <TopScoreMonumentCard
-              entry={topTenScores[0]}
-              rank={1}
-              isExpanded={expandedTopScores.has(0)}
-              onToggle={() => toggleTopScoreExpanded(0)}
-              onSelectTeam={onSelectTeam}
-              colorMap={colorMap}
-              featured
-            />
-
-            {/* #2 – #10 INTERACTIVE COUNTDOWN GRID */}
-            {topTenScores.length > 1 ? (
-              <div className="mt-3.5 grid items-start gap-3 lg:grid-cols-2">
-                {topTenScores.slice(1).map((entry, idx) => {
-                  const rank = idx + 2;
-                  const arrayIdx = idx + 1;
-                  return (
-                    <TopScoreMonumentCard
-                      key={`${entry.leagueId}-${entry.season}-${entry.week}-${entry.rosterId}-${rank}`}
-                      entry={entry}
-                      rank={rank}
-                      isExpanded={expandedTopScores.has(arrayIdx)}
-                      onToggle={() => toggleTopScoreExpanded(arrayIdx)}
-                      onSelectTeam={onSelectTeam}
-                      colorMap={colorMap}
-                      variant="high"
-                    />
-                  );
-                })}
-              </div>
-            ) : null}
+            {/* #1 – #10 RANKED COUNTDOWN LIST */}
+            <div className="space-y-2.5">
+              {topTenScores.map((entry, idx) => {
+                const rank = idx + 1;
+                return (
+                  <TopScoreMonumentCard
+                    key={`${entry.leagueId}-${entry.season}-${entry.week}-${entry.rosterId}-${rank}`}
+                    entry={entry}
+                    rank={rank}
+                    isExpanded={expandedTopScores.has(idx)}
+                    onToggle={() => toggleTopScoreExpanded(idx)}
+                    onSelectTeam={onSelectTeam}
+                    colorMap={colorMap}
+                    featured={rank === 1}
+                    variant="high"
+                  />
+                );
+              })}
+            </div>
           </div>
         ) : null}
 
@@ -1723,39 +1710,25 @@ export function LeagueHistoryTab({
               </button>
             </div>
 
-            {/* #1 ALL-TIME LOW INFAMY MONUMENT */}
-            <TopScoreMonumentCard
-              entry={bottomTenScores[0]}
-              rank={1}
-              isExpanded={expandedLowScores.has(0)}
-              onToggle={() => toggleLowScoreExpanded(0)}
-              onSelectTeam={onSelectTeam}
-              colorMap={colorMap}
-              featured
-              variant="low"
-            />
-
-            {/* #2 – #10 INTERACTIVE HALL OF SHAME GRID */}
-            {bottomTenScores.length > 1 ? (
-              <div className="mt-3.5 grid items-start gap-3 lg:grid-cols-2">
-                {bottomTenScores.slice(1).map((entry, idx) => {
-                  const rank = idx + 2;
-                  const arrayIdx = idx + 1;
-                  return (
-                    <TopScoreMonumentCard
-                      key={`low-${entry.leagueId}-${entry.season}-${entry.week}-${entry.rosterId}-${rank}`}
-                      entry={entry}
-                      rank={rank}
-                      isExpanded={expandedLowScores.has(arrayIdx)}
-                      onToggle={() => toggleLowScoreExpanded(arrayIdx)}
-                      onSelectTeam={onSelectTeam}
-                      colorMap={colorMap}
-                      variant="low"
-                    />
-                  );
-                })}
-              </div>
-            ) : null}
+            {/* #1 – #10 HALL OF SHAME RANKED LIST */}
+            <div className="space-y-2.5">
+              {bottomTenScores.map((entry, idx) => {
+                const rank = idx + 1;
+                return (
+                  <TopScoreMonumentCard
+                    key={`low-${entry.leagueId}-${entry.season}-${entry.week}-${entry.rosterId}-${rank}`}
+                    entry={entry}
+                    rank={rank}
+                    isExpanded={expandedLowScores.has(idx)}
+                    onToggle={() => toggleLowScoreExpanded(idx)}
+                    onSelectTeam={onSelectTeam}
+                    colorMap={colorMap}
+                    featured={rank === 1}
+                    variant="low"
+                  />
+                );
+              })}
+            </div>
           </div>
         ) : null}
 
@@ -2921,11 +2894,7 @@ function TopScoreMonumentCard({
               Starter breakdown unavailable for this matchup.
             </div>
           ) : (
-            <div
-              className={`grid gap-1.5 ${
-                featured ? 'sm:grid-cols-2' : 'grid-cols-1'
-              }`}
-            >
+            <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {starters.map((player, pIdx) => {
                 const pctOfTeam =
                   entry.points > 0
