@@ -1,13 +1,12 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
-  Legend,
   Pie,
   PieChart,
   ReferenceLine,
@@ -347,30 +346,6 @@ export function ProductionTab({
     getPosTableVal,
     ['owner']
   );
-
-  const posBarData = useMemo(() => {
-    return sortedPosTeams.map((t) =>
-      posChartMode === 'points'
-        ? {
-            owner: t.owner,
-            team_name: t.team_name,
-            QB: t.QB,
-            RB: t.RB,
-            WR: t.WR,
-            TE: t.TE,
-            total: t.total,
-          }
-        : {
-            owner: t.owner,
-            team_name: t.team_name,
-            QB: t.qbPct,
-            RB: t.rbPct,
-            WR: t.wrPct,
-            TE: t.tePct,
-            total: t.total,
-          }
-    );
-  }, [sortedPosTeams, posChartMode]);
 
   const stackedPosOrder = useMemo(() => {
     const base: Array<'QB' | 'RB' | 'WR' | 'TE'> = ['QB', 'RB', 'WR', 'TE'];
@@ -773,66 +748,16 @@ export function ProductionTab({
             </div>
           ) : (
             <div className="mt-4 grid gap-6 xl:grid-cols-2">
-              <div className="h-[320px] w-full min-w-0 overflow-hidden sm:h-[380px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={posBarData}
-                    layout="vertical"
-                    margin={
-                      isMobile
-                        ? { top: 4, right: 10, left: 0, bottom: 4 }
-                        : { top: 4, right: 16, left: 16, bottom: 4 }
-                    }
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" horizontal={false} />
-                    <XAxis
-                      type="number"
-                      domain={posChartMode === 'share' ? [0, 100] : ['auto', 'auto']}
-                      stroke="#8c806d"
-                      tick={{ fill: '#645b4e', fontSize: isMobile ? 10 : 11 }}
-                      tickFormatter={(v: number) =>
-                        posChartMode === 'share' ? `${v.toFixed(0)}%` : formatValue(v)
-                      }
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="owner"
-                      width={isMobile ? 74 : 100}
-                      stroke="#8c806d"
-                      tick={{ fill: '#2c261f', fontSize: isMobile ? 10 : 11 }}
-                      tickFormatter={(v) =>
-                        isMobile ? truncateChartLabel(String(v), 10) : String(v)
-                      }
-                    />
-                    <Tooltip
-                      allowEscapeViewBox={{ x: false, y: false }}
-                      contentStyle={{
-                        backgroundColor: '#fffdf9',
-                        borderColor: '#d6be88',
-                        color: '#1c1915',
-                        borderRadius: '0.75rem',
-                        fontSize: '12px',
-                      }}
-                      formatter={(val: number, name: string) =>
-                        posChartMode === 'share'
-                          ? [`${Number(val).toFixed(1)}%`, name]
-                          : [`${Number(val).toFixed(1)} pts`, name]
-                      }
-                    />
-                    <Legend wrapperStyle={{ fontSize: isMobile ? '11px' : '12px' }} />
-                    {stackedPosOrder.map((pos, idx) => (
-                      <Bar
-                        key={pos}
-                        dataKey={pos}
-                        stackId="pos"
-                        fill={POSITION_COLORS[pos]}
-                        radius={idx === stackedPosOrder.length - 1 ? [0, 4, 4, 0] : [0, 0, 0, 0]}
-                        isAnimationActive={false}
-                      />
-                    ))}
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              <AnimatedStackedPositionChart
+                sortedTeams={sortedPosTeams}
+                mode={posChartMode}
+                stackedPosOrder={stackedPosOrder}
+                activeSortKey={posTableSortKey}
+                activeOwner={activeOwner}
+                onSelectOwner={setSelectedOwner}
+                onSortPosition={(pos) => togglePosTableSort(pos)}
+                isMobile={isMobile}
+              />
 
               <div className="min-w-0 overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -1802,5 +1727,289 @@ function YardsBreakdownTable<
         </table>
       </div>
     </section>
+  );
+}
+
+const FIXED_POSITIONS: ReadonlyArray<'QB' | 'RB' | 'WR' | 'TE'> = ['QB', 'RB', 'WR', 'TE'];
+
+function AnimatedStackedPositionChart({
+  sortedTeams,
+  mode,
+  stackedPosOrder,
+  activeSortKey,
+  activeOwner,
+  onSelectOwner,
+  onSortPosition,
+  isMobile,
+}: {
+  sortedTeams: TeamPositionProductionSummary[];
+  mode: PosChartMode;
+  stackedPosOrder: Array<'QB' | 'RB' | 'WR' | 'TE'>;
+  activeSortKey: 'owner' | 'QB' | 'RB' | 'WR' | 'TE' | 'total';
+  activeOwner: string;
+  onSelectOwner: (owner: string) => void;
+  onSortPosition: (pos: 'QB' | 'RB' | 'WR' | 'TE') => void;
+  isMobile: boolean;
+}) {
+  const [hoveredOwner, setHoveredOwner] = useState<string | null>(null);
+
+  // Keep DOM order stable by roster_id/owner so browsers smoothly transition translateY on every sort
+  const stableTeams = useMemo(
+    () =>
+      [...sortedTeams].sort(
+        (a, b) => a.roster_id - b.roster_id || a.owner.localeCompare(b.owner)
+      ),
+    [sortedTeams]
+  );
+
+  const rankByOwner = useMemo(() => {
+    const map = new Map<string, number>();
+    sortedTeams.forEach((t, idx) => map.set(t.owner, idx));
+    return map;
+  }, [sortedTeams]);
+
+  const xMax = useMemo(() => {
+    if (mode === 'share') return 100;
+    const rawMax = sortedTeams.reduce((m, t) => Math.max(m, t.total), 0);
+    if (rawMax <= 0) return 1000;
+    const step = rawMax > 3000 ? 500 : 250;
+    return Math.ceil(rawMax / step) * step;
+  }, [sortedTeams, mode]);
+
+  const ticks = useMemo(() => [0, 0.25, 0.5, 0.75, 1].map((f) => f * xMax), [xMax]);
+
+  const rowHeight = isMobile ? 28 : 30;
+  const chartHeight = Math.max(1, sortedTeams.length) * rowHeight;
+
+  const hoveredTeam = hoveredOwner
+    ? sortedTeams.find((t) => t.owner === hoveredOwner) ?? null
+    : null;
+  const hoveredRank = hoveredTeam ? rankByOwner.get(hoveredTeam.owner) ?? 0 : 0;
+
+  return (
+    <div className="flex min-w-0 flex-col justify-between select-none">
+      <div className="relative pt-1">
+        {/* Plot Area */}
+        <div className="relative" style={{ height: `${chartHeight}px` }}>
+          {/* Vertical Gridlines aligned to the bar track */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-0 right-2 ${
+              isMobile ? 'left-[78px]' : 'left-[108px]'
+            }`}
+          >
+            {ticks.map((tick, idx) => (
+              <div
+                key={idx}
+                className="absolute inset-y-0 border-l border-dashed border-[#e6dcc8]"
+                style={{ left: `${(tick / xMax) * 100}%` }}
+              />
+            ))}
+          </div>
+
+          {/* Smoothly Gliding Team Rows */}
+          {stableTeams.map((team) => {
+            const rankIdx = rankByOwner.get(team.owner) ?? 0;
+            const isSelected = activeOwner === team.owner;
+            const isHovered = hoveredOwner === team.owner;
+
+            // Compute left & width percentage for each segment based on stackedPosOrder
+            const segLayout = new Map<
+              'QB' | 'RB' | 'WR' | 'TE',
+              { left: number; width: number; orderIdx: number }
+            >();
+            let cursorPct = 0;
+            stackedPosOrder.forEach((pos, orderIdx) => {
+              const rawVal =
+                mode === 'share'
+                  ? pos === 'QB'
+                    ? team.qbPct
+                    : pos === 'RB'
+                      ? team.rbPct
+                      : pos === 'WR'
+                        ? team.wrPct
+                        : team.tePct
+                  : team[pos];
+              const wPct = xMax > 0 ? Math.max(0, (rawVal / xMax) * 100) : 0;
+              segLayout.set(pos, { left: cursorPct, width: wPct, orderIdx });
+              cursorPct += wPct;
+            });
+
+            return (
+              <button
+                key={team.owner}
+                type="button"
+                onClick={() => onSelectOwner(team.owner)}
+                onMouseEnter={() => setHoveredOwner(team.owner)}
+                onMouseLeave={() => setHoveredOwner((cur) => (cur === team.owner ? null : cur))}
+                onFocus={() => setHoveredOwner(team.owner)}
+                onBlur={() => setHoveredOwner((cur) => (cur === team.owner ? null : cur))}
+                style={{
+                  height: `${rowHeight}px`,
+                  transform: `translateY(${rankIdx * rowHeight}px)`,
+                  transition: 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                className={`absolute inset-x-0 top-0 flex w-full items-center gap-2 rounded-md pr-2 text-left ${
+                  isSelected
+                    ? 'bg-amber-50/70'
+                    : isHovered
+                      ? 'bg-[#f6efe2]/70'
+                      : 'hover:bg-[#f6efe2]/60'
+                }`}
+              >
+                <span
+                  className={`shrink-0 truncate text-right font-sans ${
+                    isMobile ? 'w-[70px] text-[10px]' : 'w-[100px] text-[11px]'
+                  } ${isSelected ? 'font-bold text-[#9e1f2e]' : 'font-medium text-[#2c261f]'}`}
+                  title={team.owner}
+                >
+                  {isMobile ? truncateChartLabel(team.owner, 10) : team.owner}
+                </span>
+
+                {/* Stacked Bar Track */}
+                <div className="relative h-5 flex-1">
+                  {FIXED_POSITIONS.map((pos) => {
+                    const box = segLayout.get(pos) ?? { left: 0, width: 0, orderIdx: 0 };
+                    const isFirst = box.orderIdx === 0;
+                    const isLast = box.orderIdx === stackedPosOrder.length - 1;
+                    const isSortedPos = activeSortKey === pos;
+                    return (
+                      <div
+                        key={pos}
+                        style={{
+                          left: `${box.left}%`,
+                          width: `${box.width}%`,
+                          backgroundColor: POSITION_COLORS[pos],
+                          transition:
+                            'left 440ms cubic-bezier(0.22, 1, 0.36, 1), width 440ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease',
+                        }}
+                        className={`absolute inset-y-0 ${
+                          isFirst && isLast
+                            ? 'rounded'
+                            : isFirst
+                              ? 'rounded-l-[3px]'
+                              : isLast
+                                ? 'rounded-r-[4px]'
+                                : ''
+                        } ${
+                          activeSortKey === 'QB' ||
+                          activeSortKey === 'RB' ||
+                          activeSortKey === 'WR' ||
+                          activeSortKey === 'TE'
+                            ? isSortedPos
+                              ? 'opacity-100 ring-1 ring-inset ring-white/40'
+                              : 'opacity-80'
+                            : 'opacity-95'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </button>
+            );
+          })}
+
+          {/* Smooth Floating Parchment Tooltip */}
+          {hoveredTeam ? (
+            <div
+              className="pointer-events-none absolute right-2 z-20 w-48 rounded-xl border border-[#d6be88] bg-[#fffdf9]/98 px-3 py-2 text-[11px] shadow-lg shadow-[#3d2e17]/15 backdrop-blur-xs"
+              style={{
+                top:
+                  hoveredRank > sortedTeams.length / 2
+                    ? Math.max(4, hoveredRank * rowHeight - 118)
+                    : Math.min(chartHeight - 110, (hoveredRank + 1) * rowHeight + 4),
+              }}
+            >
+              <div className="truncate font-semibold text-[#1c1915]">{hoveredTeam.owner}</div>
+              <div className="mb-1.5 truncate text-[10px] text-[#787062]">
+                {hoveredTeam.team_name}
+              </div>
+              <div className="space-y-0.5 font-mono">
+                {stackedPosOrder.map((pos) => {
+                  const pts = hoveredTeam[pos];
+                  const pct =
+                    pos === 'QB'
+                      ? hoveredTeam.qbPct
+                      : pos === 'RB'
+                        ? hoveredTeam.rbPct
+                        : pos === 'WR'
+                          ? hoveredTeam.wrPct
+                          : hoveredTeam.tePct;
+                  return (
+                    <div key={pos} className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[#3b352c]">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: POSITION_COLORS[pos] }}
+                        />
+                        {pos}
+                      </span>
+                      <span className="font-semibold text-[#1c1915]">
+                        {mode === 'share'
+                          ? `${pct.toFixed(1)}%`
+                          : `${pts.toFixed(1)} pts`}
+                      </span>
+                    </div>
+                  );
+                })}
+                <div className="mt-1 flex items-center justify-between border-t border-[#ece3d1] pt-1 font-bold text-[#1c1915]">
+                  <span>Total</span>
+                  <span>{hoveredTeam.total.toFixed(1)} pts</span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* X-Axis Tick Labels */}
+        <div
+          className={`relative mt-1.5 h-4 border-t border-[#d7c9ae] ${
+            isMobile ? 'ml-[78px] mr-2' : 'ml-[108px] mr-2'
+          }`}
+        >
+          {ticks.map((tick, idx) => (
+            <span
+              key={idx}
+              style={{ left: `${(tick / xMax) * 100}%` }}
+              className={`absolute top-1 font-mono text-[10px] text-[#645b4e] ${
+                idx === 0
+                  ? 'translate-x-0'
+                  : idx === ticks.length - 1
+                    ? '-translate-x-full'
+                    : '-translate-x-1/2'
+              }`}
+            >
+              {mode === 'share' ? `${tick.toFixed(0)}%` : formatValue(tick)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Interactive Position Legend (click to sort & re-baseline!) */}
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px]">
+        {stackedPosOrder.map((pos) => {
+          const isSorted = activeSortKey === pos;
+          return (
+            <button
+              key={pos}
+              type="button"
+              onClick={() => onSortPosition(pos)}
+              title={`Sort by ${pos}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold transition ${
+                isSorted
+                  ? 'border-[#1c1915] bg-[#1c1915] text-[#fffdf9] shadow-2xs'
+                  : 'border-[#e6dcc8] bg-[#faf6ee] text-[#3b352c] hover:border-[#c8b288]'
+              }`}
+            >
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{ backgroundColor: POSITION_COLORS[pos] }}
+              />
+              <span>{pos}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
