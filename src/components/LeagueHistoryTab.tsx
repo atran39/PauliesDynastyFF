@@ -430,14 +430,6 @@ export function LeagueHistoryTab({
       : activeSeasonSummary.losersBracket
     : [];
 
-  const bracketRounds = [1, 2, 3]
-    .map((round) => ({
-      round,
-      week: (activeSeasonSummary?.playoffWeekStart ?? 15) + round - 1,
-      matches: activeBrackets.filter((m) => m.round === round),
-    }))
-    .filter((r) => r.matches.length > 0);
-
   return (
     <div className="space-y-8">
       {/* ===================================================================== */}
@@ -1209,26 +1201,60 @@ export function LeagueHistoryTab({
             ) : null}
           </div>
 
-          <div className="grid gap-6 p-3.5 sm:p-5 xl:grid-cols-12">
+          <div className="space-y-6 p-3.5 sm:p-5">
+            {/* FULL-WIDTH CASINO-FELT TOURNAMENT BRACKET TREE */}
+            <div className="min-w-0">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold tracking-[0.14em] text-[#5e523f] uppercase">
+                  {bracketTab === 'winners'
+                    ? `${activeSeasonSummary.season} Championship Tournament Bracket`
+                    : `${activeSeasonSummary.season} Toilet Bowl Consolation Bracket`}
+                </h3>
+                <span className="font-mono text-[10px] text-[#787062]">
+                  Weeks {activeSeasonSummary.playoffWeekStart}–
+                  {activeSeasonSummary.playoffWeekStart + 2} · Scroll horizontally on mobile
+                </span>
+              </div>
+
+              <div className="velvet-felt-vault ornate-gilt-frame rounded-2xl border-2 border-[#d4a84f]/70 p-3.5 sm:p-5">
+                {activeBrackets.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#f3d485]/35 bg-black/20 p-10 text-center text-xs text-[#e3d9c6]">
+                    No bracket matchups recorded for this season yet.
+                  </div>
+                ) : (
+                  <TournamentBracketTree
+                    matches={activeBrackets}
+                    bracketType={bracketTab}
+                    playoffWeekStart={activeSeasonSummary.playoffWeekStart}
+                    standings={activeSeasonSummary.standings}
+                    onSelectTeam={onSelectTeam}
+                  />
+                )}
+              </div>
+            </div>
+
             {/* Season Final Standings Table with Playoff Cutline */}
-            <div className="min-w-0 xl:col-span-5">
-              <div className="mb-2.5 flex items-center justify-between">
+            <div className="min-w-0">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-bold tracking-[0.14em] text-[#5e523f] uppercase">
                   {activeSeasonSummary.isComplete ? 'Official Final Standings' : 'Current Standings'}
                 </h3>
                 <span className="text-[10px] font-medium text-[#787062]">
-                  Top 6 → Championship Bracket
+                  Top 6 → Championship Bracket · Dashed line = Playoff Cutline
                 </span>
               </div>
               <div className="overflow-x-auto rounded-2xl border border-[#decba7] bg-[#faf6ee]/80 shadow-inner">
-                <table className="w-full text-left text-xs">
+                <table className="w-full min-w-[600px] text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#e2d3b5] bg-[#f3ead8] text-[10px] font-bold uppercase text-[#5e523f]">
-                      <th className="px-2.5 py-2.5">Finish</th>
+                      <th className="px-3 py-2.5">Finish</th>
+                      <th className="px-2 py-2.5">Seed</th>
                       <th className="px-2 py-2.5">Franchise</th>
-                      <th className="px-2 py-2.5 text-right">Rec</th>
+                      <th className="px-2 py-2.5 text-right">Overall</th>
+                      <th className="px-2 py-2.5 text-right">H2H</th>
                       <th className="px-2 py-2.5 text-right">PF</th>
-                      <th className="px-2.5 py-2.5 text-right" title="Actual PF / Max PF">
+                      <th className="px-2 py-2.5 text-right">PA</th>
+                      <th className="px-3 py-2.5 text-right" title="Actual PF / Max PF">
                         Eff %
                       </th>
                     </tr>
@@ -1248,29 +1274,33 @@ export function LeagueHistoryTab({
                             showCutline ? 'border-t-2 border-dashed border-[#9e1f2e]/60' : ''
                           } ${r.finalRank === 1 ? 'bg-amber-50/70' : ''}`}
                         >
-                          <td className="px-2.5 py-2 whitespace-nowrap">
+                          <td className="px-3 py-2 whitespace-nowrap">
                             <span
                               className={`inline-block rounded-md border px-1.5 py-0.5 font-mono text-[10px] ${badge.className}`}
                             >
                               {r.finalRank ? badge.label : `#${r.seed}`}
                             </span>
                           </td>
+                          <td className="px-2 py-2 font-mono text-[11px] font-semibold text-[#787062]">
+                            #{r.seed}
+                          </td>
                           <td className="px-2 py-2">
                             <div className="font-semibold text-[#1c1915]">{r.teamName}</div>
-                            <div className="text-[10px] text-[#787062]">
-                              @{r.owner}
-                              {r.h2hWins + r.h2hLosses > 0
-                                ? ` · H2H ${r.h2hWins}-${r.h2hLosses}`
-                                : ''}
-                            </div>
+                            <div className="text-[10px] text-[#787062]">@{r.owner}</div>
                           </td>
                           <td className="px-2 py-2 text-right font-mono font-semibold whitespace-nowrap text-[#1c1915]">
                             {r.wins}-{r.losses}
                           </td>
-                          <td className="px-2 py-2 text-right font-mono text-[#3b352c]">
+                          <td className="px-2 py-2 text-right font-mono whitespace-nowrap text-[#645b4e]">
+                            {r.h2hWins + r.h2hLosses > 0 ? `${r.h2hWins}-${r.h2hLosses}` : '—'}
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono font-medium text-[#1c1915]">
                             {r.fpts.toFixed(1)}
                           </td>
-                          <td className="px-2.5 py-2 text-right font-mono text-[#645b4e]">
+                          <td className="px-2 py-2 text-right font-mono text-[#645b4e]">
+                            {r.fptsAgainst.toFixed(1)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-[#645b4e]">
                             {r.efficiencyPct !== null ? `${r.efficiencyPct.toFixed(1)}%` : '—'}
                           </td>
                         </tr>
@@ -1278,47 +1308,6 @@ export function LeagueHistoryTab({
                     })}
                   </tbody>
                 </table>
-              </div>
-            </div>
-
-            {/* Casino-Felt 3-Round Playoff / Toilet Bowl Tournament Arena */}
-            <div className="min-w-0 xl:col-span-7">
-              <div className="mb-2.5 flex items-center justify-between">
-                <h3 className="text-xs font-bold tracking-[0.14em] text-[#5e523f] uppercase">
-                  {bracketTab === 'winners'
-                    ? `${activeSeasonSummary.season} Championship Bracket Felt`
-                    : `${activeSeasonSummary.season} Toilet Bowl Consolation Felt`}
-                </h3>
-                <span className="font-mono text-[10px] text-[#787062]">
-                  Weeks {activeSeasonSummary.playoffWeekStart}–
-                  {activeSeasonSummary.playoffWeekStart + 2}
-                </span>
-              </div>
-
-              <div className="velvet-felt-vault ornate-gilt-frame rounded-2xl border-2 border-[#d4a84f]/70 p-3.5 sm:p-4">
-                {bracketRounds.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#f3d485]/35 bg-black/20 p-10 text-center text-xs text-[#e3d9c6]">
-                    No bracket matchups recorded for this season yet.
-                  </div>
-                ) : (
-                  <div className="grid gap-3.5 md:grid-cols-3">
-                    {bracketRounds.map((rd) => (
-                      <div key={rd.round} className="min-w-0 space-y-2.5">
-                        <div className="brass-plaque rounded-lg border border-[#b8821d] px-2.5 py-1.5 text-center">
-                          <div className="text-[10px] font-black tracking-[0.14em] text-[#5c3906] uppercase">
-                            {getRoundBannerTitle(bracketTab, rd.round)}
-                          </div>
-                          <div className="font-mono text-[10px] font-bold text-[#8b1726]">
-                            Round {rd.round} · Week {rd.week}
-                          </div>
-                        </div>
-                        {rd.matches.map((m) => (
-                          <FeltBracketCard key={`${m.bracketType}-${m.matchId}`} match={m} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           </div>
@@ -2304,25 +2293,482 @@ function YearbookStamp({
   );
 }
 
-function FeltBracketCard({ match }: { match: BracketMatchupCard }) {
-  const label = getPlacementLabel(match.bracketType, match.placement, match.round);
+function TournamentBracketTree({
+  matches,
+  bracketType,
+  playoffWeekStart,
+  standings,
+  onSelectTeam,
+}: {
+  matches: BracketMatchupCard[];
+  bracketType: 'winners' | 'losers';
+  playoffWeekStart: number;
+  standings: SeasonHistorySummary['standings'];
+  onSelectTeam: (owner: string) => void;
+}) {
+  const seedByRosterId = useMemo(
+    () => new Map<number, number>(standings.map((r) => [r.rosterId, r.seed])),
+    [standings]
+  );
+
+  // Partition Sleeper bracket rows into the main tournament tree vs. placement consolation games
+  const round1Games = matches
+    .filter((m) => m.round === 1 && m.placement === null)
+    .sort((a, b) => a.matchId - b.matchId);
+  const semis = matches
+    .filter((m) => m.round === 2 && m.placement === null)
+    .sort((a, b) => a.matchId - b.matchId);
+  const finalMatch =
+    matches.find((m) => m.placement === 1) ??
+    matches.filter((m) => m.round === 3).sort((a, b) => a.matchId - b.matchId)[0] ??
+    null;
+
+  const isStandardSixTeamTree =
+    round1Games.length === 2 && semis.length === 2 && finalMatch !== null;
+
+  if (!isStandardSixTeamTree) {
+    // Graceful fallback for non-6-team brackets
+    const rounds = [1, 2, 3]
+      .map((rd) => ({
+        round: rd,
+        week: playoffWeekStart + rd - 1,
+        items: matches.filter((m) => m.round === rd),
+      }))
+      .filter((r) => r.items.length > 0);
+    return (
+      <div className="grid gap-3.5 md:grid-cols-3">
+        {rounds.map((rd) => (
+          <div key={rd.round} className="min-w-0 space-y-2.5">
+            <div className="brass-plaque rounded-lg border border-[#b8821d] px-2.5 py-1.5 text-center">
+              <div className="text-[10px] font-black tracking-[0.14em] text-[#5c3906] uppercase">
+                {getRoundBannerTitle(bracketType, rd.round)}
+              </div>
+              <div className="font-mono text-[10px] font-bold text-[#8b1726]">
+                Round {rd.round} · Week {rd.week}
+              </div>
+            </div>
+            {rd.items.map((m) => (
+              <FeltBracketCard
+                key={`${m.bracketType}-${m.matchId}`}
+                match={m}
+                seedByRosterId={seedByRosterId}
+                onSelectTeam={onSelectTeam}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  const semiTop = semis[0];
+  const semiBottom = semis[1];
+
+  // Dynamically pair each Round 1 QF directly opposite the Semifinal its winner advances into
+  const matchFeedsSemi = (qf: BracketMatchupCard, semi: BracketMatchupCard): boolean => {
+    if (qf.winnerRosterId === null) return false;
+    return (
+      semi.team1RosterId === qf.winnerRosterId || semi.team2RosterId === qf.winnerRosterId
+    );
+  };
+
+  let qfTop = round1Games[0];
+  let qfBottom = round1Games[1];
+  if (matchFeedsSemi(round1Games[1], semiTop) || matchFeedsSemi(round1Games[0], semiBottom)) {
+    qfTop = round1Games[1];
+    qfBottom = round1Games[0];
+  }
+
+  // Extract the First-Round BYE seed feeding into each Semifinal
+  const extractBye = (
+    semi: BracketMatchupCard,
+    qf: BracketMatchupCard
+  ): { rosterId: number | null; owner: string | null; teamName: string | null } => {
+    const qfRosters = new Set(
+      [qf.team1RosterId, qf.team2RosterId, qf.winnerRosterId].filter(
+        (id): id is number => id !== null
+      )
+    );
+    if (semi.team1RosterId !== null && !qfRosters.has(semi.team1RosterId)) {
+      return {
+        rosterId: semi.team1RosterId,
+        owner: semi.team1Owner,
+        teamName: semi.team1TeamName,
+      };
+    }
+    if (semi.team2RosterId !== null && !qfRosters.has(semi.team2RosterId)) {
+      return {
+        rosterId: semi.team2RosterId,
+        owner: semi.team2Owner,
+        teamName: semi.team2TeamName,
+      };
+    }
+    return {
+      rosterId: semi.team1RosterId,
+      owner: semi.team1Owner,
+      teamName: semi.team1TeamName,
+    };
+  };
+
+  const byeTop = extractBye(semiTop, qfTop);
+  const byeBottom = extractBye(semiBottom, qfBottom);
+
+  const placementMatches = matches
+    .filter((m) => m !== finalMatch && m.placement !== null)
+    .sort((a, b) => (a.placement ?? 99) - (b.placement ?? 99));
+
+  const finalWinnerOwner =
+    finalMatch.winnerRosterId !== null
+      ? finalMatch.winnerRosterId === finalMatch.team1RosterId
+        ? finalMatch.team1Owner
+        : finalMatch.team2Owner
+      : null;
+
+  const finalWinnerTeam =
+    finalMatch.winnerRosterId !== null
+      ? finalMatch.winnerRosterId === finalMatch.team1RosterId
+        ? finalMatch.team1TeamName
+        : finalMatch.team2TeamName
+      : null;
+
+  return (
+    <div className="space-y-5">
+      <div className="overflow-x-auto pb-1">
+        <div className="min-w-[860px]">
+          {/* Round Header Banners aligned to the exact 3 tournament columns */}
+          <div className="mb-4 grid grid-cols-[1fr_42px_1fr_44px_1fr] items-center">
+            <div className="brass-plaque rounded-lg border border-[#b8821d] px-3 py-1.5 text-center">
+              <div className="text-[10px] font-black tracking-[0.15em] text-[#5c3906] uppercase">
+                {getRoundBannerTitle(bracketType, 1)}
+              </div>
+              <div className="font-mono text-[10px] font-bold text-[#8b1726]">
+                Round 1 · Week {playoffWeekStart}
+              </div>
+            </div>
+            <div />
+            <div className="brass-plaque rounded-lg border border-[#b8821d] px-3 py-1.5 text-center">
+              <div className="text-[10px] font-black tracking-[0.15em] text-[#5c3906] uppercase">
+                {getRoundBannerTitle(bracketType, 2)}
+              </div>
+              <div className="font-mono text-[10px] font-bold text-[#8b1726]">
+                Round 2 · Week {playoffWeekStart + 1}
+              </div>
+            </div>
+            <div />
+            <div className="brass-plaque rounded-lg border border-[#b8821d] px-3 py-1.5 text-center">
+              <div className="text-[10px] font-black tracking-[0.15em] text-[#5c3906] uppercase">
+                {getRoundBannerTitle(bracketType, 3)}
+              </div>
+              <div className="font-mono text-[10px] font-bold text-[#8b1726]">
+                Round 3 · Week {playoffWeekStart + 2}
+              </div>
+            </div>
+          </div>
+
+          {/* True Connected Tournament Tree */}
+          <div className="grid grid-cols-[1fr_42px_1fr_44px_1fr] items-stretch">
+            {/* LEFT & MIDDLE (Cols 1-3): Top Half + Bottom Half */}
+            <div className="col-span-3 flex flex-col justify-between gap-6">
+              {/* TOP HALF: [BYE #1 + Top QF] ──▶ [Semifinal 1] */}
+              <div className="grid grid-cols-[1fr_42px_1fr] items-stretch">
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-1 items-center">
+                    <ByeSeedCard
+                      owner={byeTop.owner}
+                      teamName={byeTop.teamName}
+                      seed={
+                        byeTop.rosterId !== null
+                          ? seedByRosterId.get(byeTop.rosterId) ?? null
+                          : null
+                      }
+                      onSelectTeam={onSelectTeam}
+                    />
+                  </div>
+                  <div className="flex flex-1 items-center">
+                    <div className="w-full">
+                      <FeltBracketCard
+                        match={qfTop}
+                        seedByRosterId={seedByRosterId}
+                        onSelectTeam={onSelectTeam}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Gold Bracket Merge Connector: BYE (25%) + QF (75%) -> Semi 1 (50%) */}
+                <BracketElbowConnector
+                  topActive={byeTop.owner !== null}
+                  bottomActive={qfTop.winnerRosterId !== null}
+                />
+
+                <div className="flex items-center">
+                  <div className="w-full">
+                    <FeltBracketCard
+                      match={semiTop}
+                      seedByRosterId={seedByRosterId}
+                      onSelectTeam={onSelectTeam}
+                      titleOverride={bracketType === 'winners' ? 'Semifinal 1' : 'Consolation Semi 1'}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* BOTTOM HALF: [BYE #2 + Bottom QF] ──▶ [Semifinal 2] */}
+              <div className="grid grid-cols-[1fr_42px_1fr] items-stretch">
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-1 items-center">
+                    <ByeSeedCard
+                      owner={byeBottom.owner}
+                      teamName={byeBottom.teamName}
+                      seed={
+                        byeBottom.rosterId !== null
+                          ? seedByRosterId.get(byeBottom.rosterId) ?? null
+                          : null
+                      }
+                      onSelectTeam={onSelectTeam}
+                    />
+                  </div>
+                  <div className="flex flex-1 items-center">
+                    <div className="w-full">
+                      <FeltBracketCard
+                        match={qfBottom}
+                        seedByRosterId={seedByRosterId}
+                        onSelectTeam={onSelectTeam}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Gold Bracket Merge Connector: BYE (25%) + QF (75%) -> Semi 2 (50%) */}
+                <BracketElbowConnector
+                  topActive={byeBottom.owner !== null}
+                  bottomActive={qfBottom.winnerRosterId !== null}
+                />
+
+                <div className="flex items-center">
+                  <div className="w-full">
+                    <FeltBracketCard
+                      match={semiBottom}
+                      seedByRosterId={seedByRosterId}
+                      onSelectTeam={onSelectTeam}
+                      titleOverride={bracketType === 'winners' ? 'Semifinal 2' : 'Consolation Semi 2'}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* GRAND FINALS MERGE CONNECTOR (Col 4): Semi 1 (24%) + Semi 2 (76%) -> Final (50%) */}
+            <BracketElbowConnector
+              topActive={semiTop.winnerRosterId !== null}
+              bottomActive={semiBottom.winnerRosterId !== null}
+              insetPct={24}
+            />
+
+            {/* CHAMPIONSHIP FINAL & WINNER CROWN (Col 5) */}
+            <div className="flex flex-col items-stretch justify-center gap-3">
+              <FeltBracketCard
+                match={finalMatch}
+                seedByRosterId={seedByRosterId}
+                onSelectTeam={onSelectTeam}
+                tbdLabels={['Winner Semi 1', 'Winner Semi 2']}
+              />
+
+              {finalWinnerOwner ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectTeam(finalWinnerOwner)}
+                  className="brass-plaque rounded-xl border-2 border-[#f3d485] px-3 py-2.5 text-center shadow-lg transition hover:scale-[1.02]"
+                >
+                  <div className="text-[9.5px] font-black tracking-[0.18em] text-[#7a4f0a] uppercase">
+                    {bracketType === 'winners'
+                      ? '🏆 Crowned Champion'
+                      : '🚽 Toilet Bowl Winner (7th)'}
+                  </div>
+                  <div className="mt-0.5 truncate font-serif text-base font-black text-[#1c1915]">
+                    @{finalWinnerOwner}
+                  </div>
+                  {finalWinnerTeam ? (
+                    <div className="truncate text-[10px] font-semibold text-[#5a4217]">
+                      {finalWinnerTeam}
+                    </div>
+                  ) : null}
+                </button>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#f3d485]/45 bg-black/25 px-3 py-2.5 text-center">
+                  <div className="text-[9.5px] font-bold tracking-[0.16em] text-[#f3d485] uppercase">
+                    {bracketType === 'winners' ? '🏆 Championship Awaits' : '🚽 Finals Pending'}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] text-[#d6c8ae]">
+                    Decided in Week {finalMatch.week}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* PLACEMENT & CONSOLATION GAMES (3rd / 5th Place or 9th / 11th Place) */}
+      {placementMatches.length > 0 ? (
+        <div className="border-t border-dashed border-[#f3d485]/30 pt-4">
+          <div className="mb-2.5 flex items-center justify-center gap-3 text-[10px] font-bold tracking-[0.18em] text-[#f3d485]/85 uppercase">
+            <span className="h-px flex-1 bg-[#f3d485]/25" />
+            <span>
+              {bracketType === 'winners'
+                ? 'Placement Games (3rd & 5th Place)'
+                : 'Consolation Placement Games (9th–12th Place)'}
+            </span>
+            <span className="h-px flex-1 bg-[#f3d485]/25" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {placementMatches.map((m) => (
+              <FeltBracketCard
+                key={`${m.bracketType}-${m.matchId}`}
+                match={m}
+                seedByRosterId={seedByRosterId}
+                onSelectTeam={onSelectTeam}
+                tbdLabels={
+                  m.placement === 3 ? ['Loser Semi 1', 'Loser Semi 2'] : ['TBD', 'TBD']
+                }
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function BracketElbowConnector({
+  topActive,
+  bottomActive,
+  insetPct = 25,
+}: {
+  topActive: boolean;
+  bottomActive: boolean;
+  insetPct?: number;
+}) {
+  const anyActive = topActive || bottomActive;
+  const topLineColor = topActive ? 'bg-[#f3d485]' : 'bg-[#f3d485]/30';
+  const bottomLineColor = bottomActive ? 'bg-[#f3d485]' : 'bg-[#f3d485]/30';
+  const outLineColor = anyActive ? 'bg-[#f3d485]' : 'bg-[#f3d485]/35';
+
+  return (
+    <div aria-hidden="true" className="relative h-full w-full">
+      {/* Top horizontal arm into vertical spine */}
+      <div
+        className={`absolute left-0 h-[2px] w-1/2 ${topLineColor}`}
+        style={{ top: `${insetPct}%` }}
+      />
+      {/* Top vertical half-spine */}
+      <div
+        className={`absolute left-1/2 w-[2px] -translate-x-1/2 ${topLineColor}`}
+        style={{ top: `${insetPct}%`, bottom: '50%' }}
+      />
+      {/* Bottom horizontal arm into vertical spine */}
+      <div
+        className={`absolute left-0 h-[2px] w-1/2 ${bottomLineColor}`}
+        style={{ bottom: `${insetPct}%` }}
+      />
+      {/* Bottom vertical half-spine */}
+      <div
+        className={`absolute left-1/2 w-[2px] -translate-x-1/2 ${bottomLineColor}`}
+        style={{ top: '50%', bottom: `${insetPct}%` }}
+      />
+      {/* Center outgoing horizontal arm into next-round matchup */}
+      <div
+        className={`absolute top-1/2 right-0 left-1/2 h-[2px] -translate-y-1/2 ${outLineColor}`}
+      />
+      {/* Junction gold dot */}
+      <div
+        className={`absolute top-1/2 left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+          anyActive ? 'bg-[#f3d485] shadow-xs' : 'bg-[#f3d485]/40'
+        }`}
+      />
+    </div>
+  );
+}
+
+function ByeSeedCard({
+  owner,
+  teamName,
+  seed,
+  onSelectTeam,
+}: {
+  owner: string | null;
+  teamName: string | null;
+  seed: number | null;
+  onSelectTeam: (owner: string) => void;
+}) {
+  return (
+    <div className="w-full rounded-xl border border-dashed border-[#f3d485]/55 bg-[#092819]/80 p-2.5 text-xs">
+      <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase">
+        <span className="text-[#f3d485]">First-Round Bye</span>
+        <span className="rounded bg-[#f3d485]/15 px-1.5 py-0.5 font-mono text-[9.5px] text-[#f3d485]">
+          BYE
+        </span>
+      </div>
+      <button
+        type="button"
+        disabled={!owner}
+        onClick={() => owner && onSelectTeam(owner)}
+        className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#f3d485]/35 bg-black/25 px-2 py-1.5 text-left text-[#fffdf9] transition hover:border-[#f3d485] disabled:cursor-default"
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          {seed !== null ? (
+            <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded bg-[#f3d485]/20 px-1 font-mono text-[9.5px] font-black text-[#f3d485]">
+              {seed}
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <div className="truncate text-xs font-bold">{owner ? `@${owner}` : 'TBD'}</div>
+            {teamName ? <div className="truncate text-[9.5px] opacity-75">{teamName}</div> : null}
+          </div>
+        </div>
+        <span className="shrink-0 font-mono text-[10px] font-semibold text-emerald-300">
+          Advances →
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function FeltBracketCard({
+  match,
+  seedByRosterId,
+  onSelectTeam,
+  titleOverride,
+  tbdLabels = ['TBD', 'TBD'],
+}: {
+  match: BracketMatchupCard;
+  seedByRosterId?: Map<number, number>;
+  onSelectTeam?: (owner: string) => void;
+  titleOverride?: string;
+  tbdLabels?: [string, string];
+}) {
+  const label =
+    titleOverride ?? getPlacementLabel(match.bracketType, match.placement, match.round);
   const t1Won =
     match.winnerRosterId !== null && match.team1RosterId === match.winnerRosterId;
   const t2Won =
     match.winnerRosterId !== null && match.team2RosterId === match.winnerRosterId;
   const isChamp = match.bracketType === 'winners' && match.placement === 1;
+  const isToiletFinal = match.bracketType === 'losers' && match.placement === 1;
 
   return (
     <div
       className={`rounded-xl border p-2.5 text-xs ${
         isChamp
-          ? 'border-2 border-[#f3d485] bg-gradient-to-b from-[#6b111d]/90 to-[#450911]/95 shadow-lg shadow-black/40'
-          : 'border-[#f3d485]/30 bg-[#071f14]/80'
+          ? 'border-2 border-[#f3d485] bg-gradient-to-b from-[#6b111d]/95 to-[#450911]/95 shadow-lg shadow-black/45'
+          : isToiletFinal
+            ? 'border-2 border-rose-300/65 bg-gradient-to-b from-[#4c131d]/90 to-[#2d0a10]/95 shadow-lg shadow-black/40'
+            : 'border-[#f3d485]/35 bg-[#071f14]/85 shadow-sm'
       }`}
     >
       <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase">
-        <span className={isChamp ? 'text-[#f3d485]' : 'text-[#d6c8ae]'}>
-          {isChamp ? '🏆 Championship' : label}
+        <span className={isChamp || isToiletFinal ? 'text-[#f3d485]' : 'text-[#d6c8ae]'}>
+          {isChamp ? '🏆 Championship Final' : isToiletFinal ? '🚽 Toilet Bowl Final' : label}
         </span>
         <span className="font-mono text-[#f3d485]/80">Wk {match.week}</span>
       </div>
@@ -2330,16 +2776,30 @@ function FeltBracketCard({ match }: { match: BracketMatchupCard }) {
         <FeltBracketTeamRow
           owner={match.team1Owner}
           teamName={match.team1TeamName}
+          seed={
+            match.team1RosterId !== null
+              ? seedByRosterId?.get(match.team1RosterId) ?? null
+              : null
+          }
           points={match.team1Points}
           isWinner={t1Won}
           isChamp={isChamp}
+          tbdLabel={tbdLabels[0]}
+          onSelectTeam={onSelectTeam}
         />
         <FeltBracketTeamRow
           owner={match.team2Owner}
           teamName={match.team2TeamName}
+          seed={
+            match.team2RosterId !== null
+              ? seedByRosterId?.get(match.team2RosterId) ?? null
+              : null
+          }
           points={match.team2Points}
           isWinner={t2Won}
           isChamp={isChamp}
+          tbdLabel={tbdLabels[1]}
+          onSelectTeam={onSelectTeam}
         />
       </div>
     </div>
@@ -2349,34 +2809,62 @@ function FeltBracketCard({ match }: { match: BracketMatchupCard }) {
 function FeltBracketTeamRow({
   owner,
   teamName,
+  seed,
   points,
   isWinner,
   isChamp,
+  tbdLabel = 'TBD',
+  onSelectTeam,
 }: {
   owner: string | null;
   teamName: string | null;
+  seed?: number | null;
   points: number | null;
   isWinner: boolean;
   isChamp: boolean;
+  tbdLabel?: string;
+  onSelectTeam?: (owner: string) => void;
 }) {
   return (
-    <div
-      className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 ${
+    <button
+      type="button"
+      disabled={!owner || !onSelectTeam}
+      onClick={() => owner && onSelectTeam?.(owner)}
+      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-left transition disabled:cursor-default ${
         isWinner && isChamp
           ? 'brass-plaque border-[#f3d485] text-[#1c1915]'
           : isWinner
-            ? 'border-emerald-400/70 bg-emerald-500/20 text-white'
-            : 'border-white/10 bg-black/30 text-[#d7ccb7]'
+            ? 'border-emerald-400/75 bg-emerald-500/20 text-white hover:border-emerald-300'
+            : 'border-white/10 bg-black/30 text-[#d7ccb7] hover:border-[#f3d485]/40'
       }`}
     >
-      <div className="min-w-0">
-        <div className={`flex items-center gap-1 truncate text-xs ${isWinner ? 'font-bold' : 'font-medium'}`}>
-          {isWinner && isChamp ? <span>👑</span> : null}
-          <span className="truncate">{owner ? `@${owner}` : 'TBD'}</span>
-        </div>
-        {teamName ? (
-          <div className="truncate text-[9.5px] opacity-75">{teamName}</div>
+      <div className="flex min-w-0 items-center gap-1.5">
+        {seed != null ? (
+          <span
+            className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 font-mono text-[9.5px] font-black ${
+              isWinner && isChamp
+                ? 'bg-[#8b1726] text-[#f3d485]'
+                : isWinner
+                  ? 'bg-emerald-400/25 text-[#f3d485]'
+                  : 'bg-white/10 text-[#d6c8ae]'
+            }`}
+          >
+            {seed}
+          </span>
         ) : null}
+        <div className="min-w-0">
+          <div
+            className={`flex items-center gap-1 truncate text-xs ${
+              isWinner ? 'font-bold' : 'font-medium'
+            }`}
+          >
+            {isWinner && isChamp ? <span>👑</span> : null}
+            <span className="truncate">{owner ? `@${owner}` : tbdLabel}</span>
+          </div>
+          {teamName ? (
+            <div className="truncate text-[9.5px] opacity-75">{teamName}</div>
+          ) : null}
+        </div>
       </div>
       <span
         className={`shrink-0 font-mono text-xs ${
@@ -2389,7 +2877,7 @@ function FeltBracketTeamRow({
       >
         {points !== null ? points.toFixed(2) : '—'}
       </span>
-    </div>
+    </button>
   );
 }
 
