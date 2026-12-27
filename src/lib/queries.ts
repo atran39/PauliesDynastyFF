@@ -6,6 +6,12 @@ import {
   type TurnoverPlayerMeta,
   type TurnoverSnapshotRef,
 } from './analytics';
+import {
+  buildChessiesAlphaPayload,
+  computeChessiesSeasonReport,
+  type ChessiesMatchupInput,
+  type ChessiesPlayerInput,
+} from './chessies-alpha';
 import { evaluateIngestionHealth } from './health';
 import {
   getSupabaseAdminClientIfConfigured,
@@ -79,6 +85,7 @@ export const getDashboardData = cache(
           sleeperPlayerProduction: [],
           latestRosterAssets: [],
           rosterTurnover: { allTime: null, season: null },
+          chessiesAlpha: { seasons: [], bySeason: {}, allTime: null },
           owners: [],
           teamNameByOwner: {},
         };
@@ -116,6 +123,9 @@ export const getDashboardData = cache(
         sleeperTradesRes,
         sleeperProdRes,
         allPlayerProdRes,
+        sleeperSeasonsRes,
+        allSleeperMatchups,
+        allSleeperMatchupPlayers,
       ] = await Promise.all([
         supabase
           .from('snapshots')
@@ -212,6 +222,35 @@ export const getDashboardData = cache(
               'league_id, season, last_scored_week, roster_id, owner, team_name, sleeper_player_id, player_name, position, nfl_team, starts, starter_points, bench_points, total_roster_points, max_week_points'
             )
             .order('starter_points', { ascending: false })
+            .range(from, to)
+        ),
+
+        supabase
+          .from('sleeper_league_seasons')
+          .select('league_id, season, last_scored_week, roster_positions')
+          .order('season', { ascending: true }),
+
+        fetchAllRows<ChessiesMatchupInput>((from, to) =>
+          supabase
+            .from('sleeper_matchups')
+            .select(
+              'league_id, season, week, is_playoff, roster_id, owner, team_name, opponent_roster_id, opponent_owner, opponent_points, points, result'
+            )
+            .order('season', { ascending: true })
+            .order('week', { ascending: true })
+            .order('roster_id', { ascending: true })
+            .range(from, to)
+        ),
+
+        fetchAllRows<ChessiesPlayerInput>((from, to) =>
+          supabase
+            .from('sleeper_matchup_players')
+            .select(
+              'league_id, season, week, roster_id, owner, sleeper_player_id, player_name, position, nfl_team, is_starter, starter_slot, actual_points, projected_points'
+            )
+            .order('season', { ascending: true })
+            .order('week', { ascending: true })
+            .order('roster_id', { ascending: true })
             .range(from, to)
         ),
       ]);
@@ -349,6 +388,45 @@ export const getDashboardData = cache(
             })
           : null;
 
+      // Compute CHESSIE's Alpha (Start/Sit Alpha) per season + All-Time on the server
+      const sleeperSeasonMeta = (sleeperSeasonsRes.data ?? []) as Array<{
+        league_id: number;
+        season: number;
+        last_scored_week: number | null;
+        roster_positions: string[] | null;
+      }>;
+      const chessiesSeasonReports = sleeperSeasonMeta
+        .map((meta) => {
+          const seasonMatchups = allSleeperMatchups.filter(
+            (m) => Number(m.league_id) === Number(meta.league_id)
+          );
+          const seasonPlayers = allSleeperMatchupPlayers.filter(
+            (p) => Number(p.league_id) === Number(meta.league_id)
+          );
+          return computeChessiesSeasonReport({
+            season: Number(meta.season),
+            rosterPositions: meta.roster_positions ?? [
+              'QB',
+              'RB',
+              'RB',
+              'WR',
+              'WR',
+              'WR',
+              'TE',
+              'FLEX',
+              'FLEX',
+              'SUPER_FLEX',
+            ],
+            lastScoredWeek: Number(meta.last_scored_week ?? 17),
+            matchups: seasonMatchups,
+            players: seasonPlayers,
+            teamNameByOwner,
+          });
+        })
+        .filter((r): r is NonNullable<typeof r> => r !== null);
+
+      const chessiesAlpha = buildChessiesAlphaPayload(chessiesSeasonReports);
+
       metric('dashboard.query.loaded', 1, {
         outcome: 'success',
         season: String(selectedSeason),
@@ -371,6 +449,7 @@ export const getDashboardData = cache(
           allTime: allTimeTurnover,
           season: seasonTurnover,
         },
+        chessiesAlpha,
         owners,
         teamNameByOwner,
       };

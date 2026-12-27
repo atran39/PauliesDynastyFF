@@ -6,6 +6,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  Cpu,
   GitCompareArrows,
   Layers,
   Ship,
@@ -28,6 +29,7 @@ import { AttributionTab } from './AttributionTab';
 import { TenuresTradeTab } from './TenuresTradeTab';
 import { ProductionTab } from './ProductionTab';
 import { TurnoverTab } from './TurnoverTab';
+import { ChessiesAlphaTab } from './ChessiesAlphaTab';
 import { TeamDetailTab } from './TeamDetailTab';
 
 type TabId =
@@ -36,6 +38,7 @@ type TabId =
   | 'attribution'
   | 'trades'
   | 'turnover'
+  | 'chessie'
   | 'production'
   | 'team';
 
@@ -45,6 +48,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
   { id: 'attribution', label: 'Attribution', icon: Layers },
   { id: 'trades', label: 'Tenures & Trades', icon: GitCompareArrows },
   { id: 'turnover', label: 'Ship of Theseus', icon: Ship },
+  { id: 'chessie', label: "CHESSIE's Alpha", icon: Cpu },
   { id: 'production', label: 'Sleeper Production', icon: Activity },
   { id: 'team', label: 'Team & Waivers', icon: Users },
 ];
@@ -323,6 +327,15 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
         {activeTab === 'turnover' ? (
           <TurnoverTab
             rosterTurnover={data.rosterTurnover}
+            owners={data.owners}
+            colorMap={colorMap}
+            onSelectTeam={handleSelectTeam}
+          />
+        ) : null}
+
+        {activeTab === 'chessie' ? (
+          <ChessiesAlphaTab
+            chessiesAlpha={data.chessiesAlpha}
             owners={data.owners}
             colorMap={colorMap}
             onSelectTeam={handleSelectTeam}

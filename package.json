@@ -11,6 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "backfill": "tsx scripts/backfill.ts",
+    "backfill:sleeper": "tsx scripts/backfill-sleeper-history.ts",
+    "harvest:sleeper": "tsx scripts/harvest-sleeper-week.ts",
     "ingest:local": "tsx scripts/ingest.ts"
   },
   "dependencies": {

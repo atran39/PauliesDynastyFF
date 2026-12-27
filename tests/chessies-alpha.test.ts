@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildChessiesAlphaPayload,
+  computeChessiesSeasonReport,
+  selectOptimalLineup,
+  type ChessiesMatchupInput,
+  type ChessiesPlayerInput,
+} from '@/lib/chessies-alpha';
+
+const SLOTS = ['QB', 'RB', 'WR', 'FLEX', 'SUPER_FLEX', 'BN'];
+
+function makePlayer(overrides: Partial<ChessiesPlayerInput>): ChessiesPlayerInput {
+  return {
+    league_id: 1,
+    season: 2025,
+    week: 1,
+    roster_id: 1,
+    owner: 'alice',
+    sleeper_player_id: 'p1',
+    player_name: 'Player 1',
+    position: 'WR',
+    nfl_team: 'BUF',
+    is_starter: false,
+    starter_slot: 'BN',
+    actual_points: 0,
+    projected_points: 0,
+    ...overrides,
+  };
+}
+
+describe('selectOptimalLineup', () => {
+  it('fills dedicated slots before FLEX and SUPER_FLEX for global optimality', () => {
+    const roster: ChessiesPlayerInput[] = [
+      makePlayer({ sleeper_player_id: 'qb1', position: 'QB', projected_points: 22, actual_points: 20 }),
+      makePlayer({ sleeper_player_id: 'qb2', position: 'QB', projected_points: 18, actual_points: 15 }),
+      makePlayer({ sleeper_player_id: 'rb1', position: 'RB', projected_points: 16, actual_points: 14 }),
+      makePlayer({ sleeper_player_id: 'rb2', position: 'RB', projected_points: 12, actual_points: 10 }),
+      makePlayer({ sleeper_player_id: 'wr1', position: 'WR', projected_points: 15, actual_points: 18 }),
+      makePlayer({ sleeper_player_id: 'wr2', position: 'WR', projected_points: 11, actual_points: 5 }),
+    ];
+
+    const opt = selectOptimalLineup(roster, SLOTS, 'projected');
+    expect(opt.map((x) => `${x.slot}:${x.player.sleeper_player_id}`)).toEqual([
+      'QB:qb1',
+      'RB:rb1',
+      'WR:wr1',
+      'FLEX:rb2',
+      'SUPER_FLEX:qb2',
+    ]);
+  });
+
+  it('prefers the manager actual starter on exact projection ties to avoid fake overrides', () => {
+    const roster: ChessiesPlayerInput[] = [
+      makePlayer({ sleeper_player_id: 'wrA', position: 'WR', projected_points: 10, actual_points: 5, is_starter: true }),
+      makePlayer({ sleeper_player_id: 'wrB', position: 'WR', projected_points: 10, actual_points: 20, is_starter: false }),
+    ];
+
+    const opt = selectOptimalLineup(roster, ['WR', 'BN'], 'projected');
+    expect(opt[0].player.sleeper_player_id).toBe('wrA');
+  });
+});
+
+describe('computeChessiesSeasonReport & buildChessiesAlphaPayload', () => {
+  it('computes weekly & cumulative CHESSIE alpha, swaps, and matchup flips accurately', () => {
+    const matchups: ChessiesMatchupInput[] = [
+      {
+        league_id: 1,
+        season: 2025,
+        week: 1,
+        is_playoff: false,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        opponent_roster_id: 2,
+        opponent_owner: 'bob',
+        opponent_points: 35,
+        points: 40, // Alice started gut-feel WR2 (20 actual) over proj-favorite WR1 (10 actual) -> +10 alpha & won game!
+        result: 'W',
+      },
+      {
+        league_id: 1,
+        season: 2025,
+        week: 2,
+        is_playoff: false,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        opponent_roster_id: 2,
+        opponent_owner: 'bob',
+        opponent_points: 30,
+        points: 26, // Alice benched proj-favorite WR1 (15 actual) for WR2 (8 actual) -> -7 alpha & lost game!
+        result: 'L',
+      },
+    ];
+
+    const players: ChessiesPlayerInput[] = [
+      // Week 1: QB (20) + WR2 (20, proj 9) started; WR1 (10, proj 14) benched
+      makePlayer({ week: 1, sleeper_player_id: 'qb1', player_name: 'Josh Allen', position: 'QB', is_starter: true, starter_slot: 'QB', projected_points: 22, actual_points: 20 }),
+      makePlayer({ week: 1, sleeper_player_id: 'wr2', player_name: 'Sleeper Dart', position: 'WR', is_starter: true, starter_slot: 'WR', projected_points: 9, actual_points: 20 }),
+      makePlayer({ week: 1, sleeper_player_id: 'wr1', player_name: 'Proj Favorite', position: 'WR', is_starter: false, starter_slot: 'BN', projected_points: 14, actual_points: 10 }),
+
+      // Week 2: QB (18) + WR2 (8, proj 9) started; WR1 (15, proj 14) benched
+      makePlayer({ week: 2, sleeper_player_id: 'qb1', player_name: 'Josh Allen', position: 'QB', is_starter: true, starter_slot: 'QB', projected_points: 21, actual_points: 18 }),
+      makePlayer({ week: 2, sleeper_player_id: 'wr2', player_name: 'Sleeper Dart', position: 'WR', is_starter: true, starter_slot: 'WR', projected_points: 9, actual_points: 8 }),
+      makePlayer({ week: 2, sleeper_player_id: 'wr1', player_name: 'Proj Favorite', position: 'WR', is_starter: false, starter_slot: 'BN', projected_points: 14, actual_points: 15 }),
+    ];
+
+    const report = computeChessiesSeasonReport({
+      season: 2025,
+      rosterPositions: ['QB', 'WR', 'BN'],
+      lastScoredWeek: 2,
+      matchups,
+      players,
+    });
+
+    expect(report).not.toBeNull();
+    const alice = report!.teams[0];
+
+    // Week 1: actual 40 vs proj-optimal actual (20 + 10 = 30) => +10.00 alpha (won_by_alpha because 30 < 35!)
+    expect(alice.weekly[0].projOptimalActualPoints).toBe(30);
+    expect(alice.weekly[0].chessiesAlpha).toBe(10);
+    expect(alice.weekly[0].cumulativeAlpha).toBe(10);
+    expect(alice.weekly[0].outcomeImpact).toBe('won_by_alpha');
+    expect(alice.weekly[0].swappedIn[0].name).toBe('Sleeper Dart');
+    expect(alice.weekly[0].swappedOut[0].name).toBe('Proj Favorite');
+
+    // Week 2: actual 26 vs proj-optimal actual (18 + 15 = 33) => -7.00 alpha (lost_by_alpha because 33 > 30!)
+    expect(alice.weekly[1].projOptimalActualPoints).toBe(33);
+    expect(alice.weekly[1].chessiesAlpha).toBe(-7);
+    expect(alice.weekly[1].cumulativeAlpha).toBe(3);
+    expect(alice.weekly[1].outcomeImpact).toBe('lost_by_alpha');
+
+    // Season summary
+    expect(alice.totalAlpha).toBe(3);
+    expect(alice.overrideWeeks).toBe(2);
+    expect(alice.positiveOverrideWeeks).toBe(1);
+    expect(alice.overrideWinRatePct).toBe(50);
+    expect(alice.winsGainedFromAlpha).toBe(1);
+    expect(alice.lossesFromNegativeAlpha).toBe(1);
+
+    const payload = buildChessiesAlphaPayload([report!]);
+    expect(payload.seasons).toEqual([2025]);
+    expect(payload.allTime?.teams[0].totalAlpha).toBe(3);
+  });
+});

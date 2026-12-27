@@ -1,0 +1,85 @@
+name: Weekly Matchup Projections & Scores
+
+on:
+  schedule:
+    # --- Pre-game Projection Harvests (Sep–Jan, covering Regular Season + Fantasy Playoffs) ---
+    # Thursday 23:00 UTC (6:00 PM EST / 7:00 PM EDT) — before Thursday Night Football
+    - cron: "0 23 * 9-12,1 4"
+    # Saturday 17:00 UTC (12:00 PM EST) — before late-season & playoff Saturday slates
+    - cron: "0 17 * 12,1 6"
+    # Sunday 13:00 UTC (8:00 AM EST / 9:00 AM EDT) — before International / early Sunday games
+    - cron: "0 13 * 9-12,1 0"
+    # Sunday 16:45 UTC (11:45 AM EST / 12:45 PM EDT) — after 11:30 AM ET inactives, before 1 PM ET slate
+    - cron: "45 16 * 9-12,1 0"
+    # Monday 23:00 UTC (6:00 PM EST / 7:00 PM EDT) — before Monday Night Football
+    - cron: "0 23 * 9-12,1 1"
+
+    # --- Post-Matchup Final Score Harvests (after MNF & after Wed NFL stat corrections) ---
+    # Tuesday 10:00 UTC (5:00 AM EST / 6:00 AM EDT) — after MNF & Sleeper matchup finalization
+    - cron: "0 10 * 9-12,1 2"
+    # Thursday 10:00 UTC (5:00 AM EST / 6:00 AM EDT) — after Wednesday official NFL stat corrections
+    - cron: "0 10 * 9-12,1 4"
+
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Harvest mode"
+        required: true
+        default: "projections"
+        type: choice
+        options:
+          - projections
+          - scores
+      week:
+        description: "Optional NFL week override (1-18). Leave blank to auto-detect."
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Determine harvest mode
+        id: resolve
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ inputs.mode }}"
+            WEEK="${{ inputs.week }}"
+          else
+            CRON="${{ github.event.schedule }}"
+            if [ "$CRON" = "0 10 * 9-12,1 2" ] || [ "$CRON" = "0 10 * 9-12,1 4" ]; then
+              MODE="scores"
+            else
+              MODE="projections"
+            fi
+            WEEK=""
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "week=$WEEK" >> "$GITHUB_OUTPUT"
+          echo "Resolved mode=$MODE week=${WEEK:-auto} (event=${{ github.event_name }}, cron=${{ github.event.schedule }})"
+
+      - name: Run rate-limited Sleeper weekly harvest
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://zhakqqfanwowhqaxsors.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ -n "${{ steps.resolve.outputs.week }}" ]; then
+            npm run harvest:sleeper -- --mode "${{ steps.resolve.outputs.mode }}" --week "${{ steps.resolve.outputs.week }}" --delay-ms 350
+          else
+            npm run harvest:sleeper -- --mode "${{ steps.resolve.outputs.mode }}" --delay-ms 350
+          fi

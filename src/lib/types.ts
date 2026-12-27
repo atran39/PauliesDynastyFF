@@ -419,6 +419,86 @@ export interface RosterTurnoverPayload {
   season: ShipOfTheseusReport | null;
 }
 
+export interface ChessiesPlayerSwap {
+  sleeperPlayerId: string;
+  name: string;
+  position: string;
+  nflTeam: string | null;
+  slot: string;
+  projectedPoints: number;
+  actualPoints: number;
+}
+
+export interface TeamChessiesWeek {
+  season: number;
+  week: number;
+  isPlayoff: boolean;
+  owner: string;
+  teamName: string;
+  opponentOwner: string | null;
+  opponentPoints: number | null;
+  result: 'W' | 'L' | 'T' | 'BYE' | null;
+  actualPoints: number;
+  actualProjectedPoints: number;
+  projOptimalProjectedPoints: number;
+  projOptimalActualPoints: number;
+  maxPfActualPoints: number;
+  chessiesAlpha: number;
+  cumulativeAlpha: number;
+  swapCount: number;
+  swappedIn: ChessiesPlayerSwap[];
+  swappedOut: ChessiesPlayerSwap[];
+  outcomeImpact: 'won_by_alpha' | 'lost_by_alpha' | 'none';
+}
+
+export interface TeamChessiesSummary {
+  owner: string;
+  teamName: string;
+  weeksPlayed: number;
+  totalActualPoints: number;
+  totalProjOptimalActualPoints: number;
+  regularSeasonAlpha: number;
+  playoffAlpha: number;
+  totalAlpha: number;
+  avgWeeklyAlpha: number;
+  overrideWeeks: number;
+  positiveOverrideWeeks: number;
+  overrideWinRatePct: number;
+  totalSwaps: number;
+  winsGainedFromAlpha: number;
+  lossesFromNegativeAlpha: number;
+  bestWeek: TeamChessiesWeek | null;
+  worstWeek: TeamChessiesWeek | null;
+  weekly: TeamChessiesWeek[];
+}
+
+export interface ChessiesTrajectoryPoint {
+  key: string;
+  season: number;
+  week: number;
+  label: string;
+  isPlayoff: boolean;
+  cumulativeAlpha: Record<string, number>;
+  weeklyAlpha: Record<string, number>;
+}
+
+export interface ChessiesAlphaReport {
+  season: number;
+  weeksCount: number;
+  maxWeek: number;
+  leagueAvgAlpha: number;
+  teams: TeamChessiesSummary[];
+  trajectory: ChessiesTrajectoryPoint[];
+  bestCalls: TeamChessiesWeek[];
+  worstCalls: TeamChessiesWeek[];
+}
+
+export interface ChessiesAlphaPayload {
+  seasons: number[];
+  bySeason: Record<number, ChessiesAlphaReport>;
+  allTime: ChessiesAlphaReport | null;
+}
+
 export interface DashboardPayload {
   leagues: League[];
   selectedSeason: number | 'all';
@@ -433,6 +513,7 @@ export interface DashboardPayload {
   sleeperPlayerProduction: SleeperPlayerProductionRow[];
   latestRosterAssets: RosterAssetWithPlayer[];
   rosterTurnover: RosterTurnoverPayload;
+  chessiesAlpha: ChessiesAlphaPayload;
   owners: string[];
   teamNameByOwner: Record<string, string>;
 }
