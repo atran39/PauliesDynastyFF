@@ -549,7 +549,7 @@ export function buildLeagueHistoryPayload(params: {
 
   const lowestWeeks = [...finalizedRows]
     .sort((a, b) => Number(a.points) - Number(b.points))
-    .slice(0, 6)
+    .slice(0, 10)
     .map(toRecordEntry);
 
   // Deduplicate head-to-head games (winner side only) for blowouts, nail-biters, and shootouts
@@ -616,9 +616,10 @@ export function buildLeagueHistoryPayload(params: {
   }
   streakRecords.sort((a, b) => b.streak - a.streak || a.owner.localeCompare(b.owner));
 
-  const highestSeasonPf = seasonSummaries
-    .flatMap((s) =>
-      s.standings.map((r) => ({
+  const seasonPfEntries = seasonSummaries.flatMap((s) =>
+    s.standings
+      .filter((r) => r.fpts > 0)
+      .map((r) => ({
         season: s.season,
         owner: r.owner,
         teamName: r.teamName,
@@ -626,8 +627,14 @@ export function buildLeagueHistoryPayload(params: {
         wins: r.wins,
         losses: r.losses,
       }))
-    )
+  );
+
+  const highestSeasonPf = [...seasonPfEntries]
     .sort((a, b) => b.fpts - a.fpts)
+    .slice(0, 6);
+
+  const lowestSeasonPf = [...seasonPfEntries]
+    .sort((a, b) => a.fpts - b.fpts)
     .slice(0, 6);
 
   const records: LeagueRecordBook = {
@@ -638,6 +645,7 @@ export function buildLeagueHistoryPayload(params: {
     highestShootouts,
     longestWinStreaks: streakRecords.slice(0, 6),
     highestSeasonPf,
+    lowestSeasonPf,
   };
 
   // 5. Build Draft History Boards (skip empty pre_draft drafts)

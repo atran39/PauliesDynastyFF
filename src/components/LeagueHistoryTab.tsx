@@ -195,6 +195,7 @@ export function LeagueHistoryTab({
   );
   const [inspectedOpponent, setInspectedOpponent] = useState<string | null>(null);
   const [expandedTopScores, setExpandedTopScores] = useState<Set<number>>(() => new Set([0]));
+  const [expandedLowScores, setExpandedLowScores] = useState<Set<number>>(() => new Set([0]));
   const [draftViewMode, setDraftViewMode] = usePersistedState<DraftViewMode>(
     'history:draftView',
     'board'
@@ -221,6 +222,28 @@ export function LeagueHistoryTab({
       return new Set(topTenScores.map((_, idx) => idx));
     });
   }, [topTenScores]);
+
+  const bottomTenScores = leagueHistory.records.lowestWeeks;
+  const allLowScoresExpanded =
+    bottomTenScores.length > 0 && bottomTenScores.every((_, idx) => expandedLowScores.has(idx));
+
+  const toggleLowScoreExpanded = useCallback((idx: number) => {
+    setExpandedLowScores((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  }, []);
+
+  const toggleExpandAllLowScores = useCallback(() => {
+    setExpandedLowScores((prev) => {
+      if (bottomTenScores.length > 0 && bottomTenScores.every((_, idx) => prev.has(idx))) {
+        return new Set();
+      }
+      return new Set(bottomTenScores.map((_, idx) => idx));
+    });
+  }, [bottomTenScores]);
 
   // Yearbook season: follow top-bar ?season= when a single season is picked, else allow switching
   const [pickedYearbookSeason, setPickedYearbookSeason] = useState<number>(
@@ -705,7 +728,8 @@ export function LeagueHistoryTab({
               { href: '#all-time-ledger', label: '♠ All-Time Ledger' },
               { href: '#yearbook-arena', label: '🏆 Yearbook & Brackets' },
               { href: '#rivalry-colosseum', label: '⚔️ Rivalry Matrix' },
-              { href: '#top-10-scores', label: '🔥 Top 10 Scores' },
+              { href: '#top-10-scores', label: '🔥 Top 10 Highs' },
+              { href: '#bottom-10-scores', label: '💀 Bottom 10 Lows' },
               { href: '#record-book', label: '📜 Record Book' },
               { href: '#draft-vault', label: '🃏 Draft Big Board' },
             ].map((item) => (
@@ -1649,6 +1673,84 @@ export function LeagueHistoryTab({
                       onToggle={() => toggleTopScoreExpanded(arrayIdx)}
                       onSelectTeam={onSelectTeam}
                       colorMap={colorMap}
+                      variant="high"
+                    />
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* HALL OF SHAME CENTERPIECE: BOTTOM 10 SINGLE-WEEK SCORES OF ALL TIME */}
+        {bottomTenScores.length > 0 ? (
+          <div
+            id="bottom-10-scores"
+            className="mb-7 rounded-2xl border-2 border-[#a61c2b]/75 bg-gradient-to-b from-[#2b1015]/95 via-[#1f0c10]/95 to-[#16080b]/95 p-3.5 shadow-xl shadow-black/40 sm:p-5"
+          >
+            <div className="mb-4 flex flex-col gap-3 border-b border-rose-300/20 pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="wax-seal inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rose-300/60 text-sm">
+                    💀
+                  </span>
+                  <div>
+                    <div className="text-[10px] font-bold tracking-[0.2em] text-rose-300 uppercase">
+                      All-Time Hall of Shame
+                    </div>
+                    <h3 className="font-serif text-xl font-black text-[#fff5f6] sm:text-2xl">
+                      Lowest {bottomTenScores.length} Single-Week Scores of All Time
+                    </h3>
+                  </div>
+                </div>
+                <p className="mt-1 text-xs text-rose-100/80">
+                  Click any catastrophe to inspect the exact starting lineup, goose eggs, and
+                  individual player duds
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleExpandAllLowScores}
+                className="inline-flex shrink-0 items-center gap-1.5 self-center rounded-xl border border-rose-300/45 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-100 transition hover:border-rose-200 hover:bg-rose-500/25 hover:text-white sm:self-auto"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>
+                  {allLowScoresExpanded
+                    ? 'Hide All Lineups'
+                    : `Show All ${bottomTenScores.length} Lineups`}
+                </span>
+              </button>
+            </div>
+
+            {/* #1 ALL-TIME LOW INFAMY MONUMENT */}
+            <TopScoreMonumentCard
+              entry={bottomTenScores[0]}
+              rank={1}
+              isExpanded={expandedLowScores.has(0)}
+              onToggle={() => toggleLowScoreExpanded(0)}
+              onSelectTeam={onSelectTeam}
+              colorMap={colorMap}
+              featured
+              variant="low"
+            />
+
+            {/* #2 – #10 INTERACTIVE HALL OF SHAME GRID */}
+            {bottomTenScores.length > 1 ? (
+              <div className="mt-3.5 grid items-start gap-3 lg:grid-cols-2">
+                {bottomTenScores.slice(1).map((entry, idx) => {
+                  const rank = idx + 2;
+                  const arrayIdx = idx + 1;
+                  return (
+                    <TopScoreMonumentCard
+                      key={`low-${entry.leagueId}-${entry.season}-${entry.week}-${entry.rosterId}-${rank}`}
+                      entry={entry}
+                      rank={rank}
+                      isExpanded={expandedLowScores.has(arrayIdx)}
+                      onToggle={() => toggleLowScoreExpanded(arrayIdx)}
+                      onSelectTeam={onSelectTeam}
+                      colorMap={colorMap}
+                      variant="low"
                     />
                   );
                 })}
@@ -1659,21 +1761,6 @@ export function LeagueHistoryTab({
 
         {/* BALANCED 3x2 RECORD PLAQUES GRID */}
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <RecordPlaqueCard
-            title="Lowest Single-Week Scores"
-            icon={<TrendingDown className="h-4 w-4 text-[#a61c2b]" />}
-            entries={leagueHistory.records.lowestWeeks}
-            valueFormatter={(e) => `${e.points.toFixed(2)}`}
-            valueSuffix="pts"
-            heroTone="crimson"
-            heroLabel="💀 #1 Hall of Shame"
-            valueClass="text-[#a61c2b]"
-            subFormatter={(e) =>
-              e.opponentOwner
-                ? `vs @${e.opponentOwner} (${e.opponentPoints?.toFixed(1)})`
-                : 'BYE'
-            }
-          />
           <RecordPlaqueCard
             title="Biggest Blowouts"
             icon={<Zap className="h-4 w-4 text-[#b45309]" />}
@@ -1838,6 +1925,74 @@ export function LeagueHistoryTab({
                     </div>
                   </div>
                   <span className="shrink-0 font-mono text-xs font-bold text-[#146c43]">
+                    {sp.fpts.toFixed(1)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Lowest Single-Season PF Plaque (completes 3x2 symmetry) */}
+          <div className="flex min-w-0 flex-col rounded-2xl border border-[#d4a84f]/50 bg-[#fffdf9] p-3.5 text-[#1c1915] shadow-md">
+            <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[#e6dcc8] pb-2">
+              <div className="flex items-center gap-2">
+                <TrendingDown className="h-4 w-4 text-[#a61c2b]" />
+                <h3 className="font-serif text-sm font-black text-[#1c1915]">
+                  Lowest Single-Season PF
+                </h3>
+              </div>
+              <span className="font-mono text-[10px] font-bold text-[#8c7b62] uppercase">
+                Bottom {leagueHistory.records.lowestSeasonPf.length}
+              </span>
+            </div>
+
+            {leagueHistory.records.lowestSeasonPf[0] ? (
+              <div className="chianti-velvet-banner mb-2.5 rounded-xl border border-[#f3d485]/60 px-3 py-2.5 text-[#fffdf9]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[9.5px] font-black tracking-[0.16em] text-[#f3d485] uppercase">
+                      🚽 #1 Coldest Season
+                    </div>
+                    <div className="truncate font-serif text-base font-black">
+                      @{leagueHistory.records.lowestSeasonPf[0].owner}{' '}
+                      <span className="font-sans text-[10px] font-semibold text-[#f3d485]/85">
+                        · {leagueHistory.records.lowestSeasonPf[0].season}
+                      </span>
+                    </div>
+                    <div className="truncate text-[10px] text-[#f0d9dc]">
+                      {leagueHistory.records.lowestSeasonPf[0].teamName} (
+                      {leagueHistory.records.lowestSeasonPf[0].wins}-
+                      {leagueHistory.records.lowestSeasonPf[0].losses})
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono">
+                    <div className="text-lg font-black text-[#f3d485]">
+                      {leagueHistory.records.lowestSeasonPf[0].fpts.toFixed(1)}
+                    </div>
+                    <div className="text-[9px] font-bold tracking-wider text-[#f0d9dc] uppercase">
+                      season pf
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="space-y-1.5">
+              {leagueHistory.records.lowestSeasonPf.slice(1).map((sp, idx) => (
+                <div
+                  key={`low-pf-${sp.season}-${sp.owner}-${idx}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#e6dcc8] bg-[#faf6ee] px-2.5 py-1.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-[#1c1915]">
+                      #{idx + 2} @{sp.owner}{' '}
+                      <span className="font-normal text-[#787062]">· {sp.season}</span>
+                    </div>
+                    <div className="truncate text-[10px] text-[#787062]">
+                      {sp.teamName} ({sp.wins}-{sp.losses})
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-xs font-bold text-[#a61c2b]">
                     {sp.fpts.toFixed(1)}
                   </span>
                 </div>
@@ -2463,6 +2618,7 @@ function TopScoreMonumentCard({
   onSelectTeam,
   colorMap,
   featured = false,
+  variant = 'high',
 }: {
   entry: LeagueRecordEntry;
   rank: number;
@@ -2471,16 +2627,28 @@ function TopScoreMonumentCard({
   onSelectTeam: (owner: string) => void;
   colorMap: Record<string, string>;
   featured?: boolean;
+  variant?: 'high' | 'low';
 }) {
+  const isLow = variant === 'low';
   const starters = entry.starters ?? [];
-  const mvp =
+  const spotlightPlayer =
     starters.length > 0
-      ? [...starters].sort((a, b) => b.points - a.points)[0]
+      ? isLow
+        ? [...starters].sort((a, b) => a.points - b.points)[0]
+        : [...starters].sort((a, b) => b.points - a.points)[0]
       : null;
+  const zeroPointCount = isLow ? starters.filter((p) => p.points <= 0).length : 0;
   const starterTotal = starters.reduce((sum, p) => sum + p.points, 0);
 
-  const rankBadge =
-    rank === 1
+  const rankBadge = isLow
+    ? rank === 1
+      ? '💀 #1 ALL-TIME LOW'
+      : rank === 2
+        ? '🚽 #2 Lowest'
+        : rank === 3
+          ? '🥶 #3 Lowest'
+          : `#${rank} Lowest`
+    : rank === 1
       ? '👑 #1 ALL-TIME RECORD'
       : rank === 2
         ? '🥈 #2'
@@ -2489,12 +2657,16 @@ function TopScoreMonumentCard({
           : `#${rank}`;
 
   const cardShellClass = featured
-    ? 'border-2 border-[#f3d485] bg-gradient-to-br from-[#fff9e8] via-[#fffdf9] to-[#f9eed5] text-[#1c1915] shadow-lg shadow-black/30'
-    : rank === 2
-      ? 'border border-stone-300 bg-[#fffdf9] text-[#1c1915] shadow-md'
-      : rank === 3
-        ? 'border border-orange-300 bg-[#fffdf9] text-[#1c1915] shadow-md'
-        : 'border border-[#d4a84f]/45 bg-[#fffdf9] text-[#1c1915] shadow-sm';
+    ? isLow
+      ? 'border-2 border-rose-300/75 bg-[#fffdf9] text-[#1c1915] shadow-lg shadow-black/35'
+      : 'border-2 border-[#f3d485] bg-gradient-to-br from-[#fff9e8] via-[#fffdf9] to-[#f9eed5] text-[#1c1915] shadow-lg shadow-black/30'
+    : isLow
+      ? 'border border-rose-300/60 bg-[#fffdf9] text-[#1c1915] shadow-sm'
+      : rank === 2
+        ? 'border border-stone-300 bg-[#fffdf9] text-[#1c1915] shadow-md'
+        : rank === 3
+          ? 'border border-orange-300 bg-[#fffdf9] text-[#1c1915] shadow-md'
+          : 'border border-[#d4a84f]/45 bg-[#fffdf9] text-[#1c1915] shadow-sm';
 
   const wonGame = entry.margin !== null && entry.margin > 0;
   const lostGame = entry.margin !== null && entry.margin < 0;
@@ -2508,8 +2680,12 @@ function TopScoreMonumentCard({
         aria-expanded={isExpanded}
         className={`flex w-full flex-col gap-2.5 text-left transition ${
           featured
-            ? 'brass-plaque px-4 py-3.5 sm:px-5 sm:py-4'
-            : 'px-3.5 py-3 hover:bg-[#faf5ea]'
+            ? isLow
+              ? 'chianti-velvet-banner px-4 py-3.5 text-[#fffdf9] sm:px-5 sm:py-4'
+              : 'brass-plaque px-4 py-3.5 sm:px-5 sm:py-4'
+            : isLow
+              ? 'px-3.5 py-3 hover:bg-rose-50/55'
+              : 'px-3.5 py-3 hover:bg-[#faf5ea]'
         }`}
       >
         <div className="flex items-start justify-between gap-3">
@@ -2517,22 +2693,28 @@ function TopScoreMonumentCard({
             <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] font-black uppercase ${
-                  featured
-                    ? 'bg-[#8b1726] text-[#f3d485] shadow-2xs'
-                    : rank === 2
-                      ? 'border border-stone-300 bg-stone-100 text-stone-800'
-                      : rank === 3
-                        ? 'border border-orange-300 bg-orange-50 text-orange-900'
-                        : 'border border-[#d6be88] bg-[#f4ebda] text-[#5c3906]'
+                  featured && isLow
+                    ? 'bg-[#f3d485] text-[#5e0f18] shadow-2xs'
+                    : featured
+                      ? 'bg-[#8b1726] text-[#f3d485] shadow-2xs'
+                      : isLow
+                        ? 'border border-rose-300 bg-rose-50 text-[#a61c2b]'
+                        : rank === 2
+                          ? 'border border-stone-300 bg-stone-100 text-stone-800'
+                          : rank === 3
+                            ? 'border border-orange-300 bg-orange-50 text-orange-900'
+                            : 'border border-[#d6be88] bg-[#f4ebda] text-[#5c3906]'
                 }`}
               >
                 {rankBadge}
               </span>
               <span
                 className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                  featured
-                    ? 'bg-black/10 text-[#4f3a15]'
-                    : 'bg-[#f4ebda] text-[#5e523f]'
+                  featured && isLow
+                    ? 'bg-black/25 text-[#f3d485]'
+                    : featured
+                      ? 'bg-black/10 text-[#4f3a15]'
+                      : 'bg-[#f4ebda] text-[#5e523f]'
                 }`}
               >
                 {entry.season} · Wk {entry.week}
@@ -2541,7 +2723,11 @@ function TopScoreMonumentCard({
               {entry.opponentOwner ? (
                 <span
                   className={`text-[10.5px] font-medium ${
-                    featured ? 'text-[#4f3a15]' : 'text-[#645b4e]'
+                    featured && isLow
+                      ? 'text-rose-100/90'
+                      : featured
+                        ? 'text-[#4f3a15]'
+                        : 'text-[#645b4e]'
                   }`}
                 >
                   {wonGame ? 'def.' : lostGame ? 'lost to' : 'vs'} @{entry.opponentOwner}{' '}
@@ -2556,15 +2742,23 @@ function TopScoreMonumentCard({
 
             <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span
-                className={`truncate font-serif font-black text-[#1c1915] ${
-                  featured ? 'text-xl sm:text-2xl' : 'text-base'
+                className={`truncate font-serif font-black ${
+                  featured && isLow
+                    ? 'text-xl text-[#fffdf9] sm:text-2xl'
+                    : featured
+                      ? 'text-xl text-[#1c1915] sm:text-2xl'
+                      : 'text-base text-[#1c1915]'
                 }`}
               >
                 {entry.teamName}
               </span>
               <span
                 className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                  featured ? 'text-[#5a4217]' : 'text-[#645b4e]'
+                  featured && isLow
+                    ? 'text-[#f3d485]'
+                    : featured
+                      ? 'text-[#5a4217]'
+                      : 'text-[#645b4e]'
                 }`}
               >
                 <span
@@ -2579,16 +2773,24 @@ function TopScoreMonumentCard({
           <div className="shrink-0 text-right">
             <div
               className={`font-mono font-black tracking-tight ${
-                featured
-                  ? 'text-2xl text-[#8b1726] sm:text-3xl'
-                  : 'text-xl text-[#146c43]'
+                featured && isLow
+                  ? 'text-2xl text-[#f3d485] sm:text-3xl'
+                  : featured
+                    ? 'text-2xl text-[#8b1726] sm:text-3xl'
+                    : isLow
+                      ? 'text-xl text-[#a61c2b]'
+                      : 'text-xl text-[#146c43]'
               }`}
             >
               {entry.points.toFixed(2)}
             </div>
             <div
               className={`font-mono text-[9.5px] font-bold uppercase ${
-                featured ? 'text-[#5a4217]' : 'text-[#787062]'
+                featured && isLow
+                  ? 'text-rose-100/80'
+                  : featured
+                    ? 'text-[#5a4217]'
+                    : 'text-[#787062]'
               }`}
             >
               total pts
@@ -2596,43 +2798,89 @@ function TopScoreMonumentCard({
           </div>
         </div>
 
-        {/* MVP Teaser + Lineup Toggle Footer */}
+        {/* MVP / Biggest Dud Teaser + Lineup Toggle Footer */}
         <div
           className={`flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px] ${
-            featured ? 'border-[#b8821d]/35' : 'border-[#ece3d1]'
+            featured && isLow
+              ? 'border-[#f3d485]/25'
+              : featured
+                ? 'border-[#b8821d]/35'
+                : 'border-[#ece3d1]'
           }`}
         >
-          {mvp ? (
+          {spotlightPlayer ? (
             <span
               className={`inline-flex min-w-0 items-center gap-1 font-medium ${
-                featured ? 'text-[#4f3a15]' : 'text-[#473f33]'
+                featured && isLow
+                  ? 'text-rose-100'
+                  : featured
+                    ? 'text-[#4f3a15]'
+                    : 'text-[#473f33]'
               }`}
             >
-              <Flame
-                className={`h-3.5 w-3.5 shrink-0 ${
-                  featured ? 'text-[#9e1f2e]' : 'text-[#d97706]'
-                }`}
-              />
+              {isLow ? (
+                <TrendingDown
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    featured ? 'text-[#f3d485]' : 'text-[#a61c2b]'
+                  }`}
+                />
+              ) : (
+                <Flame
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    featured ? 'text-[#9e1f2e]' : 'text-[#d97706]'
+                  }`}
+                />
+              )}
               <span className="truncate">
-                MVP: <strong className="text-[#1c1915]">{mvp.playerName}</strong>{' '}
-                <span className="font-mono font-bold text-[#146c43]">
-                  ({mvp.points.toFixed(2)})
+                {isLow ? 'Dud' : 'MVP'}:{' '}
+                <strong className={featured && isLow ? 'text-white' : 'text-[#1c1915]'}>
+                  {spotlightPlayer.playerName}
+                </strong>{' '}
+                <span
+                  className={`font-mono font-bold ${
+                    featured && isLow
+                      ? 'text-[#f3d485]'
+                      : isLow
+                        ? 'text-[#a61c2b]'
+                        : 'text-[#146c43]'
+                  }`}
+                >
+                  ({spotlightPlayer.points.toFixed(2)})
                 </span>
+                {isLow && zeroPointCount > 0 ? (
+                  <span
+                    className={`ml-1.5 font-mono text-[10px] ${
+                      featured ? 'text-rose-200' : 'text-[#a61c2b]'
+                    }`}
+                  >
+                    · {zeroPointCount} goose egg{zeroPointCount === 1 ? '' : 's'}
+                  </span>
+                ) : null}
               </span>
             </span>
           ) : (
-            <span className="text-[10.5px] text-[#787062]">
+            <span
+              className={`text-[10.5px] ${
+                featured && isLow ? 'text-rose-100/80' : 'text-[#787062]'
+              }`}
+            >
               {entry.margin !== null
                 ? `${entry.margin >= 0 ? '+' : ''}${entry.margin.toFixed(2)} margin`
-                : 'Single-week explosion'}
+                : isLow
+                  ? 'Single-week disaster'
+                  : 'Single-week explosion'}
             </span>
           )}
 
           <span
             className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-0.5 text-[10.5px] font-bold ${
-              featured
-                ? 'bg-[#1c1915] text-[#f3d485]'
-                : 'border border-[#d6be88] bg-[#f8f3e8] text-[#3b352c]'
+              featured && isLow
+                ? 'bg-[#f3d485] text-[#5e0f18]'
+                : featured
+                  ? 'bg-[#1c1915] text-[#f3d485]'
+                  : isLow
+                    ? 'border border-rose-300 bg-rose-50 text-[#9e1f2e]'
+                    : 'border border-[#d6be88] bg-[#f8f3e8] text-[#3b352c]'
             }`}
           >
             <span>
@@ -2680,15 +2928,20 @@ function TopScoreMonumentCard({
             >
               {starters.map((player, pIdx) => {
                 const pctOfTeam =
-                  entry.points > 0 ? Math.max(0, Math.min(100, (player.points / entry.points) * 100)) : 0;
-                const isBoom = player.points >= 25;
+                  entry.points > 0
+                    ? Math.max(0, Math.min(100, (player.points / entry.points) * 100))
+                    : 0;
+                const isBoom = !isLow && player.points >= 25;
+                const isBust = isLow && player.points < 5;
                 return (
                   <div
                     key={`${entry.leagueId}-${entry.week}-${entry.rosterId}-${player.playerName}-${pIdx}`}
                     className={`rounded-lg border px-2.5 py-1.5 text-xs ${
-                      isBoom
-                        ? 'border-amber-300 bg-amber-50/75'
-                        : 'border-[#e6dcc8] bg-[#fffdf9]'
+                      isBust
+                        ? 'border-rose-300 bg-rose-50/80'
+                        : isBoom
+                          ? 'border-amber-300 bg-amber-50/75'
+                          : 'border-[#e6dcc8] bg-[#fffdf9]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -2707,11 +2960,13 @@ function TopScoreMonumentCard({
                       <div className="shrink-0 text-right font-mono">
                         <span
                           className={`text-xs font-bold ${
-                            isBoom
-                              ? 'text-[#9e1f2e]'
-                              : player.points >= 15
-                                ? 'text-[#146c43]'
-                                : 'text-[#1c1915]'
+                            isBust
+                              ? 'text-[#a61c2b]'
+                              : isBoom
+                                ? 'text-[#9e1f2e]'
+                                : player.points >= 15
+                                  ? 'text-[#146c43]'
+                                  : 'text-[#1c1915]'
                           }`}
                         >
                           {player.points.toFixed(2)}
@@ -2728,7 +2983,11 @@ function TopScoreMonumentCard({
                     <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#ece3d1]">
                       <div
                         className={`h-full rounded-full ${
-                          isBoom ? 'bg-[#9e1f2e]' : 'bg-[#146c43]/75'
+                          isBust
+                            ? 'bg-[#a61c2b]'
+                            : isBoom
+                              ? 'bg-[#9e1f2e]'
+                              : 'bg-[#146c43]/75'
                         }`}
                         style={{ width: `${Math.max(3, pctOfTeam)}%` }}
                       />

@@ -590,10 +590,16 @@ describe('buildLeagueHistoryPayload', () => {
     });
   });
 
-  it('returns up to 10 highest single-week scores and attaches matching starting lineups ordered by slot', () => {
+  it('returns up to 10 highest and 10 lowest single-week scores and attaches matching starting lineups ordered by slot', () => {
     const payload = buildLeagueHistoryPayload(buildFixture());
-    // Fixture has 20 finalized team-weeks, so highestWeeks must return exactly Top 10
+    // Fixture has 20 finalized team-weeks, so highestWeeks & lowestWeeks must each return Top/Bottom 10
     expect(payload.records.highestWeeks).toHaveLength(10);
+    expect(payload.records.lowestWeeks).toHaveLength(10);
+    expect(payload.records.lowestSeasonPf[0]).toMatchObject({
+      owner: 'rick',
+      season: 2025,
+      fpts: 1320.4,
+    });
     expect(payload.records.highestWeeks[0]).toMatchObject({
       leagueId: 1,
       rosterId: 1,
@@ -602,6 +608,15 @@ describe('buildLeagueHistoryPayload', () => {
       owner: 'hunter',
       teamName: 'Hunter Squad',
       points: 175.4,
+    });
+    expect(payload.records.lowestWeeks[0]).toMatchObject({
+      leagueId: 1,
+      rosterId: 4,
+      season: 2025,
+      week: 1,
+      owner: 'rick',
+      teamName: 'Rick Tanks',
+      points: 72.5,
     });
 
     const enriched = attachTopScoreLineups(payload.records.highestWeeks, [

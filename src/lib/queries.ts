@@ -1007,11 +1007,19 @@ const getCachedLeagueHistoryPayload = unstable_cache(
       draftPicks,
     });
 
-    // Attach full starting lineups + player points for the Top 10 single-week scores of all time
-    const topWeeks = Array.from(new Set(payload.records.highestWeeks.map((e) => e.week)));
-    const topLeagueIds = Array.from(new Set(payload.records.highestWeeks.map((e) => e.leagueId)));
-    const topRosterIds = Array.from(new Set(payload.records.highestWeeks.map((e) => e.rosterId)));
-    if (topWeeks.length > 0 && topLeagueIds.length > 0 && topRosterIds.length > 0) {
+    // Attach full starting lineups + player points for Top 10 highest & Bottom 10 lowest single-week scores
+    const scoreSpotlightEntries = [
+      ...payload.records.highestWeeks,
+      ...payload.records.lowestWeeks,
+    ];
+    const spotlightWeeks = Array.from(new Set(scoreSpotlightEntries.map((e) => e.week)));
+    const spotlightLeagueIds = Array.from(new Set(scoreSpotlightEntries.map((e) => e.leagueId)));
+    const spotlightRosterIds = Array.from(new Set(scoreSpotlightEntries.map((e) => e.rosterId)));
+    if (
+      spotlightWeeks.length > 0 &&
+      spotlightLeagueIds.length > 0 &&
+      spotlightRosterIds.length > 0
+    ) {
       const starterRows = await fetchAllRows<HistoryMatchupStarterInput>((from, to) =>
         supabase
           .from('sleeper_matchup_players')
@@ -1019,9 +1027,9 @@ const getCachedLeagueHistoryPayload = unstable_cache(
             'league_id, season, week, roster_id, player_name, position, nfl_team, starter_slot, actual_points, projected_points'
           )
           .eq('is_starter', true)
-          .in('league_id', topLeagueIds)
-          .in('week', topWeeks)
-          .in('roster_id', topRosterIds)
+          .in('league_id', spotlightLeagueIds)
+          .in('week', spotlightWeeks)
+          .in('roster_id', spotlightRosterIds)
           .order('season', { ascending: true })
           .order('league_id', { ascending: true })
           .order('week', { ascending: true })
@@ -1034,11 +1042,15 @@ const getCachedLeagueHistoryPayload = unstable_cache(
         payload.records.highestWeeks,
         starterRows
       );
+      payload.records.lowestWeeks = attachTopScoreLineups(
+        payload.records.lowestWeeks,
+        starterRows
+      );
     }
 
     return payload;
   },
-  ['dashboard-league-history-v2'],
+  ['dashboard-league-history-v3'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.HISTORY],

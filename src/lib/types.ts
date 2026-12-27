@@ -654,6 +654,14 @@ export interface LeagueRecordBook {
     wins: number;
     losses: number;
   }>;
+  lowestSeasonPf: Array<{
+    season: number;
+    owner: string;
+    teamName: string;
+    fpts: number;
+    wins: number;
+    losses: number;
+  }>;
 }
 
 export interface DraftPickEntry {
