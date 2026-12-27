@@ -45,6 +45,101 @@ body {
   );
 }
 
+/* Maximalist League History Vault — deep casino felt & filigree motifs */
+.velvet-felt-vault {
+  background-color: #0d3221;
+  background-image:
+    radial-gradient(ellipse 85% 60% at 50% 0%, rgba(243, 212, 133, 0.16), transparent 62%),
+    radial-gradient(ellipse 70% 55% at 85% 100%, rgba(166, 28, 43, 0.22), transparent 60%),
+    radial-gradient(circle at 1px 1px, rgba(243, 212, 133, 0.085) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 18px 18px;
+}
+
+.chianti-velvet-banner {
+  background-color: #6b111d;
+  background-image:
+    radial-gradient(ellipse 90% 60% at 50% 0%, rgba(243, 212, 133, 0.22), transparent 65%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(243, 212, 133, 0.04) 0px,
+      rgba(243, 212, 133, 0.04) 1px,
+      transparent 1px,
+      transparent 12px
+    ),
+    linear-gradient(180deg, #8b1726 0%, #630f1a 60%, #4a0a12 100%);
+}
+
+.espresso-record-vault {
+  background-color: #1c1611;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 20% 0%, rgba(212, 168, 79, 0.18), transparent 60%),
+    radial-gradient(ellipse 70% 55% at 85% 100%, rgba(158, 31, 46, 0.22), transparent 60%),
+    radial-gradient(circle at 1px 1px, rgba(243, 212, 133, 0.07) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 20px 20px;
+}
+
+.gold-foil-text {
+  background: linear-gradient(135deg, #fff5d1 0%, #f1cc71 32%, #c9922c 62%, #fae39c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brass-plaque {
+  background: linear-gradient(135deg, #fff9e6 0%, #f4dca0 45%, #e5be69 78%, #faecc4 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(133, 90, 16, 0.35),
+    0 2px 6px rgba(28, 25, 21, 0.12);
+}
+
+.ornate-gilt-frame {
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 212, 133, 0.45),
+    inset 0 0 0 5px rgba(13, 50, 33, 0.55),
+    inset 0 0 0 6px rgba(212, 168, 79, 0.32),
+    0 12px 32px rgba(28, 25, 21, 0.18);
+}
+
+.parchment-ledger-card {
+  background-color: #fffdf9;
+  background-image:
+    radial-gradient(ellipse 70% 35% at 50% 0%, rgba(214, 190, 136, 0.14), transparent 65%),
+    linear-gradient(180deg, #fffdf9 0%, #fcf8ef 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.8),
+    0 6px 24px rgba(61, 46, 23, 0.08);
+}
+
+.wax-seal {
+  background: radial-gradient(circle at 32% 30%, #c92a3d 0%, #961827 58%, #630c17 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 210, 215, 0.35),
+    inset 0 -2px 4px rgba(45, 5, 10, 0.65),
+    0 4px 10px rgba(28, 25, 21, 0.32);
+}
+
+.draft-board-tile-qb {
+  background: linear-gradient(160deg, #fff5f6 0%, #fce4e8 100%);
+  border-color: #e4a3ae;
+}
+.draft-board-tile-rb {
+  background: linear-gradient(160deg, #f1fbf6 0%, #dcf4e7 100%);
+  border-color: #8fd3b0;
+}
+.draft-board-tile-wr {
+  background: linear-gradient(160deg, #f2f8ff 0%, #dfeeff 100%);
+  border-color: #96c2f5;
+}
+.draft-board-tile-te {
+  background: linear-gradient(160deg, #fffaf0 0%, #fae9c6 100%);
+  border-color: #e3be76;
+}
+.draft-board-tile-other {
+  background: linear-gradient(160deg, #faf6ee 0%, #efe6d4 100%);
+  border-color: #d6c5a3;
+}
+
 /* Subtle warm parchment scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
