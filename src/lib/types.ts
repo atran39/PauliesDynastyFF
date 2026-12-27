@@ -354,6 +354,71 @@ export interface IngestionHealthStatus {
   latestRun: IngestionRunSummary | null;
 }
 
+export interface TurnoverPlayerItem {
+  playerId: number;
+  name: string;
+  position: string;
+  nflTeam: string | null;
+  baselineValue: number;
+  currentValue: number;
+  baselineStarter: boolean;
+  currentStarter: boolean;
+  baselineSeasonPoints: number;
+  currentSeasonPoints: number;
+}
+
+export interface TeamTurnoverSummary {
+  owner: string;
+  teamName: string;
+  originalCount: number;
+  currentCount: number;
+  survivingOriginalCount: number;
+  departedOriginalCount: number;
+  newAdditionsCount: number;
+  rawReplacedPct: number;
+  currentNewSharePct: number;
+  originalStartersCount: number;
+  survivingOriginalStartersCount: number;
+  startersReplacedPct: number;
+  originalDynastyValue: number;
+  departedOriginalValue: number;
+  originalValueReplacedPct: number;
+  currentDynastyValue: number;
+  newTimberCurrentValue: number;
+  currentValueNewSharePct: number;
+  baselineSeasonTotalPoints: number;
+  departedOriginalPoints: number;
+  originalProductionReplacedPct: number;
+  currentSeasonTotalPoints: number;
+  newTimberCurrentPoints: number;
+  currentProductionNewSharePct: number;
+  survivingOriginals: TurnoverPlayerItem[];
+  departedOriginals: TurnoverPlayerItem[];
+  newAdditions: TurnoverPlayerItem[];
+}
+
+export interface TurnoverTrajectoryPoint {
+  date: string;
+  rawReplaced: Record<string, number>;
+  valueReplaced: Record<string, number>;
+  prodReplaced: Record<string, number>;
+}
+
+export interface ShipOfTheseusReport {
+  baselineDate: string;
+  latestDate: string;
+  baselineSeason: number;
+  currentSeason: number;
+  checkpointCount: number;
+  teams: TeamTurnoverSummary[];
+  trajectory: TurnoverTrajectoryPoint[];
+}
+
+export interface RosterTurnoverPayload {
+  allTime: ShipOfTheseusReport | null;
+  season: ShipOfTheseusReport | null;
+}
+
 export interface DashboardPayload {
   leagues: League[];
   selectedSeason: number | 'all';
@@ -367,6 +432,7 @@ export interface DashboardPayload {
   sleeperProduction: SleeperProductionRow[];
   sleeperPlayerProduction: SleeperPlayerProductionRow[];
   latestRosterAssets: RosterAssetWithPlayer[];
+  rosterTurnover: RosterTurnoverPayload;
   owners: string[];
   teamNameByOwner: Record<string, string>;
 }

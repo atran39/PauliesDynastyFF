@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDailyTeamSeries,
   classifyAttributionArchetype,
+  classifyShipArchetype,
   computeAttributionBenchmarks,
   computeAttributionStep,
   computeLinearRegression,
   computeScaledPieRadius,
+  computeShipOfTheseusReport,
   getTopRosterMoveDays,
   parseFantasyCalcPayload,
   summarizeAttribution,
@@ -16,6 +18,9 @@ import {
   summarizeTradeAlpha,
   transformTeamSeries,
   type SnapshotTeamAssets,
+  type TurnoverCheckpointAsset,
+  type TurnoverPlayerMeta,
+  type TurnoverSnapshotRef,
 } from '@/lib/analytics';
 import type {
   DailyAttributionRow,
@@ -551,5 +556,122 @@ describe('parseFantasyCalcPayload', () => {
     expect(parsed.teamSnapshots).toHaveLength(2);
     expect(parsed.rosterAssets).toHaveLength(8);
     expect(parsed.snapshot.top_waivers).toHaveLength(3);
+  });
+});
+
+describe('Ship of Theseus roster turnover', () => {
+  it('separates raw player turnover from production-weighted turnover and ignores PICK assets', () => {
+    const playersById = new Map<number, TurnoverPlayerMeta>([
+      [1, { id: 1, sleeper_id: 's1', name: 'Star QB', position: 'QB', nfl_team: 'BUF' }],
+      [2, { id: 2, sleeper_id: 's2', name: 'Bench WR1', position: 'WR', nfl_team: 'MIA' }],
+      [3, { id: 3, sleeper_id: 's3', name: 'Bench RB1', position: 'RB', nfl_team: 'NYJ' }],
+      [4, { id: 4, sleeper_id: 's4', name: 'Bench TE1', position: 'TE', nfl_team: 'NE' }],
+      [5, { id: 5, sleeper_id: 's5', name: 'New Star RB', position: 'RB', nfl_team: 'DET' }],
+      [6, { id: 6, sleeper_id: 's6', name: 'Waiver WR', position: 'WR', nfl_team: 'KC' }],
+      [9692, { id: 9692, sleeper_id: 'FP_2027_1', name: '2027 1st', position: 'PICK', nfl_team: null }],
+    ]);
+
+    const checkpoints: TurnoverSnapshotRef[] = [
+      { id: 1, league_id: 1, snapshot_date: '2025-09-05' },
+      { id: 2, league_id: 2, snapshot_date: '2026-12-26' },
+    ];
+
+    // benchChurner: keeps Star QB (300 pts) + 1 bench, replaces 2 bench players (0 pts) + pick ignored
+    // engineSwapper: trades away Star QB (300 pts), keeps 3 bench players (50 pts total), acquires New Star RB (240 pts in 2026)
+    const assets: TurnoverCheckpointAsset[] = [
+      // Snapshot 1 (Day 1)
+      { snapshot_id: 1, owner: 'churner', player_id: 1, dynasty_value: 8000, starter: true },
+      { snapshot_id: 1, owner: 'churner', player_id: 2, dynasty_value: 1000, starter: false },
+      { snapshot_id: 1, owner: 'churner', player_id: 3, dynasty_value: 500, starter: false },
+      { snapshot_id: 1, owner: 'churner', player_id: 4, dynasty_value: 500, starter: false },
+      { snapshot_id: 1, owner: 'churner', player_id: 9692, dynasty_value: 2500, starter: false },
+      { snapshot_id: 1, owner: 'swapper', player_id: 1, dynasty_value: 8000, starter: true },
+      { snapshot_id: 1, owner: 'swapper', player_id: 2, dynasty_value: 1000, starter: false },
+      { snapshot_id: 1, owner: 'swapper', player_id: 3, dynasty_value: 500, starter: false },
+      { snapshot_id: 1, owner: 'swapper', player_id: 4, dynasty_value: 500, starter: false },
+      // Snapshot 2 (Today)
+      { snapshot_id: 2, owner: 'churner', player_id: 1, dynasty_value: 8200, starter: true },
+      { snapshot_id: 2, owner: 'churner', player_id: 6, dynasty_value: 600, starter: false },
+      { snapshot_id: 2, owner: 'swapper', player_id: 5, dynasty_value: 7500, starter: true },
+      { snapshot_id: 2, owner: 'swapper', player_id: 2, dynasty_value: 900, starter: false },
+      { snapshot_id: 2, owner: 'swapper', player_id: 3, dynasty_value: 400, starter: false },
+      { snapshot_id: 2, owner: 'swapper', player_id: 4, dynasty_value: 400, starter: false },
+    ];
+
+    const makeProd = (
+      owner: string,
+      sleeperId: string,
+      pts: number,
+      season: number
+    ): SleeperPlayerProductionRow => ({
+      league_id: season === 2025 ? 1 : 2,
+      season,
+      last_scored_week: 14,
+      roster_id: 1,
+      owner,
+      team_name: owner,
+      sleeper_player_id: sleeperId,
+      player_name: sleeperId,
+      position: 'QB',
+      nfl_team: null,
+      starts: 10,
+      starter_points: pts,
+      bench_points: 0,
+      total_roster_points: pts,
+      max_week_points: 30,
+    });
+
+    const baselineProd: SleeperPlayerProductionRow[] = [
+      makeProd('churner', 's1', 300, 2025),
+      makeProd('churner', 's2', 20, 2025),
+      makeProd('swapper', 's1', 300, 2025),
+      makeProd('swapper', 's2', 50, 2025),
+    ];
+
+    const currentProd: SleeperPlayerProductionRow[] = [
+      makeProd('churner', 's1', 280, 2026),
+      makeProd('churner', 's6', 20, 2026),
+      makeProd('swapper', 's5', 240, 2026),
+      makeProd('swapper', 's2', 60, 2026),
+    ];
+
+    const report = computeShipOfTheseusReport({
+      checkpoints,
+      assets,
+      playersById,
+      teamNameByOwner: { churner: 'Bench Churners', swapper: 'Core Swappers' },
+      baselineSeasonProduction: baselineProd,
+      currentSeasonProduction: currentProd,
+      baselineSeason: 2025,
+      currentSeason: 2026,
+    });
+
+    expect(report).not.toBeNull();
+    expect(report!.checkpointCount).toBe(2);
+    expect(report!.trajectory).toHaveLength(2);
+    expect(report!.trajectory[0].rawReplaced.churner).toBe(0);
+
+    const churner = report!.teams.find((t) => t.owner === 'churner')!;
+    const swapper = report!.teams.find((t) => t.owner === 'swapper')!;
+
+    // churner: 3 of 4 original players gone (75% raw), but kept Star QB (300/320 pts = only 6.3% prod replaced!)
+    expect(churner.originalCount).toBe(4);
+    expect(churner.survivingOriginalCount).toBe(1);
+    expect(churner.rawReplacedPct).toBe(75);
+    expect(churner.originalProductionReplacedPct).toBeCloseTo(6.3, 1);
+    expect(churner.currentProductionNewSharePct).toBeCloseTo(6.7, 1);
+    expect(classifyShipArchetype(churner.rawReplacedPct, churner.originalProductionReplacedPct).id).toBe(
+      'deck_churn'
+    );
+
+    // swapper: only 1 of 4 original players gone (25% raw), but traded away Star QB (300/350 = 85.7% prod replaced!)
+    expect(swapper.originalCount).toBe(4);
+    expect(swapper.survivingOriginalCount).toBe(3);
+    expect(swapper.rawReplacedPct).toBe(25);
+    expect(swapper.originalProductionReplacedPct).toBeCloseTo(85.7, 1);
+    expect(swapper.currentProductionNewSharePct).toBe(80);
+    expect(classifyShipArchetype(swapper.rawReplacedPct, swapper.originalProductionReplacedPct).id).toBe(
+      'engine_swap'
+    );
   });
 });

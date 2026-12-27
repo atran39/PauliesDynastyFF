@@ -8,13 +8,17 @@ import type {
   LinearRegressionResult,
   PlayerInfo,
   PlayerTenureRow,
+  ShipOfTheseusReport,
   SleeperPlayerProductionRow,
   SleeperTradeRecord,
   TeamAttributionSummary,
   TeamHistoryPoint,
   TeamPositionProductionSummary,
   TeamSnapshot,
+  TeamTurnoverSummary,
   TradeAlphaLeader,
+  TurnoverPlayerItem,
+  TurnoverTrajectoryPoint,
   WaiverPlayer,
 } from './types';
 
@@ -816,5 +820,375 @@ export function parseFantasyCalcPayload(
     players: [...playersMap.values()],
     teamSnapshots,
     rosterAssets,
+  };
+}
+
+export interface ShipArchetype {
+  id: 'brand_new_ship' | 'engine_swap' | 'deck_churn' | 'heavy_rebuild' | 'original_crew';
+  label: string;
+  description: string;
+}
+
+/**
+ * Classify a manager's Ship of Theseus profile by comparing raw roster turnover
+ * against high-performing production turnover.
+ */
+export function classifyShipArchetype(
+  rawReplacedPct: number,
+  prodReplacedPct: number
+): ShipArchetype {
+  if (rawReplacedPct >= 70 && prodReplacedPct >= 55) {
+    return {
+      id: 'brand_new_ship',
+      label: 'New Ship of Theseus',
+      description: 'Replaced both the hull and the engine — almost unrecognizable from Day 1.',
+    };
+  }
+  if (prodReplacedPct >= 50 && rawReplacedPct < 55) {
+    return {
+      id: 'engine_swap',
+      label: 'Core Engine Swap',
+      description: 'Kept much of the depth chart intact while turning over top-scoring starters.',
+    };
+  }
+  if (rawReplacedPct >= 50 && prodReplacedPct < 45) {
+    return {
+      id: 'deck_churn',
+      label: 'Bench Churn',
+      description: 'Cycled heavily through bench/waiver spots while riding the original core scorers.',
+    };
+  }
+  if (rawReplacedPct >= 50 || prodReplacedPct >= 50) {
+    return {
+      id: 'heavy_rebuild',
+      label: 'Overhauled Hull',
+      description: 'Significant turnover across both roster spots and weekly scoring production.',
+    };
+  }
+  return {
+    id: 'original_crew',
+    label: 'Original Crew',
+    description: 'Stayed loyal to the Day-1 roster and core weekly producers.',
+  };
+}
+
+export interface TurnoverCheckpointAsset {
+  snapshot_id: number;
+  owner: string;
+  player_id: number;
+  dynasty_value: number;
+  starter: boolean;
+}
+
+export interface TurnoverSnapshotRef {
+  id: number;
+  league_id: number;
+  snapshot_date: string;
+}
+
+export interface TurnoverPlayerMeta {
+  id: number;
+  sleeper_id: string | null;
+  name: string;
+  position: string;
+  nfl_team: string | null;
+}
+
+/**
+ * Compute a "Ship of Theseus" Roster Turnover report from a sequence of
+ * checkpoint roster snapshots (excluding PICK assets) and seasonal Sleeper
+ * player starter production.
+ */
+export function computeShipOfTheseusReport(params: {
+  checkpoints: TurnoverSnapshotRef[];
+  assets: TurnoverCheckpointAsset[];
+  playersById: Map<number, TurnoverPlayerMeta>;
+  teamNameByOwner: Record<string, string>;
+  baselineSeasonProduction: SleeperPlayerProductionRow[];
+  currentSeasonProduction: SleeperPlayerProductionRow[];
+  baselineSeason: number;
+  currentSeason: number;
+}): ShipOfTheseusReport | null {
+  const {
+    checkpoints,
+    assets,
+    playersById,
+    teamNameByOwner,
+    baselineSeasonProduction,
+    currentSeasonProduction,
+    baselineSeason,
+    currentSeason,
+  } = params;
+
+  if (checkpoints.length === 0 || assets.length === 0) return null;
+
+  // Group non-PICK player assets by snapshot_id -> owner -> Map<player_id, asset>
+  const bySnap = new Map<number, Map<string, Map<number, TurnoverCheckpointAsset>>>();
+  for (const a of assets) {
+    const meta = playersById.get(a.player_id);
+    if (meta?.position === 'PICK') continue;
+    let ownerMap = bySnap.get(a.snapshot_id);
+    if (!ownerMap) {
+      ownerMap = new Map();
+      bySnap.set(a.snapshot_id, ownerMap);
+    }
+    let playerMap = ownerMap.get(a.owner);
+    if (!playerMap) {
+      playerMap = new Map();
+      ownerMap.set(a.owner, playerMap);
+    }
+    const existing = playerMap.get(a.player_id);
+    if (!existing || a.dynasty_value > existing.dynasty_value) {
+      playerMap.set(a.player_id, a);
+    }
+  }
+
+  // Keep only checkpoints that actually have roster assets, sorted chronologically
+  const orderedSnaps = [...checkpoints]
+    .filter((c) => bySnap.has(c.id))
+    .sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date) || a.id - b.id);
+
+  if (orderedSnaps.length === 0) return null;
+
+  const firstSnap = orderedSnaps[0];
+  const latestSnap = orderedSnaps[orderedSnaps.length - 1];
+  const baselineOwners = bySnap.get(firstSnap.id)!;
+  const latestOwners = bySnap.get(latestSnap.id)!;
+
+  // Map sleeper_player_id -> fantasycalc player_id for joining Sleeper scoring
+  const playerIdBySleeperId = new Map<string, number>();
+  for (const meta of playersById.values()) {
+    if (meta.sleeper_id && meta.position !== 'PICK') {
+      playerIdBySleeperId.set(String(meta.sleeper_id), meta.id);
+    }
+  }
+
+  // Index seasonal starter points by owner -> Map<playerId, starter_points>
+  const indexPointsByOwnerPlayer = (rows: SleeperPlayerProductionRow[]) => {
+    const map = new Map<string, Map<number, number>>();
+    const totalByOwner = new Map<string, number>();
+    for (const r of rows) {
+      if (!r.owner) continue;
+      const pts = Number(r.starter_points || 0);
+      if (pts <= 0) continue;
+      totalByOwner.set(r.owner, (totalByOwner.get(r.owner) ?? 0) + pts);
+      const fcId = playerIdBySleeperId.get(String(r.sleeper_player_id));
+      if (fcId === undefined) continue;
+      let pMap = map.get(r.owner);
+      if (!pMap) {
+        pMap = new Map();
+        map.set(r.owner, pMap);
+      }
+      pMap.set(fcId, (pMap.get(fcId) ?? 0) + pts);
+    }
+    return { byOwnerPlayer: map, totalByOwner };
+  };
+
+  const baseProd = indexPointsByOwnerPlayer(baselineSeasonProduction);
+  const currProd = indexPointsByOwnerPlayer(currentSeasonProduction);
+
+  const round1 = (n: number) => Number(n.toFixed(1));
+  const pct = (part: number, whole: number) => (whole > 0 ? round1((part / whole) * 100) : 0);
+
+  // Build trajectory across all checkpoints
+  const trajectory: TurnoverTrajectoryPoint[] = orderedSnaps.map((snap) => {
+    const snapOwners = bySnap.get(snap.id)!;
+    const rawReplaced: Record<string, number> = {};
+    const valueReplaced: Record<string, number> = {};
+    const prodReplaced: Record<string, number> = {};
+
+    for (const [owner, origPlayers] of baselineOwners.entries()) {
+      const currPlayers = snapOwners.get(owner) ?? new Map<number, TurnoverCheckpointAsset>();
+      const basePtsMap = baseProd.byOwnerPlayer.get(owner) ?? new Map<number, number>();
+
+      let origCount = 0;
+      let depCount = 0;
+      let origVal = 0;
+      let depVal = 0;
+      let origPts = 0;
+      let depPts = 0;
+
+      for (const [pid, origAsset] of origPlayers.entries()) {
+        origCount += 1;
+        origVal += origAsset.dynasty_value;
+        const pPts = basePtsMap.get(pid) ?? 0;
+        origPts += pPts;
+        if (!currPlayers.has(pid)) {
+          depCount += 1;
+          depVal += origAsset.dynasty_value;
+          depPts += pPts;
+        }
+      }
+
+      rawReplaced[owner] = pct(depCount, origCount);
+      valueReplaced[owner] = pct(depVal, origVal);
+      prodReplaced[owner] = pct(depPts, origPts);
+    }
+
+    return {
+      date: snap.snapshot_date,
+      rawReplaced,
+      valueReplaced,
+      prodReplaced,
+    };
+  });
+
+  // Build detailed per-team summaries comparing Day 1 -> Latest
+  const teams: TeamTurnoverSummary[] = [];
+  for (const [owner, origPlayers] of baselineOwners.entries()) {
+    const currPlayers = latestOwners.get(owner) ?? new Map<number, TurnoverCheckpointAsset>();
+    const basePtsMap = baseProd.byOwnerPlayer.get(owner) ?? new Map<number, number>();
+    const currPtsMap = currProd.byOwnerPlayer.get(owner) ?? new Map<number, number>();
+
+    const survivingOriginals: TurnoverPlayerItem[] = [];
+    const departedOriginals: TurnoverPlayerItem[] = [];
+    const newAdditions: TurnoverPlayerItem[] = [];
+
+    let originalStartersCount = 0;
+    let survivingOriginalStartersCount = 0;
+    let originalDynastyValue = 0;
+    let departedOriginalValue = 0;
+    let baselineSeasonTotalPoints = 0;
+    let departedOriginalPoints = 0;
+
+    for (const [pid, origAsset] of origPlayers.entries()) {
+      const meta = playersById.get(pid);
+      const currAsset = currPlayers.get(pid);
+      const basePts = round1(basePtsMap.get(pid) ?? 0);
+      const currPts = round1(currPtsMap.get(pid) ?? 0);
+
+      originalDynastyValue += origAsset.dynasty_value;
+      baselineSeasonTotalPoints += basePts;
+      if (origAsset.starter) originalStartersCount += 1;
+
+      const item: TurnoverPlayerItem = {
+        playerId: pid,
+        name: meta?.name ?? `Player #${pid}`,
+        position: meta?.position ?? '—',
+        nflTeam: meta?.nfl_team ?? null,
+        baselineValue: origAsset.dynasty_value,
+        currentValue: currAsset?.dynasty_value ?? 0,
+        baselineStarter: origAsset.starter,
+        currentStarter: currAsset?.starter ?? false,
+        baselineSeasonPoints: basePts,
+        currentSeasonPoints: currPts,
+      };
+
+      if (currAsset) {
+        survivingOriginals.push(item);
+        if (origAsset.starter) survivingOriginalStartersCount += 1;
+      } else {
+        departedOriginals.push(item);
+        departedOriginalValue += origAsset.dynasty_value;
+        departedOriginalPoints += basePts;
+      }
+    }
+
+    let currentDynastyValue = 0;
+    let newTimberCurrentValue = 0;
+    let survivingCurrentSeasonPts = 0;
+
+    for (const [pid, currAsset] of currPlayers.entries()) {
+      currentDynastyValue += currAsset.dynasty_value;
+      const currPts = round1(currPtsMap.get(pid) ?? 0);
+      if (origPlayers.has(pid)) {
+        survivingCurrentSeasonPts += currPts;
+      } else {
+        newTimberCurrentValue += currAsset.dynasty_value;
+        const meta = playersById.get(pid);
+        newAdditions.push({
+          playerId: pid,
+          name: meta?.name ?? `Player #${pid}`,
+          position: meta?.position ?? '—',
+          nflTeam: meta?.nfl_team ?? null,
+          baselineValue: 0,
+          currentValue: currAsset.dynasty_value,
+          baselineStarter: false,
+          currentStarter: currAsset.starter,
+          baselineSeasonPoints: round1(basePtsMap.get(pid) ?? 0),
+          currentSeasonPoints: currPts,
+        });
+      }
+    }
+
+    // Current season production share from non-original players (includes mid-season rentals/new pickups!)
+    const currentSeasonTotalPoints = round1(currProd.totalByOwner.get(owner) ?? 0);
+    // Also count any original player who scored points for this owner in currentSeason even if later traded away?
+    // Keep strictly aligned with "original Day-1 players": sum current-season points of ALL Day-1 players on this team
+    let originalPlayersCurrentSeasonPts = 0;
+    for (const pid of origPlayers.keys()) {
+      originalPlayersCurrentSeasonPts += currPtsMap.get(pid) ?? 0;
+    }
+    const clampedOriginalPts = Math.min(currentSeasonTotalPoints, originalPlayersCurrentSeasonPts);
+    const newTimberCurrentPoints = round1(
+      Math.max(0, currentSeasonTotalPoints - clampedOriginalPts)
+    );
+    // Keep survivingCurrentSeasonPts available implicitly via survivingOriginals
+    void survivingCurrentSeasonPts;
+
+    survivingOriginals.sort(
+      (a, b) => b.currentSeasonPoints - a.currentSeasonPoints || b.currentValue - a.currentValue
+    );
+    departedOriginals.sort(
+      (a, b) => b.baselineSeasonPoints - a.baselineSeasonPoints || b.baselineValue - a.baselineValue
+    );
+    newAdditions.sort(
+      (a, b) => b.currentSeasonPoints - a.currentSeasonPoints || b.currentValue - a.currentValue
+    );
+
+    const originalCount = origPlayers.size;
+    const currentCount = currPlayers.size;
+    const survivingOriginalCount = survivingOriginals.length;
+    const departedOriginalCount = departedOriginals.length;
+    const newAdditionsCount = newAdditions.length;
+
+    teams.push({
+      owner,
+      teamName: teamNameByOwner[owner] ?? owner,
+      originalCount,
+      currentCount,
+      survivingOriginalCount,
+      departedOriginalCount,
+      newAdditionsCount,
+      rawReplacedPct: pct(departedOriginalCount, originalCount),
+      currentNewSharePct: pct(newAdditionsCount, currentCount),
+      originalStartersCount,
+      survivingOriginalStartersCount,
+      startersReplacedPct: pct(
+        originalStartersCount - survivingOriginalStartersCount,
+        originalStartersCount
+      ),
+      originalDynastyValue,
+      departedOriginalValue,
+      originalValueReplacedPct: pct(departedOriginalValue, originalDynastyValue),
+      currentDynastyValue,
+      newTimberCurrentValue,
+      currentValueNewSharePct: pct(newTimberCurrentValue, currentDynastyValue),
+      baselineSeasonTotalPoints: round1(baselineSeasonTotalPoints),
+      departedOriginalPoints: round1(departedOriginalPoints),
+      originalProductionReplacedPct: pct(departedOriginalPoints, baselineSeasonTotalPoints),
+      currentSeasonTotalPoints,
+      newTimberCurrentPoints,
+      currentProductionNewSharePct: pct(newTimberCurrentPoints, currentSeasonTotalPoints),
+      survivingOriginals,
+      departedOriginals,
+      newAdditions,
+    });
+  }
+
+  teams.sort(
+    (a, b) =>
+      b.rawReplacedPct - a.rawReplacedPct ||
+      b.originalProductionReplacedPct - a.originalProductionReplacedPct
+  );
+
+  return {
+    baselineDate: firstSnap.snapshot_date,
+    latestDate: latestSnap.snapshot_date,
+    baselineSeason,
+    currentSeason,
+    checkpointCount: orderedSnaps.length,
+    teams,
+    trajectory,
   };
 }

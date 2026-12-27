@@ -1,5 +1,11 @@
 import { cache } from 'react';
 import { metric } from '@vercel/functions';
+import {
+  computeShipOfTheseusReport,
+  type TurnoverCheckpointAsset,
+  type TurnoverPlayerMeta,
+  type TurnoverSnapshotRef,
+} from './analytics';
 import { evaluateIngestionHealth } from './health';
 import {
   getSupabaseAdminClientIfConfigured,
@@ -72,6 +78,7 @@ export const getDashboardData = cache(
           sleeperProduction: [],
           sleeperPlayerProduction: [],
           latestRosterAssets: [],
+          rosterTurnover: { allTime: null, season: null },
           owners: [],
           teamNameByOwner: {},
         };
@@ -101,12 +108,14 @@ export const getDashboardData = cache(
         latestSnapRes,
         latestGlobalSnapRes,
         latestRunRes,
+        allSnapshotsRes,
+        allPlayersRes,
         teamHistory,
         attributionRows,
         playerTenures,
         sleeperTradesRes,
         sleeperProdRes,
-        sleeperPlayerProdRes,
+        allPlayerProdRes,
       ] = await Promise.all([
         supabase
           .from('snapshots')
@@ -133,6 +142,20 @@ export const getDashboardData = cache(
               .limit(1)
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
+
+        supabase
+          .from('snapshots')
+          .select('id, league_id, snapshot_date')
+          .order('snapshot_date', { ascending: true })
+          .order('id', { ascending: true }),
+
+        fetchAllRows<TurnoverPlayerMeta>((from, to) =>
+          supabase
+            .from('players')
+            .select('id, sleeper_id, name, position, nfl_team')
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
 
         fetchAllRows<TeamHistoryPoint>((from, to) =>
           supabase
@@ -182,19 +205,21 @@ export const getDashboardData = cache(
           .eq('league_id', latestLeagueId)
           .order('total_yards', { ascending: false }),
 
-        supabase
-          .from('sleeper_player_production')
-          .select(
-            'league_id, season, last_scored_week, roster_id, owner, team_name, sleeper_player_id, player_name, position, nfl_team, starts, starter_points, bench_points, total_roster_points, max_week_points'
-          )
-          .eq('league_id', latestLeagueId)
-          .order('starter_points', { ascending: false }),
+        fetchAllRows<SleeperPlayerProductionRow>((from, to) =>
+          supabase
+            .from('sleeper_player_production')
+            .select(
+              'league_id, season, last_scored_week, roster_id, owner, team_name, sleeper_player_id, player_name, position, nfl_team, starts, starter_points, bench_points, total_roster_points, max_week_points'
+            )
+            .order('starter_points', { ascending: false })
+            .range(from, to)
+        ),
       ]);
 
       if (latestSnapRes.error) throw new Error(latestSnapRes.error.message);
+      if (allSnapshotsRes.error) throw new Error(allSnapshotsRes.error.message);
       if (sleeperTradesRes.error) throw new Error(sleeperTradesRes.error.message);
       if (sleeperProdRes.error) throw new Error(sleeperProdRes.error.message);
-      if (sleeperPlayerProdRes.error) throw new Error(sleeperPlayerProdRes.error.message);
 
       const latestSnapshot = (latestSnapRes.data ?? null) as SnapshotSummary | null;
       const latestGlobalSnapshot = (latestGlobalSnapRes.data ?? null) as {
@@ -205,35 +230,68 @@ export const getDashboardData = cache(
       const ingestionHealth = evaluateIngestionHealth(latestGlobalSnapshot, latestRun);
       const sleeperTrades = (sleeperTradesRes.data ?? []) as SleeperTradeRecord[];
       const sleeperProduction = (sleeperProdRes.data ?? []) as SleeperProductionRow[];
-      const sleeperPlayerProduction = (sleeperPlayerProdRes.data ?? []) as SleeperPlayerProductionRow[];
+      const allPlayerProduction = allPlayerProdRes;
+      const sleeperPlayerProduction = allPlayerProduction.filter(
+        (r) => r.league_id === latestLeagueId
+      );
 
-      // 3. Load latest team snapshots (full 35 columns for 12 teams) & latest roster assets in parallel
+      // Select bounded checkpoint snapshots (first per league + last per league-month + latest)
+      const allSnapshots = (allSnapshotsRes.data ?? []) as TurnoverSnapshotRef[];
+      const checkpointIdSet = new Set<number>();
+      const firstByLeague = new Map<number, number>();
+      const lastByLeagueMonth = new Map<string, number>();
+      for (const s of allSnapshots) {
+        if (!firstByLeague.has(s.league_id)) firstByLeague.set(s.league_id, s.id);
+        lastByLeagueMonth.set(`${s.league_id}:${s.snapshot_date.slice(0, 7)}`, s.id);
+      }
+      for (const id of firstByLeague.values()) checkpointIdSet.add(id);
+      for (const id of lastByLeagueMonth.values()) checkpointIdSet.add(id);
+      if (latestSnapshot) checkpointIdSet.add(latestSnapshot.id);
+      const checkpointIds = [...checkpointIdSet];
+      const checkpointSnapshots = allSnapshots.filter((s) => checkpointIdSet.has(s.id));
+
+      // 3. Load latest team snapshots, latest roster assets, & bounded checkpoint assets in parallel
       let latestTeamSnapshots: TeamSnapshot[] = [];
       let latestRosterAssets: RosterAssetWithPlayer[] = [];
-      if (latestSnapshot) {
-        const [latestTeamsRes, assets] = await Promise.all([
-          supabase
-            .from('team_snapshots')
-            .select(
-              'snapshot_id, league_id, snapshot_date, owner_id, owner, roster_id, team_name, dynasty_overall_value, dynasty_overall_rank, dynasty_qb_value, dynasty_qb_rank, dynasty_rb_value, dynasty_rb_rank, dynasty_wr_value, dynasty_wr_rank, dynasty_te_value, dynasty_te_rank, dynasty_pick_value, dynasty_pick_rank, dynasty_trend_30_day, adjusted_average_age, redraft_overall_value, redraft_overall_rank, redraft_qb_value, redraft_qb_rank, redraft_rb_value, redraft_rb_rank, redraft_wr_value, redraft_wr_rank, redraft_te_value, redraft_te_rank, redraft_trend_30_day, wins, losses, ties, points_scored, ppg_rank, max_points_for_rank'
-            )
-            .eq('snapshot_id', latestSnapshot.id)
-            .order('dynasty_overall_rank', { ascending: true }),
-          fetchAllRows<RosterAssetWithPlayer>((from, to) =>
-            supabase
-              .from('roster_assets')
+      let checkpointAssets: TurnoverCheckpointAsset[] = [];
+
+      const [latestTeamsRes, assets, turnoverAssets] = await Promise.all([
+        latestSnapshot
+          ? supabase
+              .from('team_snapshots')
               .select(
-                'snapshot_id, owner_id, owner, player_id, occurrence, dynasty_value, redraft_value, overall_rank, position_rank, trend_30_day, starter, tier, player:players(id, sleeper_id, name, position, nfl_team, age, birthday, college, yoe)'
+                'snapshot_id, league_id, snapshot_date, owner_id, owner, roster_id, team_name, dynasty_overall_value, dynasty_overall_rank, dynasty_qb_value, dynasty_qb_rank, dynasty_rb_value, dynasty_rb_rank, dynasty_wr_value, dynasty_wr_rank, dynasty_te_value, dynasty_te_rank, dynasty_pick_value, dynasty_pick_rank, dynasty_trend_30_day, adjusted_average_age, redraft_overall_value, redraft_overall_rank, redraft_qb_value, redraft_qb_rank, redraft_rb_value, redraft_rb_rank, redraft_wr_value, redraft_wr_rank, redraft_te_value, redraft_te_rank, redraft_trend_30_day, wins, losses, ties, points_scored, ppg_rank, max_points_for_rank'
               )
               .eq('snapshot_id', latestSnapshot.id)
-              .order('dynasty_value', { ascending: false })
-              .range(from, to)
-          ),
-        ]);
-        if (latestTeamsRes.error) throw new Error(latestTeamsRes.error.message);
-        latestTeamSnapshots = (latestTeamsRes.data ?? []) as TeamSnapshot[];
-        latestRosterAssets = assets;
-      }
+              .order('dynasty_overall_rank', { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        latestSnapshot
+          ? fetchAllRows<RosterAssetWithPlayer>((from, to) =>
+              supabase
+                .from('roster_assets')
+                .select(
+                  'snapshot_id, owner_id, owner, player_id, occurrence, dynasty_value, redraft_value, overall_rank, position_rank, trend_30_day, starter, tier, player:players(id, sleeper_id, name, position, nfl_team, age, birthday, college, yoe)'
+                )
+                .eq('snapshot_id', latestSnapshot.id)
+                .order('dynasty_value', { ascending: false })
+                .range(from, to)
+            )
+          : Promise.resolve([]),
+        checkpointIds.length > 0
+          ? fetchAllRows<TurnoverCheckpointAsset>((from, to) =>
+              supabase
+                .from('roster_assets')
+                .select('snapshot_id, owner, player_id, dynasty_value, starter')
+                .in('snapshot_id', checkpointIds)
+                .order('snapshot_id', { ascending: true })
+                .range(from, to)
+            )
+          : Promise.resolve([]),
+      ]);
+      if (latestTeamsRes.error) throw new Error(latestTeamsRes.error.message);
+      latestTeamSnapshots = (latestTeamsRes.data ?? []) as TeamSnapshot[];
+      latestRosterAssets = assets;
+      checkpointAssets = turnoverAssets;
 
       const ownerSet = new Set<string>();
       const teamNameByOwner: Record<string, string> = {};
@@ -246,6 +304,50 @@ export const getDashboardData = cache(
       }
 
       const owners = [...ownerSet].sort((a, b) => a.localeCompare(b));
+
+      // Compute Ship of Theseus turnover reports (All-Time Origin + Selected Season) on the server
+      const playersById = new Map<number, TurnoverPlayerMeta>(
+        allPlayersRes.map((p) => [p.id, p])
+      );
+      const leaguesBySeasonAsc = [...leagues].sort((a, b) => a.season - b.season);
+      const earliestLeague = leaguesBySeasonAsc[0];
+      const latestLeague = leaguesBySeasonAsc[leaguesBySeasonAsc.length - 1];
+      const prodByLeague = (leagueId: number) =>
+        allPlayerProduction.filter((r) => r.league_id === leagueId);
+
+      const allTimeTurnover =
+        earliestLeague && latestLeague
+          ? computeShipOfTheseusReport({
+              checkpoints: checkpointSnapshots,
+              assets: checkpointAssets,
+              playersById,
+              teamNameByOwner,
+              baselineSeasonProduction: prodByLeague(earliestLeague.id),
+              currentSeasonProduction: prodByLeague(latestLeague.id),
+              baselineSeason: earliestLeague.season,
+              currentSeason: latestLeague.season,
+            })
+          : null;
+
+      const activeTargetLeague =
+        leagues.find((l) => l.id === latestLeagueId) ?? latestLeague ?? null;
+      const seasonCheckpoints = activeTargetLeague
+        ? checkpointSnapshots.filter((s) => s.league_id === activeTargetLeague.id)
+        : [];
+      const seasonCheckpointIdSet = new Set(seasonCheckpoints.map((s) => s.id));
+      const seasonTurnover =
+        activeTargetLeague && seasonCheckpoints.length > 0
+          ? computeShipOfTheseusReport({
+              checkpoints: seasonCheckpoints,
+              assets: checkpointAssets.filter((a) => seasonCheckpointIdSet.has(a.snapshot_id)),
+              playersById,
+              teamNameByOwner,
+              baselineSeasonProduction: prodByLeague(activeTargetLeague.id),
+              currentSeasonProduction: prodByLeague(activeTargetLeague.id),
+              baselineSeason: activeTargetLeague.season,
+              currentSeason: activeTargetLeague.season,
+            })
+          : null;
 
       metric('dashboard.query.loaded', 1, {
         outcome: 'success',
@@ -265,6 +367,10 @@ export const getDashboardData = cache(
         sleeperProduction,
         sleeperPlayerProduction,
         latestRosterAssets,
+        rosterTurnover: {
+          allTime: allTimeTurnover,
+          season: seasonTurnover,
+        },
         owners,
         teamNameByOwner,
       };

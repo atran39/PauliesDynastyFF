@@ -8,6 +8,7 @@ import {
   BarChart3,
   GitCompareArrows,
   Layers,
+  Ship,
   TrendingUp,
   Users,
   X,
@@ -26,6 +27,7 @@ import { PowerRankingsTab } from './PowerRankingsTab';
 import { AttributionTab } from './AttributionTab';
 import { TenuresTradeTab } from './TenuresTradeTab';
 import { ProductionTab } from './ProductionTab';
+import { TurnoverTab } from './TurnoverTab';
 import { TeamDetailTab } from './TeamDetailTab';
 
 type TabId =
@@ -33,6 +35,7 @@ type TabId =
   | 'rankings'
   | 'attribution'
   | 'trades'
+  | 'turnover'
   | 'production'
   | 'team';
 
@@ -41,6 +44,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
   { id: 'rankings', label: 'Power Rankings', icon: BarChart3 },
   { id: 'attribution', label: 'Attribution', icon: Layers },
   { id: 'trades', label: 'Tenures & Trades', icon: GitCompareArrows },
+  { id: 'turnover', label: 'Ship of Theseus', icon: Ship },
   { id: 'production', label: 'Sleeper Production', icon: Activity },
   { id: 'team', label: 'Team & Waivers', icon: Users },
 ];
@@ -313,6 +317,15 @@ export function DashboardShell({ data }: { data: DashboardPayload }) {
             playerTenures={data.playerTenures}
             sleeperTrades={data.sleeperTrades}
             owners={data.owners}
+          />
+        ) : null}
+
+        {activeTab === 'turnover' ? (
+          <TurnoverTab
+            rosterTurnover={data.rosterTurnover}
+            owners={data.owners}
+            colorMap={colorMap}
+            onSelectTeam={handleSelectTeam}
           />
         ) : null}
 
