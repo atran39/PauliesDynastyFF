@@ -67,6 +67,7 @@ type SortKey =
   | 'regularSeasonAlpha'
   | 'playoffAlpha'
   | 'totalSwaps'
+  | 'swapRatePct'
   | 'overrideWinRatePct'
   | 'netFlips'
   | 'bestWeek'
@@ -322,6 +323,8 @@ export function ChessiesAlphaTab({
         return t.playoffAlpha;
       case 'totalSwaps':
         return t.totalSwaps;
+      case 'swapRatePct':
+        return t.weeksPlayed > 0 ? (t.overrideWeeks / t.weeksPlayed) * 100 : 0;
       case 'overrideWinRatePct':
         return t.overrideWinRatePct;
       case 'netFlips':
@@ -875,7 +878,19 @@ export function ChessiesAlphaTab({
                   </th>
                   <th className="px-2 py-2">
                     <SortHeader
+                      label="Swap %"
+                      title="Percent of matchups where manager made at least one start/sit swap"
+                      columnKey="swapRatePct"
+                      activeKey={leaderboardSort.sortKey}
+                      direction={leaderboardSort.sortDir}
+                      onSort={leaderboardSort.toggleSort}
+                      align="right"
+                    />
+                  </th>
+                  <th className="px-2 py-2">
+                    <SortHeader
                       label="Hit %"
+                      title="Percent of swap matchups that produced positive CHESSIE's Alpha"
                       columnKey="overrideWinRatePct"
                       activeKey={leaderboardSort.sortKey}
                       direction={leaderboardSort.sortDir}
@@ -899,6 +914,8 @@ export function ChessiesAlphaTab({
                 {leaderboardSort.sortedRows.map((t) => {
                   const isSelected = t.owner === activeOwner;
                   const netFlips = t.winsGainedFromAlpha - t.lossesFromNegativeAlpha;
+                  const swapRatePct =
+                    t.weeksPlayed > 0 ? (t.overrideWeeks / t.weeksPlayed) * 100 : 0;
                   return (
                     <tr
                       key={t.owner}
@@ -961,7 +978,16 @@ export function ChessiesAlphaTab({
                       <td className="px-2 py-2.5 text-right font-mono text-[#3f382d]">
                         {t.totalSwaps}
                       </td>
-                      <td className="px-2 py-2.5 text-right font-mono text-[#3f382d]">
+                      <td
+                        title={`${t.overrideWeeks} of ${t.weeksPlayed} matchups with ≥1 swap`}
+                        className="px-2 py-2.5 text-right font-mono text-[#3f382d]"
+                      >
+                        {swapRatePct.toFixed(0)}%
+                      </td>
+                      <td
+                        title={`${t.positiveOverrideWeeks} of ${t.overrideWeeks} swap matchups with positive alpha`}
+                        className="px-2 py-2.5 text-right font-mono text-[#3f382d]"
+                      >
                         {t.overrideWinRatePct.toFixed(0)}%
                       </td>
                       <td className="px-2 py-2.5 text-right font-mono">
