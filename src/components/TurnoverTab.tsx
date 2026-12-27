@@ -20,6 +20,7 @@ import {
 import { Anchor, ArrowRight, Flame, RefreshCw, Shield, Ship } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
+import { TeamLineFilterBar } from './TeamLineFilterBar';
 import { classifyShipArchetype, type ShipArchetype } from '@/lib/analytics';
 import { buildOwnerColorMap } from '@/lib/colors';
 import {
@@ -214,17 +215,10 @@ export function TurnoverTab({
     [owners, selectedTrajOwners]
   );
 
-  const toggleTrajOwner = (owner: string) => {
-    setSelectedTrajOwners((prev) => {
-      const next = new Set(prev);
-      if (next.has(owner)) {
-        if (next.size > 1) next.delete(owner);
-      } else {
-        next.add(owner);
-      }
-      return next;
-    });
-  };
+  const teamNameByOwner = useMemo(
+    () => Object.fromEntries(teams.map((t) => [t.owner, t.teamName])),
+    [teams]
+  );
 
   if (!report || teams.length === 0) {
     return (
@@ -641,111 +635,91 @@ export function TurnoverTab({
         </div>
 
         <div className="mt-4 h-[340px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={trajectoryChartData}
-              margin={{ top: 10, right: 20, left: 4, bottom: 8 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
-              <XAxis
-                dataKey="date"
-                tickFormatter={formatShortDate}
-                stroke="#8c806d"
-                tick={{ fill: '#645b4e', fontSize: 11 }}
-                minTickGap={28}
-              />
-              <YAxis
-                domain={[0, 100]}
-                stroke="#8c806d"
-                tick={{ fill: '#645b4e', fontSize: 11 }}
-                tickFormatter={(v: number) => `${v}%`}
-              />
-              <ReferenceLine y={50} stroke="#c8b28a" strokeDasharray="4 4" />
-              <Tooltip
-                content={({ active, payload, label }) => {
-                  if (!active || !payload || payload.length === 0) return null;
-                  const sorted = [...payload].sort(
-                    (a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)
-                  );
-                  return (
-                    <div className="rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 p-3 text-[#1c1915] shadow-lg backdrop-blur">
-                      <div className="mb-2 border-b border-[#e6dcc8] pb-1.5 text-xs font-semibold text-[#2c261f]">
-                        {formatFullDate(String(label))}
-                      </div>
-                      <div className="space-y-1">
-                        {sorted.map((entry) => (
-                          <div
-                            key={String(entry.dataKey)}
-                            className="flex items-center justify-between gap-5 text-xs"
-                          >
-                            <span className="flex items-center gap-2 text-[#3b352c]">
-                              <span
-                                className="h-2 w-2 rounded-full"
-                                style={{ backgroundColor: entry.color }}
-                              />
-                              <span className="font-medium">{String(entry.dataKey)}</span>
-                            </span>
-                            <span className="font-mono font-semibold text-[#1c1915]">
-                              {Number(entry.value ?? 0).toFixed(1)}%
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                }}
-              />
-              {visibleTrajOwners.map((owner) => (
-                <Line
-                  key={owner}
-                  type="monotone"
-                  dataKey={owner}
-                  stroke={colorMap[owner]}
-                  strokeWidth={2}
-                  dot={{ r: 2.5, strokeWidth: 0 }}
-                  activeDot={{ r: 4.5, strokeWidth: 0 }}
-                  isAnimationActive={false}
+          {visibleTrajOwners.length === 0 ? (
+            <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#dfd2b8] bg-[#faf6ee]/60 text-xs text-[#645b4e]">
+              No teams selected — pick one or more teams below, or click <strong className="mx-1">All</strong>.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={trajectoryChartData}
+                margin={{ top: 10, right: 20, left: 4, bottom: 8 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#e6dcc8" />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={formatShortDate}
+                  stroke="#8c806d"
+                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  minTickGap={28}
                 />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
+                <YAxis
+                  domain={[0, 100]}
+                  stroke="#8c806d"
+                  tick={{ fill: '#645b4e', fontSize: 11 }}
+                  tickFormatter={(v: number) => `${v}%`}
+                />
+                <ReferenceLine y={50} stroke="#c8b28a" strokeDasharray="4 4" />
+                <Tooltip
+                  content={({ active, payload, label }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const sorted = [...payload].sort(
+                      (a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)
+                    );
+                    return (
+                      <div className="rounded-xl border border-[#d6be88] bg-[#fffdf9]/95 p-3 text-[#1c1915] shadow-lg backdrop-blur">
+                        <div className="mb-2 border-b border-[#e6dcc8] pb-1.5 text-xs font-semibold text-[#2c261f]">
+                          {formatFullDate(String(label))}
+                        </div>
+                        <div className="space-y-1">
+                          {sorted.map((entry) => (
+                            <div
+                              key={String(entry.dataKey)}
+                              className="flex items-center justify-between gap-5 text-xs"
+                            >
+                              <span className="flex items-center gap-2 text-[#3b352c]">
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: entry.color }}
+                                />
+                                <span className="font-medium">{String(entry.dataKey)}</span>
+                              </span>
+                              <span className="font-mono font-semibold text-[#1c1915]">
+                                {Number(entry.value ?? 0).toFixed(1)}%
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                {visibleTrajOwners.map((owner) => (
+                  <Line
+                    key={owner}
+                    type="monotone"
+                    dataKey={owner}
+                    stroke={colorMap[owner]}
+                    strokeWidth={visibleTrajOwners.length === 1 ? 3 : 2}
+                    dot={{ r: 2.5, strokeWidth: 0 }}
+                    activeDot={{ r: 4.5, strokeWidth: 0 }}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Team toggle pills */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#e6dcc8] pt-3 text-xs">
-          <div className="flex flex-wrap gap-1.5">
-            {owners.map((owner) => {
-              const active = selectedTrajOwners.has(owner);
-              return (
-                <button
-                  key={owner}
-                  type="button"
-                  onClick={() => toggleTrajOwner(owner)}
-                  onDoubleClick={() => setSelectedTrajOwners(new Set([owner]))}
-                  title="Click to toggle · Double-click to solo"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
-                    active
-                      ? 'border-[#c8b28a] bg-[#faf4e8] text-[#1c1915]'
-                      : 'border-[#e6dcc8] bg-[#f8f3e9] text-[#787062] opacity-65 hover:opacity-100'
-                  }`}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: colorMap[owner] }}
-                  />
-                  <span>{owner}</span>
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectedTrajOwners(new Set(owners))}
-            className="rounded border border-[#dfd2b8] bg-[#f4ede0] px-2.5 py-1 text-[#3b352c] hover:border-[#c8b28a] hover:text-[#1c1915]"
-          >
-            Show All
-          </button>
-        </div>
+        <TeamLineFilterBar
+          owners={owners}
+          selectedOwners={selectedTrajOwners}
+          colorMap={colorMap}
+          teamNameByOwner={teamNameByOwner}
+          onChangeSelected={setSelectedTrajOwners}
+          className="mt-4 border-t border-[#e6dcc8] pt-3"
+        />
       </section>
 
       {/* Sortable Turnover Breakdown Table */}

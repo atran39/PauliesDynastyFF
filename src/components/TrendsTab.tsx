@@ -24,6 +24,7 @@ import {
 import { buildOwnerColorMap } from '@/lib/colors';
 import { formatDelta, formatFullDate, formatShortDate, formatValue } from '@/lib/format';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
+import { TeamLineFilterBar } from './TeamLineFilterBar';
 import type { League, TeamHistoryPoint, TeamSnapshot } from '@/lib/types';
 
 interface TrendsTabProps {
@@ -119,19 +120,6 @@ export function TrendsTab({
     [owners, selectedOwners]
   );
 
-  const toggleOwner = (owner: string) => {
-    setSelectedOwners((prev) => {
-      const next = new Set(prev);
-      if (next.has(owner)) {
-        if (next.size > 1) next.delete(owner);
-      } else {
-        next.add(owner);
-      }
-      return next;
-    });
-  };
-
-  const selectAllOwners = () => setSelectedOwners(new Set(owners));
   const selectTopSix = () => {
     const top = latestTeamSnapshots
       .slice()
@@ -144,8 +132,6 @@ export function TrendsTab({
       .map((t) => t.owner);
     setSelectedOwners(new Set(top));
   };
-
-  const soloOwner = (owner: string) => setSelectedOwners(new Set([owner]));
 
   // Contender vs Rebuilder quadrant data (Dynasty vs Redraft)
   const quadrantData = useMemo(() => {
@@ -259,6 +245,10 @@ export function TrendsTab({
             <div className="flex h-full items-center justify-center text-sm text-[#787062]">
               No snapshot history available for this selection.
             </div>
+          ) : visibleOwners.length === 0 ? (
+            <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#dfd2b8] bg-[#faf6ee]/60 text-xs text-[#645b4e]">
+              No teams selected — pick one or more teams below, or click <strong className="mx-1">All</strong>.
+            </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={{ top: 10, right: 20, left: 6, bottom: 8 }}>
@@ -334,7 +324,7 @@ export function TrendsTab({
                     dataKey={owner}
                     name={owner}
                     stroke={colorMap[owner]}
-                    strokeWidth={2}
+                    strokeWidth={visibleOwners.length === 1 ? 3 : 2}
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
                     isAnimationActive={false}
@@ -346,54 +336,15 @@ export function TrendsTab({
         </div>
 
         {/* Interactive Team Filter Bar */}
-        <div className="mt-4 border-t border-[#e6dcc8] pt-4">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#645b4e]">
-              Click a team to toggle · Double-click to solo
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={selectAllOwners}
-                className="rounded border border-[#dfd2b8] bg-[#f4ede0] px-2.5 py-1 text-[#3b352c] hover:border-[#c8b28a] hover:text-[#1c1915]"
-              >
-                All ({owners.length})
-              </button>
-              <button
-                type="button"
-                onClick={selectTopSix}
-                className="rounded border border-[#dfd2b8] bg-[#f4ede0] px-2.5 py-1 text-[#3b352c] hover:border-[#c8b28a] hover:text-[#1c1915]"
-              >
-                Top 6
-              </button>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {owners.map((owner) => {
-              const active = selectedOwners.has(owner);
-              return (
-                <button
-                  key={owner}
-                  type="button"
-                  onClick={() => toggleOwner(owner)}
-                  onDoubleClick={() => soloOwner(owner)}
-                  title={`${teamNameByOwner[owner] ?? owner} (double-click to solo)`}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
-                    active
-                      ? 'border-[#c8b28a] bg-[#faf4e8] text-[#1c1915]'
-                      : 'border-[#e6dcc8] bg-[#f8f3e9] text-[#787062] opacity-65 hover:opacity-100'
-                  }`}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: colorMap[owner] }}
-                  />
-                  <span>{owner}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <TeamLineFilterBar
+          owners={owners}
+          selectedOwners={selectedOwners}
+          colorMap={colorMap}
+          teamNameByOwner={teamNameByOwner}
+          onChangeSelected={setSelectedOwners}
+          presets={[{ label: 'Top 6', onClick: selectTopSix }]}
+          className="mt-4 border-t border-[#e6dcc8] pt-4"
+        />
       </section>
 
       {/* Dynasty vs Redraft Quadrant (Contenders vs Rebuilders) */}

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
+import { TeamLineFilterBar } from './TeamLineFilterBar';
 import { buildOwnerColorMap } from '@/lib/colors';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
@@ -242,18 +243,14 @@ export function ChessiesAlphaTab({
   );
 
   const teamOwners = useMemo(() => teams.map((t) => t.owner), [teams]);
-
-  const toggleOwner = (owner: string) => {
-    setSelectedOwners((prev) => {
-      const next = new Set(prev);
-      if (next.has(owner)) {
-        if (next.size > 1) next.delete(owner);
-      } else {
-        next.add(owner);
-      }
-      return next;
-    });
-  };
+  const teamNameByOwner = useMemo(
+    () => Object.fromEntries(teams.map((t) => [t.owner, t.teamName])),
+    [teams]
+  );
+  const visibleOwners = useMemo(
+    () => teamOwners.filter((o) => selectedOwners.has(o)),
+    [teamOwners, selectedOwners]
+  );
 
   const trajectoryChartData = useMemo(() => {
     if (!report) return [];
@@ -642,98 +639,79 @@ export function ChessiesAlphaTab({
         </div>
 
         {/* Manager Filter Pills */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedOwners(new Set(teamOwners))}
-            className="rounded-full border border-[#d7c9ae] bg-[#f8f3e8] px-2.5 py-0.5 text-[11px] font-semibold text-[#473f33] hover:border-[#9e1f2e]"
-          >
-            All
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setSelectedOwners(
-                new Set([
-                  ...teams.slice(0, 3).map((t) => t.owner),
-                  ...teams.slice(-2).map((t) => t.owner),
-                ])
-              )
-            }
-            className="rounded-full border border-[#d7c9ae] bg-[#f8f3e8] px-2.5 py-0.5 text-[11px] font-semibold text-[#473f33] hover:border-[#9e1f2e]"
-          >
-            Top 3 &amp; Bottom 2
-          </button>
-          {teamOwners.map((owner) => {
-            const active = selectedOwners.has(owner);
-            const color = colorMap[owner] ?? '#9e1f2e';
-            return (
-              <button
-                key={owner}
-                type="button"
-                onClick={() => toggleOwner(owner)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
-                  active
-                    ? 'border-[#c5b393] bg-[#fffdf9] text-[#1c1915] shadow-2xs'
-                    : 'border-[#e6dcc6] bg-[#f8f3e8]/60 text-[#9c9282] opacity-60'
-                }`}
-              >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: color }}
-                />
-                {owner}
-              </button>
-            );
-          })}
-        </div>
+        <TeamLineFilterBar
+          owners={teamOwners}
+          selectedOwners={selectedOwners}
+          colorMap={colorMap}
+          teamNameByOwner={teamNameByOwner}
+          onChangeSelected={setSelectedOwners}
+          presets={[
+            {
+              label: 'Top 3 & Bottom 2',
+              onClick: () =>
+                setSelectedOwners(
+                  new Set([
+                    ...teams.slice(0, 3).map((t) => t.owner),
+                    ...teams.slice(-2).map((t) => t.owner),
+                  ])
+                ),
+            },
+          ]}
+          className="mt-4"
+        />
 
         <div className="mt-4 h-[360px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={trajectoryChartData}
-              margin={{ top: 10, right: 20, left: 4, bottom: 8 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" />
-              <XAxis
-                dataKey="label"
-                tick={{ fontSize: 11, fill: '#645b4e' }}
-                stroke="#cbbba0"
-              />
-              <YAxis
-                tick={{ fontSize: 11, fill: '#645b4e' }}
-                stroke="#cbbba0"
-                tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
-              />
-              <ReferenceLine y={0} stroke="#1c1915" strokeWidth={1.25} strokeDasharray="4 4" />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#fffdf9',
-                  borderColor: '#d7c9ae',
-                  borderRadius: 12,
-                  fontSize: 12,
-                }}
-                formatter={(value: unknown, name: unknown) => [
-                  `${formatAlpha(Number(value ?? 0))} pts`,
-                  String(name),
-                ]}
-              />
-              {teamOwners
-                .filter((o) => selectedOwners.has(o))
-                .map((owner) => (
+          {visibleOwners.length === 0 ? (
+            <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#dfd2b8] bg-[#faf6ee]/60 text-xs text-[#645b4e]">
+              No teams selected — pick one or more teams above, or click <strong className="mx-1">All</strong>.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={trajectoryChartData}
+                margin={{ top: 10, right: 20, left: 4, bottom: 8 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8dec7" />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: '#645b4e' }}
+                  stroke="#cbbba0"
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#645b4e' }}
+                  stroke="#cbbba0"
+                  tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}`}
+                />
+                <ReferenceLine y={0} stroke="#1c1915" strokeWidth={1.25} strokeDasharray="4 4" />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#fffdf9',
+                    borderColor: '#d7c9ae',
+                    borderRadius: 12,
+                    fontSize: 12,
+                  }}
+                  formatter={(value: unknown, name: unknown) => [
+                    `${formatAlpha(Number(value ?? 0))} pts`,
+                    String(name),
+                  ]}
+                />
+                {visibleOwners.map((owner) => (
                   <Line
                     key={owner}
                     type="monotone"
                     dataKey={owner}
                     name={owner}
                     stroke={colorMap[owner] ?? '#9e1f2e'}
-                    strokeWidth={owner === activeOwner ? 3 : 1.9}
+                    strokeWidth={
+                      visibleOwners.length === 1 || owner === activeOwner ? 3 : 1.9
+                    }
                     dot={{ r: 2.5 }}
                     activeDot={{ r: 5 }}
                   />
                 ))}
-            </LineChart>
-          </ResponsiveContainer>
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </section>
 
