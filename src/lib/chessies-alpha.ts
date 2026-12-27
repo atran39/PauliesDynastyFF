@@ -48,15 +48,15 @@ export interface ChessiesPlayerInput {
 
 const SLOT_ELIGIBILITY: Record<string, Set<string>> = {
   QB: new Set(['QB']),
-  RB: new Set(['RB']),
+  RB: new Set(['RB', 'FB']),
   WR: new Set(['WR']),
   TE: new Set(['TE']),
   K: new Set(['K']),
   DEF: new Set(['DEF']),
   REC_FLEX: new Set(['WR', 'TE']),
-  WRRB_FLEX: new Set(['WR', 'RB']),
-  FLEX: new Set(['RB', 'WR', 'TE']),
-  SUPER_FLEX: new Set(['QB', 'RB', 'WR', 'TE']),
+  WRRB_FLEX: new Set(['WR', 'RB', 'FB']),
+  FLEX: new Set(['RB', 'FB', 'WR', 'TE']),
+  SUPER_FLEX: new Set(['QB', 'RB', 'FB', 'WR', 'TE']),
   IDP_FLEX: new Set(['DL', 'LB', 'DB']),
 };
 
