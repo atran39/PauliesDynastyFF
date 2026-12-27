@@ -499,6 +499,18 @@ export interface ChessiesAlphaPayload {
   allTime: ChessiesAlphaReport | null;
 }
 
+export interface DashboardChromeData {
+  leagues: League[];
+  selectedSeason: number | 'all';
+  targetLeagueIds: number[];
+  latestLeagueId: number | null;
+  latestSnapshot: SnapshotSummary | null;
+  ingestionHealth: IngestionHealthStatus;
+  latestTeamSnapshots: TeamSnapshot[];
+  owners: string[];
+  teamNameByOwner: Record<string, string>;
+}
+
 export interface DashboardPayload {
   leagues: League[];
   selectedSeason: number | 'all';

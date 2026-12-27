@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
+import { buildOwnerColorMap } from '@/lib/colors';
+import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   ChessiesAlphaPayload,
   ChessiesAlphaReport,
@@ -41,8 +43,9 @@ import type {
 interface ChessiesAlphaTabProps {
   chessiesAlpha: ChessiesAlphaPayload;
   owners: string[];
-  colorMap: Record<string, string>;
-  onSelectTeam: (owner: string) => void;
+  colorMap?: Record<string, string>;
+  selectedSeason?: number | 'all';
+  onSelectTeam?: (owner: string) => void;
 }
 
 type SeasonScope = 'allTime' | number;
@@ -197,9 +200,16 @@ function filterReportByScope(
 export function ChessiesAlphaTab({
   chessiesAlpha,
   owners,
-  colorMap,
-  onSelectTeam,
+  colorMap: colorMapProp,
+  selectedSeason,
+  onSelectTeam: onSelectTeamProp,
 }: ChessiesAlphaTabProps) {
+  const navigateToTeam = useNavigateToTeam(selectedSeason);
+  const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const colorMap = useMemo(
+    () => colorMapProp ?? buildOwnerColorMap(owners),
+    [colorMapProp, owners]
+  );
   const defaultSeason: SeasonScope =
     chessiesAlpha.seasons[0] ?? 'allTime';
 

@@ -1,31 +1,64 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Flame, TrendingDown, Search } from 'lucide-react';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
+import { buildOwnerColorMap } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
 import type { RosterAssetWithPlayer, TeamSnapshot, WaiverPlayer } from '@/lib/types';
 
 interface TeamDetailTabProps {
-  selectedOwner: string;
-  onSelectOwner: (owner: string) => void;
+  initialOwner?: string;
+  selectedOwner?: string;
+  onSelectOwner?: (owner: string) => void;
+  owners?: string[];
   latestTeamSnapshots: TeamSnapshot[];
   latestRosterAssets: RosterAssetWithPlayer[];
   topWaivers: WaiverPlayer[];
-  colorMap: Record<string, string>;
+  colorMap?: Record<string, string>;
 }
 
 type AssetSort = 'dynasty_value' | 'redraft_value' | 'trend_30_day' | 'age';
 
 export function TeamDetailTab({
-  selectedOwner,
-  onSelectOwner,
+  initialOwner,
+  selectedOwner: controlledOwner,
+  onSelectOwner: onSelectOwnerProp,
+  owners,
   latestTeamSnapshots,
   latestRosterAssets,
   topWaivers,
-  colorMap,
+  colorMap: colorMapProp,
 }: TeamDetailTabProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [localOwner, setLocalOwner] = useState<string>(
+    initialOwner ?? latestTeamSnapshots[0]?.owner ?? ''
+  );
+
+  const selectedOwner = controlledOwner ?? localOwner;
+  const onSelectOwner = useCallback(
+    (owner: string) => {
+      if (onSelectOwnerProp) {
+        onSelectOwnerProp(owner);
+        return;
+      }
+      setLocalOwner(owner);
+      const next = new URLSearchParams(searchParams.toString());
+      next.set('owner', owner);
+      router.replace(`/team?${next.toString()}`, { scroll: false });
+    },
+    [onSelectOwnerProp, router, searchParams]
+  );
+
+  const colorMap = useMemo(
+    () =>
+      colorMapProp ??
+      buildOwnerColorMap(owners ?? latestTeamSnapshots.map((t) => t.owner)),
+    [colorMapProp, owners, latestTeamSnapshots]
+  );
   const [posFilter, setPosFilter] = useState<string>('ALL');
   const [waiverPos, setWaiverPos] = useState<string>('ALL');
   const [search, setSearch] = useState('');

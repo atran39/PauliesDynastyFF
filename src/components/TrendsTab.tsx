@@ -21,7 +21,9 @@ import {
   type NormalizationMode,
   type ValueMetric,
 } from '@/lib/analytics';
+import { buildOwnerColorMap } from '@/lib/colors';
 import { formatDelta, formatFullDate, formatShortDate, formatValue } from '@/lib/format';
+import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type { League, TeamHistoryPoint, TeamSnapshot } from '@/lib/types';
 
 interface TrendsTabProps {
@@ -29,9 +31,10 @@ interface TrendsTabProps {
   latestTeamSnapshots: TeamSnapshot[];
   owners: string[];
   teamNameByOwner: Record<string, string>;
-  colorMap: Record<string, string>;
+  colorMap?: Record<string, string>;
   activeLeague: League | null;
-  onSelectTeam: (owner: string) => void;
+  selectedSeason?: number | 'all';
+  onSelectTeam?: (owner: string) => void;
 }
 
 type DatePreset = '30d' | '90d' | 'season' | 'all';
@@ -65,10 +68,17 @@ export function TrendsTab({
   latestTeamSnapshots,
   owners,
   teamNameByOwner,
-  colorMap,
+  colorMap: colorMapProp,
   activeLeague,
-  onSelectTeam,
+  selectedSeason,
+  onSelectTeam: onSelectTeamProp,
 }: TrendsTabProps) {
+  const navigateToTeam = useNavigateToTeam(selectedSeason);
+  const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const colorMap = useMemo(
+    () => colorMapProp ?? buildOwnerColorMap(owners),
+    [colorMapProp, owners]
+  );
   const [metric, setMetric] = useState<ValueMetric>('dynasty');
   const [mode, setMode] = useState<NormalizationMode>('raw');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');

@@ -1,15 +1,38 @@
-import { getDashboardData } from '@/lib/queries';
-import { DashboardShell } from '@/components/DashboardShell';
+import type { Metadata } from 'next';
+import { getTrendsPageData } from '@/lib/queries';
+import { DashboardFrame } from '@/components/DashboardFrame';
+import { TrendsTab } from '@/components/TrendsTab';
 
-export const revalidate = 300; // Revalidate cached SSR response every 5 minutes
+export const revalidate = 300;
 
-export default async function HomePage({
+export const metadata: Metadata = {
+  title: "Value Trends | Paulie's on 4th & 14",
+};
+
+export default async function TrendsPage({
   searchParams,
 }: {
   searchParams: Promise<{ season?: string }>;
 }) {
   const params = await searchParams;
-  const data = await getDashboardData(params.season);
+  const { chrome, teamHistory } = await getTrendsPageData(params.season);
+  const activeLeague =
+    chrome.selectedSeason === 'all'
+      ? chrome.leagues[0] ?? null
+      : chrome.leagues.find((l) => l.season === chrome.selectedSeason) ??
+        chrome.leagues[0] ??
+        null;
 
-  return <DashboardShell data={data} />;
+  return (
+    <DashboardFrame chrome={chrome} activeTab="trends">
+      <TrendsTab
+        teamHistory={teamHistory}
+        latestTeamSnapshots={chrome.latestTeamSnapshots}
+        owners={chrome.owners}
+        teamNameByOwner={chrome.teamNameByOwner}
+        activeLeague={activeLeague}
+        selectedSeason={chrome.selectedSeason}
+      />
+    </DashboardFrame>
+  );
 }

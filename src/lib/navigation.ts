@@ -1,0 +1,47 @@
+export type TabId =
+  | 'trends'
+  | 'rankings'
+  | 'attribution'
+  | 'trades'
+  | 'turnover'
+  | 'chessie'
+  | 'production'
+  | 'team';
+
+export interface DashboardRouteDef {
+  id: TabId;
+  label: string;
+  href: string;
+}
+
+export const DASHBOARD_ROUTES: DashboardRouteDef[] = [
+  { id: 'trends', label: 'Value Trends', href: '/' },
+  { id: 'rankings', label: 'Power Rankings', href: '/rankings' },
+  { id: 'attribution', label: 'Attribution', href: '/attribution' },
+  { id: 'trades', label: 'Tenures & Trades', href: '/trades' },
+  { id: 'turnover', label: 'Ship of Theseus', href: '/turnover' },
+  { id: 'chessie', label: "CHESSIE's Alpha", href: '/chessies-alpha' },
+  { id: 'production', label: 'Sleeper Production', href: '/production' },
+  { id: 'team', label: 'Team & Waivers', href: '/team' },
+];
+
+/**
+ * Build a route href preserving `?season=...` (when non-default) and any extra query params.
+ */
+export function buildSeasonHref(
+  pathname: string,
+  season?: number | 'all',
+  extra?: Record<string, string | undefined>
+): string {
+  const params = new URLSearchParams();
+  if (season !== undefined) {
+    params.set('season', String(season));
+  }
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v) params.set(k, v);
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}

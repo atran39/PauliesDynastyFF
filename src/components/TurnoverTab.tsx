@@ -21,6 +21,7 @@ import { Anchor, ArrowRight, Flame, RefreshCw, Shield, Ship } from 'lucide-react
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import { classifyShipArchetype, type ShipArchetype } from '@/lib/analytics';
+import { buildOwnerColorMap } from '@/lib/colors';
 import {
   deltaColorClass,
   formatDelta,
@@ -28,6 +29,7 @@ import {
   formatShortDate,
   formatValue,
 } from '@/lib/format';
+import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   RosterTurnoverPayload,
   TeamTurnoverSummary,
@@ -37,8 +39,9 @@ import type {
 interface TurnoverTabProps {
   rosterTurnover: RosterTurnoverPayload;
   owners: string[];
-  colorMap: Record<string, string>;
-  onSelectTeam: (owner: string) => void;
+  colorMap?: Record<string, string>;
+  selectedSeason?: number | 'all';
+  onSelectTeam?: (owner: string) => void;
 }
 
 type BaselineScope = 'allTime' | 'season';
@@ -99,9 +102,16 @@ function renderTurnoverScatterPoint(props: unknown) {
 export function TurnoverTab({
   rosterTurnover,
   owners,
-  colorMap,
-  onSelectTeam,
+  colorMap: colorMapProp,
+  selectedSeason,
+  onSelectTeam: onSelectTeamProp,
 }: TurnoverTabProps) {
+  const navigateToTeam = useNavigateToTeam(selectedSeason);
+  const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const colorMap = useMemo(
+    () => colorMapProp ?? buildOwnerColorMap(owners),
+    [colorMapProp, owners]
+  );
   const [baselineScope, setBaselineScope] = useState<BaselineScope>(
     rosterTurnover.allTime ? 'allTime' : 'season'
   );

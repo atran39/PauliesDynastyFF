@@ -32,19 +32,23 @@ import {
   summarizeAttribution,
   type AttributionArchetype,
 } from '@/lib/analytics';
+import { buildOwnerColorMap } from '@/lib/colors';
 import {
   deltaColorClass,
   formatDelta,
   formatFullDate,
   formatShortDate,
 } from '@/lib/format';
+import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type { DailyAttributionRow, TeamAttributionSummary } from '@/lib/types';
 
 interface AttributionTabProps {
   attributionRows: DailyAttributionRow[];
   teamNameByOwner: Record<string, string>;
-  colorMap: Record<string, string>;
-  onSelectTeam: (owner: string) => void;
+  owners?: string[];
+  colorMap?: Record<string, string>;
+  selectedSeason?: number | 'all';
+  onSelectTeam?: (owner: string) => void;
 }
 
 type ViewBasis = 'relative' | 'raw';
@@ -59,9 +63,19 @@ const ARCHETYPE_BADGE_STYLES: Record<AttributionArchetype['id'], string> = {
 export function AttributionTab({
   attributionRows,
   teamNameByOwner,
-  colorMap,
-  onSelectTeam,
+  owners,
+  colorMap: colorMapProp,
+  selectedSeason,
+  onSelectTeam: onSelectTeamProp,
 }: AttributionTabProps) {
+  const navigateToTeam = useNavigateToTeam(selectedSeason);
+  const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const colorMap = useMemo(
+    () =>
+      colorMapProp ??
+      buildOwnerColorMap(owners ?? Object.keys(teamNameByOwner)),
+    [colorMapProp, owners, teamNameByOwner]
+  );
   const [showExplainer, setShowExplainer] = useState(false);
   const [basis, setBasis] = useState<ViewBasis>('relative');
 

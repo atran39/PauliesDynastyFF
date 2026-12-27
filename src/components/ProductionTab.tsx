@@ -25,8 +25,9 @@ import {
   computeScaledPieRadius,
   summarizePositionGroupProduction,
 } from '@/lib/analytics';
-import { POSITION_COLORS } from '@/lib/colors';
+import { buildOwnerColorMap, POSITION_COLORS } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
+import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
   SleeperPlayerProductionRow,
   SleeperProductionRow,
@@ -36,8 +37,10 @@ import type {
 interface ProductionTabProps {
   sleeperProduction: SleeperProductionRow[];
   sleeperPlayerProduction: SleeperPlayerProductionRow[];
-  colorMap: Record<string, string>;
-  onSelectTeam: (owner: string) => void;
+  owners?: string[];
+  colorMap?: Record<string, string>;
+  selectedSeason?: number | 'all';
+  onSelectTeam?: (owner: string) => void;
 }
 
 type OverviewViz = 'pies' | 'bars';
@@ -110,9 +113,24 @@ function renderLabeledScatterPoint(props: unknown) {
 export function ProductionTab({
   sleeperProduction,
   sleeperPlayerProduction,
-  colorMap,
-  onSelectTeam,
+  owners,
+  colorMap: colorMapProp,
+  selectedSeason,
+  onSelectTeam: onSelectTeamProp,
 }: ProductionTabProps) {
+  const navigateToTeam = useNavigateToTeam(selectedSeason);
+  const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const colorMap = useMemo(
+    () =>
+      colorMapProp ??
+      buildOwnerColorMap(
+        owners ??
+          sleeperProduction
+            .map((r) => r.owner ?? r.team_name)
+            .filter(Boolean)
+      ),
+    [colorMapProp, owners, sleeperProduction]
+  );
   const [overviewViz, setOverviewViz] = useState<OverviewViz>('pies');
   const [miniPieMode, setMiniPieMode] = useState<PieSliceMode>('position');
   const [posChartMode, setPosChartMode] = useState<PosChartMode>('points');

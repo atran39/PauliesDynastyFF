@@ -12,14 +12,17 @@ import {
   YAxis,
 } from 'recharts';
 import { SortHeader, useTableSort } from './SortableTable';
-import { POSITION_COLORS } from '@/lib/colors';
+import { buildOwnerColorMap, POSITION_COLORS } from '@/lib/colors';
 import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/format';
+import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type { TeamSnapshot } from '@/lib/types';
 
 interface PowerRankingsTabProps {
   latestTeamSnapshots: TeamSnapshot[];
-  colorMap: Record<string, string>;
-  onSelectTeam: (owner: string) => void;
+  owners?: string[];
+  colorMap?: Record<string, string>;
+  selectedSeason?: number | 'all';
+  onSelectTeam?: (owner: string) => void;
 }
 
 type StandingsSortKey =
@@ -51,9 +54,19 @@ function rankBadgeTone(rank: number | null): string {
 
 export function PowerRankingsTab({
   latestTeamSnapshots,
-  colorMap,
-  onSelectTeam,
+  owners,
+  colorMap: colorMapProp,
+  selectedSeason,
+  onSelectTeam: onSelectTeamProp,
 }: PowerRankingsTabProps) {
+  const navigateToTeam = useNavigateToTeam(selectedSeason);
+  const onSelectTeam = onSelectTeamProp ?? navigateToTeam;
+  const colorMap = useMemo(
+    () =>
+      colorMapProp ??
+      buildOwnerColorMap(owners ?? latestTeamSnapshots.map((t) => t.owner)),
+    [colorMapProp, owners, latestTeamSnapshots]
+  );
   const getStandingsValue = useCallback(
     (team: TeamSnapshot, key: StandingsSortKey) => team[key],
     []
