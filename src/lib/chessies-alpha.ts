@@ -619,3 +619,105 @@ export function buildChessiesAlphaPayload(
     allTime,
   };
 }
+
+export interface ManagerOverrideWeekRef {
+  season: number;
+  week: number;
+  isPlayoff: boolean;
+  actualPoints: number;
+  projectedPoints: number;
+  weekAlpha: number;
+}
+
+export interface ManagerOverrideBiasEntry {
+  sleeperPlayerId: string;
+  name: string;
+  position: string;
+  nflTeam: string | null;
+  count: number;
+  totalActualPoints: number;
+  totalProjectedPoints: number;
+  avgActualPoints: number;
+  avgProjectedPoints: number;
+  netWeekAlpha: number;
+  weeks: ManagerOverrideWeekRef[];
+}
+
+export interface ManagerOverrideBiasSummary {
+  lovers: ManagerOverrideBiasEntry[];
+  haters: ManagerOverrideBiasEntry[];
+}
+
+/**
+ * Aggregate a manager's most frequently overridden players in both directions:
+ * - `lovers`: players repeatedly started over Sleeper's projected-optimal recommendation (`swappedIn`)
+ * - `haters`: players repeatedly benched despite Sleeper recommending them (`swappedOut`)
+ * Empty starter slots are excluded so blank lineups never appear as a loved/hated player.
+ */
+export function summarizeManagerOverrideBias(
+  weekly: TeamChessiesWeek[]
+): ManagerOverrideBiasSummary {
+  const accumulate = (direction: 'in' | 'out'): ManagerOverrideBiasEntry[] => {
+    const byPlayer = new Map<string, ManagerOverrideBiasEntry>();
+
+    for (const w of weekly) {
+      const list = direction === 'in' ? w.swappedIn : w.swappedOut;
+      for (const p of list) {
+        if (p.isEmptySlot) continue;
+        const existing = byPlayer.get(p.sleeperPlayerId);
+        const wkRef: ManagerOverrideWeekRef = {
+          season: w.season,
+          week: w.week,
+          isPlayoff: w.isPlayoff,
+          actualPoints: p.actualPoints,
+          projectedPoints: p.projectedPoints,
+          weekAlpha: w.chessiesAlpha,
+        };
+        if (existing) {
+          existing.count += 1;
+          existing.totalActualPoints = round2(existing.totalActualPoints + p.actualPoints);
+          existing.totalProjectedPoints = round2(
+            existing.totalProjectedPoints + p.projectedPoints
+          );
+          existing.netWeekAlpha = round2(existing.netWeekAlpha + w.chessiesAlpha);
+          existing.weeks.push(wkRef);
+        } else {
+          byPlayer.set(p.sleeperPlayerId, {
+            sleeperPlayerId: p.sleeperPlayerId,
+            name: p.name,
+            position: p.position,
+            nflTeam: p.nflTeam,
+            count: 1,
+            totalActualPoints: round2(p.actualPoints),
+            totalProjectedPoints: round2(p.projectedPoints),
+            avgActualPoints: round2(p.actualPoints),
+            avgProjectedPoints: round2(p.projectedPoints),
+            netWeekAlpha: round2(w.chessiesAlpha),
+            weeks: [wkRef],
+          });
+        }
+      }
+    }
+
+    const entries = [...byPlayer.values()].map((e) => ({
+      ...e,
+      avgActualPoints: round2(e.totalActualPoints / e.count),
+      avgProjectedPoints: round2(e.totalProjectedPoints / e.count),
+    }));
+
+    entries.sort(
+      (a, b) =>
+        b.count - a.count ||
+        Math.abs(b.netWeekAlpha) - Math.abs(a.netWeekAlpha) ||
+        b.totalActualPoints - a.totalActualPoints ||
+        a.name.localeCompare(b.name)
+    );
+
+    return entries;
+  };
+
+  return {
+    lovers: accumulate('in'),
+    haters: accumulate('out'),
+  };
+}

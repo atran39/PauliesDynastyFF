@@ -3,6 +3,7 @@ import {
   buildChessiesAlphaPayload,
   computeChessiesSeasonReport,
   selectOptimalLineup,
+  summarizeManagerOverrideBias,
   type ChessiesMatchupInput,
   type ChessiesPlayerInput,
 } from '@/lib/chessies-alpha';
@@ -213,5 +214,91 @@ describe('computeChessiesSeasonReport & buildChessiesAlphaPayload', () => {
       isEmptySlot: true,
     });
     expect(wk.swappedOut[0].name).toBe('Tommy DeVito');
+  });
+
+  it('summarizes each manager Lover (swappedIn) and Hater (swappedOut) override frequencies and excludes empty slots', () => {
+    const matchups: ChessiesMatchupInput[] = [
+      {
+        league_id: 1,
+        season: 2026,
+        week: 1,
+        is_playoff: false,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        opponent_roster_id: 2,
+        opponent_owner: 'bob',
+        opponent_points: 20,
+        points: 18,
+        result: 'L',
+      },
+      {
+        league_id: 1,
+        season: 2026,
+        week: 2,
+        is_playoff: false,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        opponent_roster_id: 2,
+        opponent_owner: 'bob',
+        opponent_points: 20,
+        points: 22,
+        result: 'W',
+      },
+      {
+        league_id: 1,
+        season: 2026,
+        week: 3,
+        is_playoff: false,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        opponent_roster_id: 2,
+        opponent_owner: 'bob',
+        opponent_points: 20,
+        points: 0,
+        result: 'L',
+        starters: ['0'],
+      },
+    ];
+
+    const players: ChessiesPlayerInput[] = [
+      // Wk 1: started Pet WR (18 actual, 8 proj) over Benched Star (12 actual, 15 proj) => +6 alpha
+      makePlayer({ season: 2026, week: 1, sleeper_player_id: 'pet', player_name: 'Pet WR', is_starter: true, starter_slot: 'WR', projected_points: 8, actual_points: 18 }),
+      makePlayer({ season: 2026, week: 1, sleeper_player_id: 'star', player_name: 'Benched Star', is_starter: false, starter_slot: 'BN', projected_points: 15, actual_points: 12 }),
+      // Wk 2: started Pet WR again (22 actual, 9 proj) over Benched Star (10 actual, 14 proj) => +12 alpha
+      makePlayer({ season: 2026, week: 2, sleeper_player_id: 'pet', player_name: 'Pet WR', is_starter: true, starter_slot: 'WR', projected_points: 9, actual_points: 22 }),
+      makePlayer({ season: 2026, week: 2, sleeper_player_id: 'star', player_name: 'Benched Star', is_starter: false, starter_slot: 'BN', projected_points: 14, actual_points: 10 }),
+      // Wk 3: left empty slot while Other WR (11 actual, 10 proj) sat on bench => -11 alpha
+      makePlayer({ season: 2026, week: 3, sleeper_player_id: 'other', player_name: 'Other WR', is_starter: false, starter_slot: 'BN', projected_points: 10, actual_points: 11 }),
+    ];
+
+    const report = computeChessiesSeasonReport({
+      season: 2026,
+      rosterPositions: ['WR', 'BN'],
+      lastScoredWeek: 3,
+      matchups,
+      players,
+    });
+
+    const bias = summarizeManagerOverrideBias(report!.teams[0].weekly);
+    // Lovers: Pet WR (2x), Empty Slot excluded!
+    expect(bias.lovers).toHaveLength(1);
+    expect(bias.lovers[0]).toMatchObject({
+      name: 'Pet WR',
+      count: 2,
+      avgActualPoints: 20,
+      avgProjectedPoints: 8.5,
+      netWeekAlpha: 18,
+    });
+
+    // Haters: Benched Star (2x) first, then Other WR (1x)
+    expect(bias.haters.map((h) => `${h.name}:${h.count}`)).toEqual([
+      'Benched Star:2',
+      'Other WR:1',
+    ]);
+    expect(bias.haters[0].avgActualPoints).toBe(11);
+    expect(bias.haters[0].avgProjectedPoints).toBe(14.5);
   });
 });

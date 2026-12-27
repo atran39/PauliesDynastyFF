@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { usePersistedOwnerSet, usePersistedState } from '@/lib/usePersistedState';
 import {
   Bar,
@@ -24,6 +24,8 @@ import {
   ChevronUp,
   ExternalLink,
   Flame,
+  Heart,
+  HeartCrack,
   Scale,
   Sparkles,
   TrendingDown,
@@ -32,6 +34,10 @@ import {
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import { TeamLineFilterBar } from './TeamLineFilterBar';
+import {
+  summarizeManagerOverrideBias,
+  type ManagerOverrideBiasEntry,
+} from '@/lib/chessies-alpha';
 import { buildOwnerColorMap } from '@/lib/colors';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
@@ -251,6 +257,14 @@ export function ChessiesAlphaTab({
   const activeTeam = useMemo(
     () => teams.find((t) => t.owner === activeOwner) ?? null,
     [teams, activeOwner]
+  );
+
+  const overrideBias = useMemo(
+    () =>
+      activeTeam
+        ? summarizeManagerOverrideBias(activeTeam.weekly)
+        : { lovers: [], haters: [] },
+    [activeTeam]
   );
 
   const teamOwners = useMemo(() => teams.map((t) => t.owner), [teams]);
@@ -1053,6 +1067,28 @@ export function ChessiesAlphaTab({
             </ResponsiveContainer>
           </div>
 
+          {/* Manager Lover & Hater Most-Frequent Overrides */}
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <OverrideBiasCard
+              key={`lover-${activeOwner}-${seasonScope}-${weekScope}`}
+              title="Lover"
+              subtitle="Most frequently started over Sleeper's recommendation"
+              emptyText="No overrides starting a lower-projected player in this scope."
+              entries={overrideBias.lovers}
+              kind="lover"
+              showSeasonPrefix={seasonScope === 'allTime'}
+            />
+            <OverrideBiasCard
+              key={`hater-${activeOwner}-${seasonScope}-${weekScope}`}
+              title="Hater"
+              subtitle="Most frequently benched despite Sleeper's recommendation"
+              emptyText="No overrides benching a higher-projected player in this scope."
+              entries={overrideBias.haters}
+              kind="hater"
+              showSeasonPrefix={seasonScope === 'allTime'}
+            />
+          </div>
+
           {/* Weekly Detail Table */}
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -1178,6 +1214,122 @@ export function ChessiesAlphaTab({
           positive={false}
         />
       </section>
+    </div>
+  );
+}
+
+function OverrideBiasCard({
+  title,
+  subtitle,
+  emptyText,
+  entries,
+  kind,
+  showSeasonPrefix,
+}: {
+  title: string;
+  subtitle: string;
+  emptyText: string;
+  entries: ManagerOverrideBiasEntry[];
+  kind: 'lover' | 'hater';
+  showSeasonPrefix: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? entries : entries.slice(0, 5);
+  const isLover = kind === 'lover';
+
+  return (
+    <div
+      className={`rounded-xl border p-4 ${
+        isLover
+          ? 'border-emerald-200/80 bg-emerald-50/30'
+          : 'border-rose-200/80 bg-rose-50/30'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+              isLover
+                ? 'border-emerald-200 bg-emerald-100/70 text-[#146c43]'
+                : 'border-rose-200 bg-rose-100/70 text-[#a61c2b]'
+            }`}
+          >
+            {isLover ? <Heart className="h-3.5 w-3.5" /> : <HeartCrack className="h-3.5 w-3.5" />}
+          </div>
+          <div>
+            <h4 className="font-serif text-sm font-bold text-[#1c1915]">{title}</h4>
+            <p className="text-[11px] text-[#645b4e]">{subtitle}</p>
+          </div>
+        </div>
+        {entries.length > 0 ? (
+          <span className="rounded-full border border-[#dfd2b8] bg-[#fffdf9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#645b4e]">
+            {entries.length} {entries.length === 1 ? 'player' : 'players'}
+          </span>
+        ) : null}
+      </div>
+
+      {entries.length === 0 ? (
+        <p className="mt-3 text-xs text-[#787062]">{emptyText}</p>
+      ) : (
+        <div className="mt-3 space-y-2">
+          {visible.map((entry) => (
+            <div
+              key={entry.sleeperPlayerId}
+              className="rounded-lg border border-[#e6dac3] bg-[#fffdf9] px-3 py-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className={`inline-flex shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      isLover
+                        ? 'bg-emerald-100 text-[#146c43]'
+                        : 'bg-rose-100 text-[#a61c2b]'
+                    }`}
+                  >
+                    {entry.count}×
+                  </span>
+                  <PositionBadge position={entry.position} />
+                  <span className="truncate text-xs font-semibold text-[#1c1915]">
+                    {entry.name}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 text-[11px]">
+                  <span className="font-mono text-[#645b4e]">
+                    {entry.avgActualPoints.toFixed(1)}{' '}
+                    <span className="opacity-75">(p:{entry.avgProjectedPoints.toFixed(1)})</span>
+                  </span>
+                  <span
+                    title="Cumulative CHESSIE's Alpha across weeks this player was overridden"
+                    className={`font-mono font-bold ${alphaColorClass(entry.netWeekAlpha)}`}
+                  >
+                    {formatAlpha(entry.netWeekAlpha)} α
+                  </span>
+                </div>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {entry.weeks.map((wk) => (
+                  <span
+                    key={`${wk.season}-${wk.week}`}
+                    title={`${wk.season} Wk ${wk.week}: scored ${wk.actualPoints.toFixed(1)} (proj ${wk.projectedPoints.toFixed(1)}), week Alpha ${formatAlpha(wk.weekAlpha)}`}
+                    className="rounded border border-[#e8dec7] bg-[#faf5ea] px-1.5 py-0.5 font-mono text-[9.5px] text-[#5e5548]"
+                  >
+                    {showSeasonPrefix ? `'${String(wk.season).slice(-2)} W${wk.week}` : `Wk ${wk.week}`}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+          {entries.length > 5 ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="w-full rounded-lg border border-[#dfd2b8] bg-[#fffdf9] py-1 text-[11px] font-semibold text-[#645b4e] transition hover:border-[#c8b288] hover:text-[#1c1915]"
+            >
+              {expanded ? 'Show top 5' : `Show all ${entries.length} players`}
+            </button>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
