@@ -15,7 +15,7 @@ export default async function ProductionPage({
   searchParams: Promise<{ season?: string }>;
 }) {
   const params = await searchParams;
-  const { chrome, sleeperProduction, sleeperPlayerProduction } =
+  const { chrome, sleeperProduction, sleeperPlayerProduction, injuryImpact } =
     await getProductionPageData(params.season);
 
   return (
@@ -23,6 +23,7 @@ export default async function ProductionPage({
       <ProductionTab
         sleeperProduction={sleeperProduction}
         sleeperPlayerProduction={sleeperPlayerProduction}
+        injuryImpact={injuryImpact}
         owners={chrome.owners}
         selectedSeason={chrome.selectedSeason}
       />

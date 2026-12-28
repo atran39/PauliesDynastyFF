@@ -240,6 +240,67 @@ export interface SleeperPlayerProductionRow {
   max_week_points: number;
 }
 
+export type InjuryWeightMode = 'blended' | 'expected_points' | 'adp';
+
+export interface InjuryPositionBreakdown {
+  QB: number;
+  RB: number;
+  WR: number;
+  TE: number;
+}
+
+export interface PlayerInjuryImpactItem {
+  season: number;
+  sleeperPlayerId: string;
+  playerName: string;
+  position: string;
+  nflTeam: string | null;
+  owner: string;
+  teamName: string;
+  adpRank: number;
+  adpSource: 'redraft' | 'startup' | 'sleeper_adp' | 'dynasty' | 'waiver';
+  adpMultiplier: number;
+  preInjuryExpPpg: number;
+  missedGames: number;
+  missedWeeks: number[];
+  expectedPointsLost: number;
+  adpImpactScore: number;
+  blendedImpactScore: number;
+  wasStarterBeforeInjury: boolean;
+}
+
+export interface TeamInjuryImpactSummary {
+  owner: string;
+  teamName: string;
+  totalMissedGames: number;
+  playersImpacted: number;
+  expectedPointsLost: number;
+  adpImpactScore: number;
+  blendedImpactScore: number;
+  expPtsByPosition: InjuryPositionBreakdown;
+  adpByPosition: InjuryPositionBreakdown;
+  blendedByPosition: InjuryPositionBreakdown;
+  injuries: PlayerInjuryImpactItem[];
+}
+
+export interface InjuryImpactReport {
+  seasons: number[];
+  maxWeekIncluded: number;
+  teams: TeamInjuryImpactSummary[];
+  topPlayerInjuries: PlayerInjuryImpactItem[];
+  leagueAvg: {
+    missedGames: number;
+    expectedPointsLost: number;
+    adpImpactScore: number;
+    blendedImpactScore: number;
+  };
+}
+
+export interface InjuryImpactPayload {
+  regularSeason: InjuryImpactReport;
+  fullSeason: InjuryImpactReport;
+}
+
 export interface TeamPositionProductionSummary {
   roster_id: number;
   owner: string;

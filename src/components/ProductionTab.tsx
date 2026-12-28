@@ -23,6 +23,7 @@ import {
   type AnimatedBarSeriesDef,
   type AnimatedStackedBarRow,
 } from './AnimatedBarCharts';
+import { InjuryImpactSection } from './InjuryImpactSection';
 import { PositionBadge } from './PositionBadge';
 import { SortHeader, useTableSort } from './SortableTable';
 import {
@@ -35,6 +36,7 @@ import { deltaColorClass, formatDecimal, formatDelta, formatValue } from '@/lib/
 import { truncateChartLabel, useIsMobile } from '@/lib/useIsMobile';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
 import type {
+  InjuryImpactPayload,
   SleeperPlayerProductionRow,
   SleeperProductionRow,
   TeamPositionProductionSummary,
@@ -43,6 +45,7 @@ import type {
 interface ProductionTabProps {
   sleeperProduction: SleeperProductionRow[];
   sleeperPlayerProduction: SleeperPlayerProductionRow[];
+  injuryImpact?: InjuryImpactPayload;
   owners?: string[];
   colorMap?: Record<string, string>;
   selectedSeason?: number | 'all';
@@ -129,6 +132,7 @@ function renderLabeledScatterPoint(props: unknown) {
 export function ProductionTab({
   sleeperProduction,
   sleeperPlayerProduction,
+  injuryImpact,
   owners,
   colorMap: colorMapProp,
   selectedSeason,
@@ -1573,6 +1577,17 @@ export function ProductionTab({
             onSelectTeam={onSelectTeam}
           />
         </>
+      ) : null}
+
+      {/* Injury Impact Analysis (Weighted by Pre-Season ADP & Pre-Injury Expected Points) */}
+      {injuryImpact ? (
+        <InjuryImpactSection
+          injuryImpact={injuryImpact}
+          colorMap={colorMap}
+          selectedSeason={selectedSeason}
+          isMobile={isMobile}
+          onSelectTeam={onSelectTeam}
+        />
       ) : null}
     </div>
   );

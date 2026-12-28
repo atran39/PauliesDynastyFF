@@ -28,6 +28,12 @@ import {
 } from './chessies-alpha';
 import { evaluateIngestionHealth } from './health';
 import {
+  computeInjuryImpactPayload,
+  type InjuryMatchupPlayerInput,
+  type PreseasonPlayerRankInput,
+  type StartupDraftPickInput,
+} from './injury-impact';
+import {
   attachTopScoreLineups,
   buildLeagueHistoryPayload,
   type HistoryBracketInput,
@@ -49,6 +55,7 @@ import type {
   DailyAttributionRow,
   DashboardChromeData,
   IngestionRunSummary,
+  InjuryImpactPayload,
   League,
   LeagueHistoryPayload,
   PlayerTenureRow,
@@ -1049,17 +1056,42 @@ const getCachedProductionData = unstable_cache(
   async (leagueIdsKey: string): Promise<{
     sleeperProduction: SleeperProductionRow[];
     sleeperPlayerProduction: SleeperPlayerProductionRow[];
+    injuryImpact: InjuryImpactPayload;
   }> => {
     const leagueIds = leagueIdsKey
       .split(',')
       .map(Number)
       .filter((n) => Number.isFinite(n));
     if (leagueIds.length === 0) {
-      return { sleeperProduction: [], sleeperPlayerProduction: [] };
+      const emptyReport = {
+        seasons: [],
+        maxWeekIncluded: 0,
+        teams: [],
+        topPlayerInjuries: [],
+        leagueAvg: {
+          missedGames: 0,
+          expectedPointsLost: 0,
+          adpImpactScore: 0,
+          blendedImpactScore: 0,
+        },
+      };
+      return {
+        sleeperProduction: [],
+        sleeperPlayerProduction: [],
+        injuryImpact: { regularSeason: emptyReport, fullSeason: emptyReport },
+      };
     }
 
     const supabase = getSupabasePublicClient();
-    const [prodRes, playerProd] = await Promise.all([
+    const [
+      prodRes,
+      playerProd,
+      rawMatchupPlayers,
+      leaguesRes,
+      snapshotsRes,
+      draftsRes,
+      draftPicksRes,
+    ] = await Promise.all([
       supabase
         .from('sleeper_team_production')
         .select(
@@ -1082,15 +1114,178 @@ const getCachedProductionData = unstable_cache(
           .order('sleeper_player_id', { ascending: true })
           .range(from, to)
       ),
+      fetchAllRows<{
+        season: number;
+        week: number;
+        owner: string | null;
+        sleeper_player_id: string;
+        player_name: string;
+        position: string;
+        nfl_team: string | null;
+        is_starter: boolean;
+        actual_points: number | null;
+        projected_points: number | null;
+        projected_stats: Record<string, unknown> | null;
+      }>((from, to) =>
+        supabase
+          .from('sleeper_matchup_players')
+          .select(
+            'season, week, owner, sleeper_player_id, player_name, position, nfl_team, is_starter, actual_points, projected_points, projected_stats'
+          )
+          .in('league_id', leagueIds)
+          .in('position', ['QB', 'RB', 'WR', 'TE'])
+          .order('season', { ascending: true })
+          .order('week', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      supabase
+        .from('leagues')
+        .select('id, season')
+        .in('id', leagueIds),
+      supabase
+        .from('snapshots')
+        .select('id, league_id, snapshot_date')
+        .in('league_id', leagueIds)
+        .order('snapshot_date', { ascending: true })
+        .order('id', { ascending: true }),
+      supabase
+        .from('sleeper_drafts')
+        .select('draft_id, season, rounds')
+        .in('league_id', leagueIds)
+        .gte('rounds', 15),
+      supabase
+        .from('sleeper_draft_picks')
+        .select('draft_id, season, pick_no, sleeper_player_id')
+        .in('league_id', leagueIds)
+        .order('pick_no', { ascending: true }),
     ]);
 
     if (prodRes.error) throw new Error(prodRes.error.message);
+    if (leaguesRes.error) throw new Error(leaguesRes.error.message);
+    if (snapshotsRes.error) throw new Error(snapshotsRes.error.message);
+    if (draftsRes.error) throw new Error(draftsRes.error.message);
+    if (draftPicksRes.error) throw new Error(draftPicksRes.error.message);
+
     const rawTeamProd = (prodRes.data ?? []) as SleeperProductionRow[];
+
+    // Find pre-season snapshot per league (latest snapshot on/before Sep 10 of that season, else earliest)
+    const seasonByLeagueId = new Map<number, number>(
+      (leaguesRes.data ?? []).map((l) => [Number(l.id), Number(l.season)])
+    );
+    const preseasonSnapByLeague = new Map<number, { snapId: number; season: number }>();
+    for (const s of snapshotsRes.data ?? []) {
+      const lid = Number(s.league_id);
+      const season = seasonByLeagueId.get(lid);
+      if (!season) continue;
+      const cutoff = `${season}-09-10`;
+      const existing = preseasonSnapByLeague.get(lid);
+      if (!existing) {
+        preseasonSnapByLeague.set(lid, { snapId: Number(s.id), season });
+      } else if (String(s.snapshot_date) <= cutoff) {
+        preseasonSnapByLeague.set(lid, { snapId: Number(s.id), season });
+      }
+    }
+
+    const preseasonSnapIds = [...preseasonSnapByLeague.values()].map((x) => x.snapId);
+    const seasonBySnapId = new Map<number, number>(
+      [...preseasonSnapByLeague.values()].map((x) => [x.snapId, x.season])
+    );
+
+    const rawPreseasonAssets =
+      preseasonSnapIds.length > 0
+        ? await fetchAllRows<{
+            snapshot_id: number;
+            redraft_value: number | null;
+            dynasty_value: number | null;
+            overall_rank: number | null;
+            player:
+              | { sleeper_id: string | null }
+              | Array<{ sleeper_id: string | null }>
+              | null;
+          }>((from, to) =>
+            supabase
+              .from('roster_assets')
+              .select(
+                'snapshot_id, redraft_value, dynasty_value, overall_rank, player:players(sleeper_id)'
+              )
+              .in('snapshot_id', preseasonSnapIds)
+              .order('snapshot_id', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to)
+          )
+        : [];
+
+    const preseasonRanks: PreseasonPlayerRankInput[] = [];
+    for (const a of rawPreseasonAssets) {
+      const p = Array.isArray(a.player) ? a.player[0] ?? null : a.player;
+      const sid = p?.sleeper_id ? String(p.sleeper_id) : null;
+      const season = seasonBySnapId.get(Number(a.snapshot_id));
+      if (!sid || !season) continue;
+      preseasonRanks.push({
+        season,
+        sleeper_player_id: sid,
+        redraft_value: Number(a.redraft_value ?? 0),
+        dynasty_value: Number(a.dynasty_value ?? 0),
+        overall_rank: a.overall_rank != null ? Number(a.overall_rank) : null,
+      });
+    }
+
+    const startupDraftIds = new Set((draftsRes.data ?? []).map((d) => String(d.draft_id)));
+    const startupPicks: StartupDraftPickInput[] = (draftPicksRes.data ?? [])
+      .filter((dp) => startupDraftIds.has(String(dp.draft_id)) && dp.sleeper_player_id)
+      .map((dp) => ({
+        season: Number(dp.season),
+        sleeper_player_id: String(dp.sleeper_player_id),
+        pick_no: Number(dp.pick_no),
+      }));
+
+    const teamNameByOwner: Record<string, string> = {};
+    for (const r of rawTeamProd) {
+      const ownerKey = r.owner || r.team_name;
+      if (ownerKey && !teamNameByOwner[ownerKey]) {
+        teamNameByOwner[ownerKey] = r.team_name;
+      }
+    }
+
+    const matchupPlayers: InjuryMatchupPlayerInput[] = rawMatchupPlayers
+      .filter((m) => Boolean(m.owner))
+      .map((m) => {
+        const rawAdp = m.projected_stats?.adp_dd_ppr;
+        const parsedAdp =
+          typeof rawAdp === 'number'
+            ? rawAdp
+            : typeof rawAdp === 'string' && Number.isFinite(Number(rawAdp))
+              ? Number(rawAdp)
+              : null;
+        return {
+          season: Number(m.season),
+          week: Number(m.week),
+          owner: String(m.owner),
+          sleeper_player_id: String(m.sleeper_player_id),
+          player_name: m.player_name,
+          position: m.position,
+          nfl_team: m.nfl_team ?? null,
+          is_starter: Boolean(m.is_starter),
+          actual_points: Number(m.actual_points ?? 0),
+          projected_points: Number(m.projected_points ?? 0),
+          adp_dd_ppr: parsedAdp,
+        };
+      });
+
+    const injuryImpact = computeInjuryImpactPayload({
+      matchupPlayers,
+      preseasonRanks,
+      startupPicks,
+      teamNameByOwner,
+      owners: Object.keys(teamNameByOwner),
+    });
 
     if (leagueIds.length === 1) {
       return {
         sleeperProduction: rawTeamProd,
         sleeperPlayerProduction: playerProd,
+        injuryImpact,
       };
     }
 
@@ -1161,12 +1356,13 @@ const getCachedProductionData = unstable_cache(
       sleeperPlayerProduction: [...playerAgg.values()].sort(
         (a, b) => b.starter_points - a.starter_points
       ),
+      injuryImpact,
     };
   },
-  ['dashboard-production-v3'],
+  ['dashboard-production-v4'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
-    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.PRODUCTION],
+    tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.PRODUCTION],
   }
 );
 
@@ -1177,12 +1373,30 @@ export async function getProductionPageData(seasonParam?: string): Promise<{
   chrome: DashboardChromeData;
   sleeperProduction: SleeperProductionRow[];
   sleeperPlayerProduction: SleeperPlayerProductionRow[];
+  injuryImpact: InjuryImpactPayload;
 }> {
   const startedAt = performance.now();
   const chrome = await getDashboardChrome(seasonParam);
 
   if (chrome.targetLeagueIds.length === 0) {
-    return { chrome, sleeperProduction: [], sleeperPlayerProduction: [] };
+    const emptyReport = {
+      seasons: [],
+      maxWeekIncluded: 0,
+      teams: [],
+      topPlayerInjuries: [],
+      leagueAvg: {
+        missedGames: 0,
+        expectedPointsLost: 0,
+        adpImpactScore: 0,
+        blendedImpactScore: 0,
+      },
+    };
+    return {
+      chrome,
+      sleeperProduction: [],
+      sleeperPlayerProduction: [],
+      injuryImpact: { regularSeason: emptyReport, fullSeason: emptyReport },
+    };
   }
 
   try {
@@ -1194,6 +1408,7 @@ export async function getProductionPageData(seasonParam?: string): Promise<{
       chrome,
       sleeperProduction: prod.sleeperProduction,
       sleeperPlayerProduction: prod.sleeperPlayerProduction,
+      injuryImpact: prod.injuryImpact,
     };
   } catch (error) {
     metric('dashboard.page.loaded', 1, { page: 'production', outcome: 'error' });
