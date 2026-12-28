@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { resolveTrophyArtVariant } from '@/components/TrophyArt';
+import { PAULIES_AWARDS } from '@/lib/paulies-awards';
 import {
   attachTopScoreLineups,
   buildLeagueHistoryPayload,
@@ -885,6 +887,11 @@ describe('buildLeagueHistoryPayload', () => {
       expect(
         cab.trophies.some((t) => t.type === 'keeper_championship' && t.season === year)
       ).toBe(true);
+    }
+
+    // Every curated Paulie's Award resolves to a dedicated bespoke trophy illustration (not generic fallback)
+    for (const award of PAULIES_AWARDS) {
+      expect(resolveTrophyArtVariant(award)).not.toBe('generic_award');
     }
   });
 });
