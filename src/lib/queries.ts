@@ -4,8 +4,11 @@ import { metric } from '@vercel/functions';
 import {
   buildAttributionMoveDetails,
   computeShipOfTheseusReport,
-  getTopRosterMoveDays,
+  findPickAllocationSnapshotIds,
+  findSystemPickGlitchSnapshotIds,
+  type AttributionDraftInput,
   type AttributionSnapshotAssetInput,
+  type AttributionTenureInput,
   type TurnoverCheckpointAsset,
   type TurnoverPlayerMeta,
   type TurnoverSnapshotRef,
@@ -310,35 +313,66 @@ const getCachedAttributionData = unstable_cache(
     }
 
     const supabase = getSupabasePublicClient();
-    const [attributionRows, snapshotsRes, tradesRes] = await Promise.all([
-      fetchAllRows<DailyAttributionRow>((from, to) =>
+    const [attributionRows, snapshotsRes, tradesRes, rawTenures, draftsRes, draftPicksRes] =
+      await Promise.all([
+        fetchAllRows<DailyAttributionRow>((from, to) =>
+          supabase
+            .from('daily_value_attribution')
+            .select(
+              'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
+            )
+            .in('league_id', leagueIds)
+            .order('snapshot_date', { ascending: true })
+            .order('snapshot_id', { ascending: true })
+            .order('owner', { ascending: true })
+            .range(from, to)
+        ),
         supabase
-          .from('daily_value_attribution')
-          .select(
-            'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
-          )
-          .in('league_id', leagueIds)
+          .from('snapshots')
+          .select('id, league_id, snapshot_date, captured_at')
           .order('snapshot_date', { ascending: true })
-          .order('snapshot_id', { ascending: true })
-          .order('owner', { ascending: true })
-          .range(from, to)
-      ),
-      supabase
-        .from('snapshots')
-        .select('id, league_id, snapshot_date, captured_at')
-        .order('snapshot_date', { ascending: true })
-        .order('captured_at', { ascending: true })
-        .order('id', { ascending: true }),
-      supabase
-        .from('sleeper_trades')
-        .select(
-          'id, transaction_id, league_id, season, week, traded_at, trade_date, roster_ids, has_picks, sides'
-        )
-        .order('traded_at', { ascending: false }),
-    ]);
+          .order('captured_at', { ascending: true })
+          .order('id', { ascending: true }),
+        supabase
+          .from('sleeper_trades')
+          .select(
+            'id, transaction_id, league_id, season, week, traded_at, trade_date, roster_ids, has_picks, sides'
+          )
+          .order('traded_at', { ascending: false }),
+        fetchAllRows<{
+          owner: string;
+          start_snapshot_id: number;
+          end_snapshot_id: number;
+          start_value: number;
+          end_value: number;
+          player:
+            | { name: string; position: string; nfl_team: string | null }
+            | Array<{ name: string; position: string; nfl_team: string | null }>
+            | null;
+        }>((from, to) =>
+          supabase
+            .from('player_tenures')
+            .select(
+              'owner, start_snapshot_id, end_snapshot_id, start_value, end_value, player:players(name, position, nfl_team)'
+            )
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
+        supabase
+          .from('sleeper_drafts')
+          .select('draft_id, season, rounds, status, start_time')
+          .eq('status', 'complete')
+          .lte('rounds', 6),
+        supabase
+          .from('sleeper_draft_picks')
+          .select('draft_id, owner, round, draft_slot, player_name, position')
+          .order('pick_no', { ascending: true }),
+      ]);
 
     if (snapshotsRes.error) throw new Error(snapshotsRes.error.message);
     if (tradesRes.error) throw new Error(tradesRes.error.message);
+    if (draftsRes.error) throw new Error(draftsRes.error.message);
+    if (draftPicksRes.error) throw new Error(draftPicksRes.error.message);
 
     // Build latest snapshot per date to match ingest.ts's exact prior-day snapshot lookup
     const latestSnapByDate = new Map<string, { id: number; snapshot_date: string }>();
@@ -352,15 +386,19 @@ const getCachedAttributionData = unstable_cache(
       a.snapshot_date.localeCompare(b.snapshot_date)
     );
 
-    const uniqueOwners = Array.from(new Set(attributionRows.map((r) => r.owner)));
-    const topMoveDays: DailyAttributionRow[] = [];
-    for (const owner of uniqueOwners) {
-      topMoveDays.push(...getTopRosterMoveDays(attributionRows, owner, 6));
-    }
+    const glitchIds = findSystemPickGlitchSnapshotIds(attributionRows);
+    const pickAllocationSnapshotIds = findPickAllocationSnapshotIds(attributionRows);
+
+    // Build move details for every real non-zero move day so any season/window filter has full breakdowns
+    const allRealMoveDays = attributionRows.filter(
+      (r) =>
+        !glitchIds.has(r.snapshot_id) &&
+        (r.additions_value !== 0 || r.departures_value !== 0 || r.net_roster_change !== 0)
+    );
 
     const prevSnapshotByCurrId = new Map<number, { id: number; snapshot_date: string }>();
     const neededSnapIds = new Set<number>();
-    for (const day of topMoveDays) {
+    for (const day of allRealMoveDays) {
       neededSnapIds.add(day.snapshot_id);
       let prev: { id: number; snapshot_date: string } | null = null;
       for (const ds of orderedDateSnaps) {
@@ -418,18 +456,57 @@ const getCachedAttributionData = unstable_cache(
       });
     }
 
+    const tenures: AttributionTenureInput[] = rawTenures.map((t) => {
+      const p = Array.isArray(t.player) ? t.player[0] ?? null : t.player;
+      return {
+        owner: t.owner,
+        start_snapshot_id: Number(t.start_snapshot_id),
+        end_snapshot_id: Number(t.end_snapshot_id),
+        start_value: Number(t.start_value ?? 0),
+        end_value: Number(t.end_value ?? 0),
+        name: p?.name ?? 'Unknown Player',
+        position: p?.position ?? '—',
+        nfl_team: p?.nfl_team ?? null,
+      };
+    });
+
+    const picksByDraftId = new Map<string, AttributionDraftInput['picks']>();
+    for (const dp of draftPicksRes.data ?? []) {
+      const did = String(dp.draft_id);
+      const list = picksByDraftId.get(did) ?? [];
+      list.push({
+        owner: String(dp.owner ?? ''),
+        round: Number(dp.round ?? 0),
+        draft_slot: Number(dp.draft_slot ?? 0),
+        player_name: String(dp.player_name ?? ''),
+        position: String(dp.position ?? '—'),
+      });
+      picksByDraftId.set(did, list);
+    }
+
+    const drafts: AttributionDraftInput[] = (draftsRes.data ?? []).map((d) => ({
+      draft_id: String(d.draft_id),
+      season: Number(d.season ?? 0),
+      rounds: Number(d.rounds ?? 0),
+      start_date: d.start_time ? String(d.start_time).slice(0, 10) : null,
+      picks: picksByDraftId.get(String(d.draft_id)) ?? [],
+    }));
+
     const moveDetails = buildAttributionMoveDetails({
-      moveDays: topMoveDays,
+      moveDays: allRealMoveDays,
       prevSnapshotByCurrId,
       snapshotAssets,
       trades: ((tradesRes.data ?? []) as SleeperTradeRecord[]).filter(
         (t) => !isExcludedTradeTransactionId(t.transaction_id)
       ),
+      tenures,
+      drafts,
+      pickAllocationSnapshotIds,
     });
 
     return { attributionRows, moveDetails };
   },
-  ['dashboard-attribution-rows-v4'],
+  ['dashboard-attribution-rows-v5'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.ATTRIBUTION],

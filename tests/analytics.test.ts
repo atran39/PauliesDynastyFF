@@ -906,4 +906,177 @@ describe('buildAttributionMoveDetails', () => {
     expect(details['bob:4'].added.map((a) => a.name)).toEqual(['Ashton Jeanty']);
     expect(details['bob:4'].departed.map((a) => a.name)).toEqual(['2026 1st']);
   });
+
+  it('reconstructs trades, rookie drafts, and pick allocations even when roster_assets is compacted and skips pick-feed glitches', () => {
+    const owners = Array.from({ length: 12 }, (_, i) => `team${i + 1}`);
+    const glitchRows: DailyAttributionRow[] = [
+      // Mass pick-feed drop on Jan 12 + restore on Jan 19 (must be filtered out of top move days)
+      ...owners.map((o) => ({
+        league_id: 2,
+        snapshot_id: 113,
+        snapshot_date: '2026-01-12',
+        owner: o,
+        retained_asset_repricing: 0,
+        additions_value: 0,
+        departures_value: -6500,
+        net_roster_change: -6500,
+        reported_value_change: -6500,
+      })),
+      ...owners.map((o) => ({
+        league_id: 2,
+        snapshot_id: 114,
+        snapshot_date: '2026-01-19',
+        owner: o,
+        retained_asset_repricing: 0,
+        additions_value: 6500,
+        departures_value: 0,
+        net_roster_change: 6500,
+        reported_value_change: 6500,
+      })),
+      // Real trade day on May 11 (compacted: no roster_assets rows!)
+      {
+        league_id: 2,
+        snapshot_id: 131,
+        snapshot_date: '2026-05-11',
+        owner: 'team1',
+        retained_asset_repricing: 40,
+        additions_value: 5935,
+        departures_value: -7040,
+        net_roster_change: -1105,
+        reported_value_change: -1065,
+      },
+      // Real rookie draft day on Jun 1 (compacted curr snapshot)
+      {
+        league_id: 2,
+        snapshot_id: 134,
+        snapshot_date: '2026-06-01',
+        owner: 'team1',
+        retained_asset_repricing: 0,
+        additions_value: 2574,
+        departures_value: -3100,
+        net_roster_change: -526,
+        reported_value_change: -526,
+      },
+    ];
+
+    const topForTeam1 = getTopRosterMoveDays(glitchRows, 'team1', 6);
+    expect(topForTeam1.map((r) => r.snapshot_id)).toEqual([131, 134]);
+
+    const details = buildAttributionMoveDetails({
+      moveDays: topForTeam1,
+      prevSnapshotByCurrId: new Map([
+        [131, { id: 130, snapshot_date: '2026-05-04' }],
+        [134, { id: 133, snapshot_date: '2026-05-25' }],
+      ]),
+      snapshotAssets: [
+        // Only prevSnapshot 133 has roster_assets (snap 134 & 131 are compacted!)
+        {
+          snapshot_id: 133,
+          owner: 'team1',
+          player_id: 99,
+          occurrence: 1,
+          dynasty_value: 3100,
+          name: '2026 Pick 1.08',
+          position: 'PICK',
+          nfl_team: null,
+        },
+      ],
+      trades: [
+        {
+          id: 10,
+          transaction_id: 'tx_trade_compacted',
+          league_id: 2,
+          season: 2026,
+          week: 1,
+          traded_at: '2026-05-10T18:00:00Z',
+          trade_date: '2026-05-10',
+          roster_ids: [1, 2],
+          has_picks: true,
+          sides: [
+            {
+              roster_id: 1,
+              owner: 'team1',
+              team_name: 'Team 1',
+              acquired: [
+                { kind: 'player', name: 'Travis Hunter', position: 'WR', valueAtTrade: 1987, valueNow: 1987, delta: 0 },
+                { kind: 'pick', name: '2027 1st', position: 'PICK', originalOwner: 'team3', valueAtTrade: 3948, valueNow: 3948, delta: 0 },
+              ],
+              sent: [
+                { kind: 'pick', name: '2026 1.01 (Jeremiyah Love)', position: 'RB', originalOwner: 'team1', valueAtTrade: 7040, valueNow: 7040, delta: 0 },
+              ],
+              acquiredAtTrade: 5935,
+              sentAtTrade: 7040,
+              acquiredNow: 5935,
+              sentNow: 7040,
+              netAtTrade: -1105,
+              netNow: -1105,
+              sellAlpha: 0,
+              buyAlpha: 0,
+              netAlpha: 0,
+            },
+            {
+              roster_id: 2,
+              owner: 'team2',
+              team_name: 'Team 2',
+              acquired: [
+                { kind: 'pick', name: '2026 1.01 (Jeremiyah Love)', position: 'RB', originalOwner: 'team1', valueAtTrade: 7040, valueNow: 7040, delta: 0 },
+              ],
+              sent: [
+                { kind: 'player', name: 'Travis Hunter', position: 'WR', valueAtTrade: 1987, valueNow: 1987, delta: 0 },
+                { kind: 'pick', name: '2027 1st', position: 'PICK', originalOwner: 'team3', valueAtTrade: 3948, valueNow: 3948, delta: 0 },
+              ],
+              acquiredAtTrade: 7040,
+              sentAtTrade: 5935,
+              acquiredNow: 7040,
+              sentNow: 5935,
+              netAtTrade: 1105,
+              netNow: 1105,
+              sellAlpha: 0,
+              buyAlpha: 0,
+              netAlpha: 0,
+            },
+          ],
+        },
+      ],
+      tenures: [
+        {
+          owner: 'team1',
+          start_snapshot_id: 134,
+          end_snapshot_id: 289,
+          start_value: 2574,
+          end_value: 1992,
+          name: 'Ty Simpson',
+          position: 'QB',
+          nfl_team: 'NFL',
+        },
+      ],
+      drafts: [
+        {
+          draft_id: 'd2026',
+          season: 2026,
+          rounds: 4,
+          start_date: '2026-05-25',
+          picks: [
+            { owner: 'team1', round: 1, draft_slot: 8, player_name: 'Ty Simpson', position: 'QB' },
+          ],
+        },
+      ],
+    });
+
+    // Trade day reconstructed from sleeper_trades with structured players + picks
+    expect(details['team1:131'].kind).toBe('trade');
+    expect(details['team1:131'].matchedTrades[0].receivedAssets?.map((a) => a.name)).toEqual([
+      '2027 1st (via @team3)',
+      'Travis Hunter',
+    ]);
+    expect(details['team1:131'].matchedTrades[0].sentAssets?.[0].isPick).toBe(true);
+    expect(details['team1:131'].matchedTrades[0].sentAssets?.[0].position).toBe('PICK');
+
+    // Rookie draft reconstructed from player_tenures + sleeper_draft_picks + pre-draft pick value
+    expect(details['team1:134'].kind).toBe('rookie_draft');
+    expect(details['team1:134'].added[0].name).toBe('Ty Simpson');
+    expect(details['team1:134'].added[0].note).toBe('Drafted 1.08');
+    expect(details['team1:134'].departed[0].name).toBe('2026 Pick 1.08');
+    expect(details['team1:134'].departed[0].value).toBe(3100);
+  });
 });

@@ -146,6 +146,8 @@ export interface AttributionMoveAsset {
   position: string;
   nflTeam: string | null;
   value: number;
+  isPick?: boolean;
+  note?: string | null;
 }
 
 export interface AttributionMatchedTrade {
@@ -154,6 +156,8 @@ export interface AttributionMatchedTrade {
   partners: string[];
   received: string[];
   sent: string[];
+  receivedAssets?: AttributionMoveAsset[];
+  sentAssets?: AttributionMoveAsset[];
 }
 
 export interface AttributionMoveDayDetail {
@@ -161,7 +165,14 @@ export interface AttributionMoveDayDetail {
   snapshotDate: string;
   prevSnapshotDate: string | null;
   owner: string;
-  kind: 'trade' | 'rookie_draft' | 'waiver_add' | 'drop' | 'roster_move';
+  kind:
+    | 'trade'
+    | 'rookie_draft'
+    | 'pick_allocation'
+    | 'waiver_add'
+    | 'drop'
+    | 'roster_move';
+  summaryNote?: string | null;
   added: AttributionMoveAsset[];
   departed: AttributionMoveAsset[];
   matchedTrades: AttributionMatchedTrade[];

@@ -329,18 +329,125 @@ export function classifyAttributionArchetype(
 }
 
 /**
+ * Identify league-wide FantasyCalc pick-feed drop/restore glitch snapshot IDs
+ * (where >= 10 teams simultaneously lose all upcoming picks and regain them
+ * within 14 days with zero opposite-side movement). Standalone league-wide
+ * annual pick grants (with no preceding drop glitch) are NOT marked as glitches.
+ */
+export function findSystemPickGlitchSnapshotIds(
+  rows: DailyAttributionRow[]
+): Set<number> {
+  const bySnap = new Map<
+    number,
+    {
+      snapshotId: number;
+      date: string;
+      onlyAddTeams: number;
+      onlyDepTeams: number;
+      sumAdd: number;
+      sumDep: number;
+    }
+  >();
+
+  for (const r of rows) {
+    let entry = bySnap.get(r.snapshot_id);
+    if (!entry) {
+      entry = {
+        snapshotId: r.snapshot_id,
+        date: r.snapshot_date,
+        onlyAddTeams: 0,
+        onlyDepTeams: 0,
+        sumAdd: 0,
+        sumDep: 0,
+      };
+      bySnap.set(r.snapshot_id, entry);
+    }
+    if (r.additions_value > 0 && r.departures_value === 0) entry.onlyAddTeams += 1;
+    if (r.departures_value < 0 && r.additions_value === 0) entry.onlyDepTeams += 1;
+    entry.sumAdd += r.additions_value;
+    entry.sumDep += r.departures_value;
+  }
+
+  const ordered = [...bySnap.values()].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.snapshotId - b.snapshotId
+  );
+
+  const glitchIds = new Set<number>();
+  let pendingDropDateMs: number | null = null;
+
+  for (const s of ordered) {
+    const ms = Date.parse(`${s.date}T00:00:00Z`);
+    const isMassPickDrop = s.onlyDepTeams >= 10 && s.sumAdd === 0 && s.sumDep <= -30000;
+    const isMassPickAdd = s.onlyAddTeams >= 10 && s.sumDep === 0 && s.sumAdd >= 30000;
+
+    if (isMassPickDrop) {
+      glitchIds.add(s.snapshotId);
+      pendingDropDateMs = ms;
+    } else if (
+      isMassPickAdd &&
+      pendingDropDateMs !== null &&
+      ms - pendingDropDateMs <= 14 * 86_400_000
+    ) {
+      glitchIds.add(s.snapshotId);
+      pendingDropDateMs = null;
+    } else if (pendingDropDateMs !== null && ms - pendingDropDateMs > 14 * 86_400_000) {
+      pendingDropDateMs = null;
+    }
+  }
+
+  return glitchIds;
+}
+
+/**
+ * Identify standalone league-wide annual future pick allocation snapshot IDs
+ * (where >= 10 teams simultaneously receive new future draft picks without a
+ * preceding pick-feed drop glitch).
+ */
+export function findPickAllocationSnapshotIds(
+  rows: DailyAttributionRow[]
+): Set<number> {
+  const glitchIds = findSystemPickGlitchSnapshotIds(rows);
+  const bySnap = new Map<
+    number,
+    { onlyAddTeams: number; sumAdd: number; sumDep: number }
+  >();
+
+  for (const r of rows) {
+    if (glitchIds.has(r.snapshot_id)) continue;
+    let entry = bySnap.get(r.snapshot_id);
+    if (!entry) {
+      entry = { onlyAddTeams: 0, sumAdd: 0, sumDep: 0 };
+      bySnap.set(r.snapshot_id, entry);
+    }
+    if (r.additions_value > 0 && r.departures_value === 0) entry.onlyAddTeams += 1;
+    entry.sumAdd += r.additions_value;
+    entry.sumDep += r.departures_value;
+  }
+
+  const allocIds = new Set<number>();
+  for (const [snapId, s] of bySnap.entries()) {
+    if (s.onlyAddTeams >= 10 && s.sumDep === 0 && s.sumAdd >= 30000) {
+      allocIds.add(snapId);
+    }
+  }
+  return allocIds;
+}
+
+/**
  * Return the largest single-day roster move events (by absolute net roster change)
- * for a given owner, filtering out quiet days with no roster changes.
+ * for a given owner, filtering out quiet days and league-wide pick-feed glitches.
  */
 export function getTopRosterMoveDays(
   rows: DailyAttributionRow[],
   owner: string,
   limit = 6
 ): DailyAttributionRow[] {
+  const glitchIds = findSystemPickGlitchSnapshotIds(rows);
   return rows
     .filter(
       (r) =>
         r.owner === owner &&
+        !glitchIds.has(r.snapshot_id) &&
         (r.additions_value !== 0 || r.departures_value !== 0 || r.net_roster_change !== 0)
     )
     .sort((a, b) => Math.abs(b.net_roster_change) - Math.abs(a.net_roster_change))
@@ -358,22 +465,69 @@ export interface AttributionSnapshotAssetInput {
   nfl_team: string | null;
 }
 
+export interface AttributionTenureInput {
+  owner: string;
+  start_snapshot_id: number;
+  end_snapshot_id: number;
+  start_value: number;
+  end_value: number;
+  name: string;
+  position: string;
+  nfl_team: string | null;
+}
+
+export interface AttributionDraftInput {
+  draft_id: string;
+  season: number;
+  rounds: number;
+  start_date: string | null;
+  picks: Array<{
+    owner: string;
+    round: number;
+    draft_slot: number;
+    player_name: string;
+    position: string;
+  }>;
+}
+
 function normalizeAssetName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function formatTradeAssetLabel(asset: SleeperTradeRecord['sides'][number]['acquired'][number], owner: string): string {
+  if (asset.kind === 'pick' && asset.originalOwner && asset.originalOwner.toLowerCase() !== owner.toLowerCase()) {
+    // Only append "(via @...)" if the pick name doesn't already mention the owner or resolved player
+    if (!asset.name.includes('(')) {
+      return `${asset.name} (via @${asset.originalOwner})`;
+    }
+  }
+  return asset.name;
+}
+
 /**
- * Diff snapshot asset lists for each top move day and correlate with Sleeper trade
- * records so the Attribution tab can explain the exact trades, draft picks, and
- * waiver moves behind every big single-day move swing.
+ * Diff snapshot asset lists (and fall back cleanly to `player_tenures`,
+ * `sleeper_trades`, and `sleeper_draft_picks` when older snapshots were compacted)
+ * so the Attribution tab explains the exact players and draft picks behind every
+ * big single-day move swing.
  */
 export function buildAttributionMoveDetails(params: {
   moveDays: DailyAttributionRow[];
   prevSnapshotByCurrId: Map<number, { id: number; snapshot_date: string }>;
   snapshotAssets: AttributionSnapshotAssetInput[];
   trades: SleeperTradeRecord[];
+  tenures?: AttributionTenureInput[];
+  drafts?: AttributionDraftInput[];
+  pickAllocationSnapshotIds?: Set<number>;
 }): Record<string, AttributionMoveDayDetail> {
-  const { moveDays, prevSnapshotByCurrId, snapshotAssets, trades } = params;
+  const {
+    moveDays,
+    prevSnapshotByCurrId,
+    snapshotAssets,
+    trades,
+    tenures = [],
+    drafts = [],
+    pickAllocationSnapshotIds = new Set<number>(),
+  } = params;
 
   // Index assets by `${snapshot_id}:${owner}` -> Map<`${player_id}#${occurrence}`, AttributionMoveAsset>
   const assetsBySnapOwner = new Map<string, Map<string, AttributionMoveAsset>>();
@@ -384,12 +538,42 @@ export function buildAttributionMoveDetails(params: {
       map = new Map<string, AttributionMoveAsset>();
       assetsBySnapOwner.set(bucketKey, map);
     }
+    const pos = a.position || '—';
     map.set(`${a.player_id}#${a.occurrence}`, {
       name: a.name,
-      position: a.position || '—',
+      position: pos,
       nflTeam: a.nfl_team ?? null,
       value: Math.round(Number(a.dynasty_value ?? 0)),
+      isPick: pos.toUpperCase() === 'PICK',
     });
+  }
+
+  // Index player tenures by start_snapshot_id and end_snapshot_id for compacted snapshots
+  const tenureStartsByKey = new Map<string, AttributionMoveAsset[]>();
+  const tenureEndsByKey = new Map<string, AttributionMoveAsset[]>();
+  for (const t of tenures) {
+    const startKey = `${t.start_snapshot_id}:${t.owner}`;
+    const startList = tenureStartsByKey.get(startKey) ?? [];
+    const pos = t.position || '—';
+    startList.push({
+      name: t.name,
+      position: pos,
+      nflTeam: t.nfl_team ?? null,
+      value: Math.round(Number(t.start_value ?? 0)),
+      isPick: pos.toUpperCase() === 'PICK',
+    });
+    tenureStartsByKey.set(startKey, startList);
+
+    const endKey = `${t.end_snapshot_id}:${t.owner}`;
+    const endList = tenureEndsByKey.get(endKey) ?? [];
+    endList.push({
+      name: t.name,
+      position: pos,
+      nflTeam: t.nfl_team ?? null,
+      value: Math.round(Number(t.end_value ?? 0)),
+      isPick: pos.toUpperCase() === 'PICK',
+    });
+    tenureEndsByKey.set(endKey, endList);
   }
 
   const result: Record<string, AttributionMoveDayDetail> = {};
@@ -399,13 +583,15 @@ export function buildAttributionMoveDetails(params: {
     if (result[key]) continue;
 
     const prevSnap = prevSnapshotByCurrId.get(day.snapshot_id) ?? null;
+    const prevDate = prevSnap?.snapshot_date ?? null;
     const currAssets = assetsBySnapOwner.get(`${day.snapshot_id}:${day.owner}`);
     const prevAssets = prevSnap
       ? assetsBySnapOwner.get(`${prevSnap.id}:${day.owner}`)
       : undefined;
 
-    const added: AttributionMoveAsset[] = [];
-    const departed: AttributionMoveAsset[] = [];
+    // 1. Reconstruct raw roster added/departed from snapshot diff (preferred) or player_tenures fallback
+    let added: AttributionMoveAsset[] = [];
+    let departed: AttributionMoveAsset[] = [];
 
     if (currAssets && prevAssets) {
       for (const [assetKey, asset] of currAssets.entries()) {
@@ -418,6 +604,11 @@ export function buildAttributionMoveDetails(params: {
           departed.push(asset);
         }
       }
+    } else {
+      added = [...(tenureStartsByKey.get(`${day.snapshot_id}:${day.owner}`) ?? [])];
+      if (prevSnap) {
+        departed = [...(tenureEndsByKey.get(`${prevSnap.id}:${day.owner}`) ?? [])];
+      }
     }
 
     added.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
@@ -426,9 +617,8 @@ export function buildAttributionMoveDetails(params: {
     const addedNames = new Set(added.map((a) => normalizeAssetName(a.name)));
     const departedNames = new Set(departed.map((a) => normalizeAssetName(a.name)));
 
-    // Match Sleeper trades involving this owner in the snapshot capture window
+    // 2. Match Sleeper trades involving this owner in the snapshot capture window
     const matchedTrades: AttributionMatchedTrade[] = [];
-    const prevDate = prevSnap?.snapshot_date ?? null;
     for (const tr of trades) {
       const ownerSide = tr.sides.find((s) => s.owner === day.owner);
       if (!ownerSide) continue;
@@ -442,12 +632,32 @@ export function buildAttributionMoveDetails(params: {
 
       if (!strictlyInWindow && !onBoundaryDate) continue;
 
-      const receivedNames = ownerSide.acquired.map((a) => a.name);
-      const sentNames = ownerSide.sent.map((a) => a.name);
+      const receivedAssets: AttributionMoveAsset[] = ownerSide.acquired
+        .map((a) => ({
+          name: formatTradeAssetLabel(a, day.owner),
+          position: a.kind === 'pick' ? 'PICK' : a.position || '—',
+          nflTeam: null,
+          value: Math.round(Number(a.valueAtTrade ?? 0)),
+          isPick: a.kind === 'pick',
+        }))
+        .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+
+      const sentAssets: AttributionMoveAsset[] = ownerSide.sent
+        .map((a) => ({
+          name: formatTradeAssetLabel(a, day.owner),
+          position: a.kind === 'pick' ? 'PICK' : a.position || '—',
+          nflTeam: null,
+          value: Math.round(Number(a.valueAtTrade ?? 0)),
+          isPick: a.kind === 'pick',
+        }))
+        .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+
+      const receivedNames = receivedAssets.map((a) => a.name);
+      const sentNames = sentAssets.map((a) => a.name);
 
       const hasAssetOverlap =
-        receivedNames.some((n) => addedNames.has(normalizeAssetName(n))) ||
-        sentNames.some((n) => departedNames.has(normalizeAssetName(n)));
+        ownerSide.acquired.some((a) => addedNames.has(normalizeAssetName(a.name))) ||
+        ownerSide.sent.some((a) => departedNames.has(normalizeAssetName(a.name)));
 
       // Boundary-date trades (e.g., trade happened after previous day's 07:00 UTC capture)
       // require asset overlap so they aren't attributed to an adjacent non-trade waiver day
@@ -461,16 +671,126 @@ export function buildAttributionMoveDetails(params: {
           .map((s) => s.owner),
         received: receivedNames,
         sent: sentNames,
+        receivedAssets,
+        sentAssets,
       });
     }
 
-    const hasDepartedPick = departed.some((a) => a.position.toUpperCase() === 'PICK');
-    const hasAddedPlayer = added.some((a) => a.position.toUpperCase() !== 'PICK');
+    // Ensure trade picks & players are represented in `added`/`departed` even when roster_assets was compacted
+    if (matchedTrades.length > 0) {
+      for (const mt of matchedTrades) {
+        for (const ra of mt.receivedAssets ?? []) {
+          const norm = normalizeAssetName(ra.name);
+          if (!addedNames.has(norm)) {
+            added.push(ra);
+            addedNames.add(norm);
+          }
+        }
+        for (const sa of mt.sentAssets ?? []) {
+          const norm = normalizeAssetName(sa.name);
+          if (!departedNames.has(norm)) {
+            departed.push(sa);
+            departedNames.add(norm);
+          }
+        }
+      }
+      added.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+      departed.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+    }
 
-    const kind: AttributionMoveDayDetail['kind'] =
-      matchedTrades.length > 0
+    // 3. Detect & enrich Rookie Draft days (attach pick slots to drafted rookies & list spent picks)
+    let matchedDraft: AttributionDraftInput | null = null;
+    if (day.additions_value > 0 && day.departures_value < 0 && drafts.length > 0) {
+      const snapMs = Date.parse(`${day.snapshot_date}T00:00:00Z`);
+      const prevMs = prevDate ? Date.parse(`${prevDate}T00:00:00Z`) : snapMs - 14 * 86_400_000;
+      matchedDraft =
+        drafts.find((d) => {
+          if (!d.start_date || d.rounds > 6) return false;
+          const dMs = Date.parse(`${d.start_date}T00:00:00Z`);
+          return dMs >= prevMs - 7 * 86_400_000 && dMs <= snapMs;
+        }) ?? null;
+    }
+
+    let summaryNote: string | null = null;
+    const isPickAllocation =
+      pickAllocationSnapshotIds.has(day.snapshot_id) &&
+      matchedTrades.length === 0 &&
+      day.additions_value > 0 &&
+      day.departures_value === 0;
+
+    if (isPickAllocation) {
+      summaryNote = 'League-wide annual future rookie draft picks issued to every roster';
+      if (added.length === 0) {
+        const nextPickYear = Number(day.snapshot_date.slice(0, 4)) + 3;
+        added.push({
+          name: `${nextPickYear} Rookie Picks (1st–4th Rd)`,
+          position: 'PICK',
+          nflTeam: null,
+          value: Math.round(day.additions_value),
+          isPick: true,
+          note: 'Annual league pick grant',
+        });
+      }
+    } else if (matchedDraft) {
+      const ownerPicks = matchedDraft.picks.filter(
+        (p) => p.owner.toLowerCase() === day.owner.toLowerCase()
+      );
+      if (ownerPicks.length > 0) {
+        summaryNote = `${matchedDraft.season} Rookie Draft (${ownerPicks.length} pick${
+          ownerPicks.length === 1 ? '' : 's'
+        } made)`;
+        // Annotate drafted players in `added` with their exact draft slot (e.g. "Drafted 1.08")
+        const slotByNormName = new Map<string, string>();
+        for (const p of ownerPicks) {
+          const slot = `${p.round}.${String(p.draft_slot).padStart(2, '0')}`;
+          slotByNormName.set(normalizeAssetName(p.player_name), slot);
+        }
+        added = added.map((a) => {
+          const slot = slotByNormName.get(normalizeAssetName(a.name));
+          return slot ? { ...a, note: `Drafted ${slot}` } : a;
+        });
+
+        // If departed picks weren't captured due to compacted snapshot, reconstruct spent draft picks
+        const hasDepartedPicks = departed.some((d) => d.isPick || d.position.toUpperCase() === 'PICK');
+        if (!hasDepartedPicks) {
+          const prevPickLookup = new Map<string, number>();
+          if (prevAssets) {
+            for (const pa of prevAssets.values()) {
+              if (pa.isPick || pa.position.toUpperCase() === 'PICK') {
+                prevPickLookup.set(normalizeAssetName(pa.name), pa.value);
+              }
+            }
+          }
+          for (const p of ownerPicks) {
+            const slot = `${p.round}.${String(p.draft_slot).padStart(2, '0')}`;
+            const pickLabel = `${matchedDraft.season} Pick ${slot}`;
+            const val = prevPickLookup.get(normalizeAssetName(pickLabel)) ?? 0;
+            departed.push({
+              name: pickLabel,
+              position: 'PICK',
+              nflTeam: null,
+              value: val,
+              isPick: true,
+              note: `Used on ${p.player_name}`,
+            });
+          }
+          departed.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+        }
+      }
+    }
+
+    const hasDepartedPick = departed.some(
+      (a) => a.isPick || a.position.toUpperCase() === 'PICK'
+    );
+    const hasAddedPlayer = added.some(
+      (a) => !a.isPick && a.position.toUpperCase() !== 'PICK'
+    );
+
+    const kind: AttributionMoveDayDetail['kind'] = isPickAllocation
+      ? 'pick_allocation'
+      : matchedTrades.length > 0
         ? 'trade'
-        : hasDepartedPick && hasAddedPlayer
+        : matchedDraft !== null || (hasDepartedPick && hasAddedPlayer)
           ? 'rookie_draft'
           : added.length > 0 && departed.length === 0
             ? 'waiver_add'
@@ -484,6 +804,7 @@ export function buildAttributionMoveDetails(params: {
       prevSnapshotDate: prevDate,
       owner: day.owner,
       kind,
+      summaryNote,
       added,
       departed,
       matchedTrades,
