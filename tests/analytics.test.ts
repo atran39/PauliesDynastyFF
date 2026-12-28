@@ -1078,5 +1078,65 @@ describe('buildAttributionMoveDetails', () => {
     expect(details['team1:134'].added[0].note).toBe('Drafted 1.08');
     expect(details['team1:134'].departed[0].name).toBe('2026 Pick 1.08');
     expect(details['team1:134'].departed[0].value).toBe(3100);
+
+    // Compacted waiver add/drop day with 24h Sleeper->FantasyCalc lag (Nov 11 waiver -> Nov 12 snap)
+    const waiverDetails = buildAttributionMoveDetails({
+      moveDays: [
+        {
+          league_id: 2,
+          snapshot_id: 249,
+          snapshot_date: '2026-11-12',
+          owner: 'dvdtequa',
+          retained_asset_repricing: 242,
+          additions_value: 678,
+          departures_value: -113,
+          net_roster_change: 565,
+          reported_value_change: 807,
+        },
+      ],
+      prevSnapshotByCurrId: new Map([[249, { id: 248, snapshot_date: '2026-11-11' }]]),
+      snapshotAssets: [],
+      trades: [],
+      tenures: [
+        {
+          owner: 'dvdtequa',
+          start_snapshot_id: 1,
+          end_snapshot_id: 248,
+          start_value: 973,
+          end_value: 0,
+          name: 'Ben Sinnott',
+          position: 'TE',
+          nfl_team: 'WAS',
+        },
+      ],
+      waiverTransactions: [
+        {
+          transaction_id: 'w1',
+          type: 'waiver',
+          tx_date: '2026-11-11',
+          owner: 'dvdtequa',
+          added: [{ name: 'Reggie Virgil', position: 'WR', nflTeam: 'ARI' }],
+          dropped: [{ name: 'Ben Sinnott', position: 'TE', nflTeam: 'WAS' }],
+        },
+        {
+          transaction_id: 'w2',
+          type: 'waiver',
+          tx_date: '2026-11-11',
+          owner: 'dvdtequa',
+          added: [{ name: 'Lan Larison', position: 'RB', nflTeam: 'NE' }],
+          dropped: [{ name: 'Riley Leonard', position: 'QB', nflTeam: 'IND' }],
+        },
+      ],
+    });
+
+    expect(waiverDetails['dvdtequa:249'].kind).toBe('roster_move');
+    expect(waiverDetails['dvdtequa:249'].added.map((a) => a.name)).toEqual([
+      'Lan Larison',
+      'Reggie Virgil',
+    ]);
+    expect(waiverDetails['dvdtequa:249'].departed.map((a) => a.name)).toEqual([
+      'Ben Sinnott',
+      'Riley Leonard',
+    ]);
   });
 });

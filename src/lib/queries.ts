@@ -7,6 +7,7 @@ import {
   findPickAllocationSnapshotIds,
   findSystemPickGlitchSnapshotIds,
   type AttributionDraftInput,
+  type AttributionSleeperTxInput,
   type AttributionSnapshotAssetInput,
   type AttributionTenureInput,
   type TurnoverCheckpointAsset,
@@ -313,66 +314,109 @@ const getCachedAttributionData = unstable_cache(
     }
 
     const supabase = getSupabasePublicClient();
-    const [attributionRows, snapshotsRes, tradesRes, rawTenures, draftsRes, draftPicksRes] =
-      await Promise.all([
-        fetchAllRows<DailyAttributionRow>((from, to) =>
-          supabase
-            .from('daily_value_attribution')
-            .select(
-              'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
-            )
-            .in('league_id', leagueIds)
-            .order('snapshot_date', { ascending: true })
-            .order('snapshot_id', { ascending: true })
-            .order('owner', { ascending: true })
-            .range(from, to)
-        ),
+    const [
+      attributionRows,
+      snapshotsRes,
+      tradesRes,
+      rawTenures,
+      draftsRes,
+      draftPicksRes,
+      waiverTxsRes,
+      managersRes,
+      playersRes,
+    ] = await Promise.all([
+      fetchAllRows<DailyAttributionRow>((from, to) =>
         supabase
-          .from('snapshots')
-          .select('id, league_id, snapshot_date, captured_at')
-          .order('snapshot_date', { ascending: true })
-          .order('captured_at', { ascending: true })
-          .order('id', { ascending: true }),
-        supabase
-          .from('sleeper_trades')
+          .from('daily_value_attribution')
           .select(
-            'id, transaction_id, league_id, season, week, traded_at, trade_date, roster_ids, has_picks, sides'
+            'league_id, snapshot_id, snapshot_date, owner, retained_asset_repricing, additions_value, departures_value, net_roster_change, reported_value_change'
           )
-          .order('traded_at', { ascending: false }),
-        fetchAllRows<{
-          owner: string;
-          start_snapshot_id: number;
-          end_snapshot_id: number;
-          start_value: number;
-          end_value: number;
-          player:
-            | { name: string; position: string; nfl_team: string | null }
-            | Array<{ name: string; position: string; nfl_team: string | null }>
-            | null;
-        }>((from, to) =>
-          supabase
-            .from('player_tenures')
-            .select(
-              'owner, start_snapshot_id, end_snapshot_id, start_value, end_value, player:players(name, position, nfl_team)'
-            )
-            .order('id', { ascending: true })
-            .range(from, to)
-        ),
+          .in('league_id', leagueIds)
+          .order('snapshot_date', { ascending: true })
+          .order('snapshot_id', { ascending: true })
+          .order('owner', { ascending: true })
+          .range(from, to)
+      ),
+      supabase
+        .from('snapshots')
+        .select('id, league_id, snapshot_date, captured_at')
+        .order('snapshot_date', { ascending: true })
+        .order('captured_at', { ascending: true })
+        .order('id', { ascending: true }),
+      supabase
+        .from('sleeper_trades')
+        .select(
+          'id, transaction_id, league_id, season, week, traded_at, trade_date, roster_ids, has_picks, sides'
+        )
+        .order('traded_at', { ascending: false }),
+      fetchAllRows<{
+        owner: string;
+        start_snapshot_id: number;
+        end_snapshot_id: number;
+        start_value: number;
+        end_value: number;
+        player:
+          | { name: string; position: string; nfl_team: string | null }
+          | Array<{ name: string; position: string; nfl_team: string | null }>
+          | null;
+      }>((from, to) =>
         supabase
-          .from('sleeper_drafts')
-          .select('draft_id, season, rounds, status, start_time')
+          .from('player_tenures')
+          .select(
+            'owner, start_snapshot_id, end_snapshot_id, start_value, end_value, player:players(name, position, nfl_team)'
+          )
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      supabase
+        .from('sleeper_drafts')
+        .select('draft_id, season, rounds, status, start_time')
+        .eq('status', 'complete')
+        .lte('rounds', 6),
+      supabase
+        .from('sleeper_draft_picks')
+        .select('draft_id, owner, round, draft_slot, player_name, position')
+        .order('pick_no', { ascending: true }),
+      fetchAllRows<{
+        transaction_id: string;
+        season: number;
+        type: string;
+        status_updated_at: string | null;
+        created_at: string | null;
+        adds: Record<string, number> | null;
+        drops: Record<string, number> | null;
+      }>((from, to) =>
+        supabase
+          .from('sleeper_transactions')
+          .select('transaction_id, season, type, status_updated_at, created_at, adds, drops')
           .eq('status', 'complete')
-          .lte('rounds', 6),
+          .in('type', ['waiver', 'free_agent', 'commissioner'])
+          .order('status_updated_at', { ascending: true })
+          .range(from, to)
+      ),
+      supabase
+        .from('sleeper_league_managers')
+        .select('season, roster_id, display_name, username'),
+      fetchAllRows<{
+        sleeper_id: string | null;
+        name: string;
+        position: string;
+        nfl_team: string | null;
+      }>((from, to) =>
         supabase
-          .from('sleeper_draft_picks')
-          .select('draft_id, owner, round, draft_slot, player_name, position')
-          .order('pick_no', { ascending: true }),
-      ]);
+          .from('players')
+          .select('sleeper_id, name, position, nfl_team')
+          .not('sleeper_id', 'is', null)
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+    ]);
 
     if (snapshotsRes.error) throw new Error(snapshotsRes.error.message);
     if (tradesRes.error) throw new Error(tradesRes.error.message);
     if (draftsRes.error) throw new Error(draftsRes.error.message);
     if (draftPicksRes.error) throw new Error(draftPicksRes.error.message);
+    if (managersRes.error) throw new Error(managersRes.error.message);
 
     // Build latest snapshot per date to match ingest.ts's exact prior-day snapshot lookup
     const latestSnapByDate = new Map<string, { id: number; snapshot_date: string }>();
@@ -492,6 +536,78 @@ const getCachedAttributionData = unstable_cache(
       picks: picksByDraftId.get(String(d.draft_id)) ?? [],
     }));
 
+    const ownerBySeasonRoster = new Map<string, string>();
+    for (const m of managersRes.data ?? []) {
+      const owner = String(m.display_name || m.username || '');
+      if (owner) ownerBySeasonRoster.set(`${m.season}:${m.roster_id}`, owner);
+    }
+
+    const playerBySleeperId = new Map<
+      string,
+      { name: string; position: string; nflTeam: string | null }
+    >();
+    for (const p of playersRes) {
+      if (!p.sleeper_id) continue;
+      playerBySleeperId.set(String(p.sleeper_id), {
+        name: p.name,
+        position: p.position || '—',
+        nflTeam: p.nfl_team ?? null,
+      });
+    }
+
+    const waiverTransactions: AttributionSleeperTxInput[] = [];
+    for (const tx of waiverTxsRes) {
+      const ts = tx.status_updated_at || tx.created_at;
+      if (!ts) continue;
+      const txDate = String(ts).slice(0, 10);
+      const addedByOwner = new Map<
+        string,
+        Array<{ name: string; position: string; nflTeam: string | null }>
+      >();
+      const droppedByOwner = new Map<
+        string,
+        Array<{ name: string; position: string; nflTeam: string | null }>
+      >();
+
+      for (const [sid, rosterId] of Object.entries(tx.adds ?? {})) {
+        const owner = ownerBySeasonRoster.get(`${tx.season}:${rosterId}`);
+        if (!owner) continue;
+        const p = playerBySleeperId.get(sid) ?? {
+          name: `Player ${sid}`,
+          position: '—',
+          nflTeam: null,
+        };
+        const list = addedByOwner.get(owner) ?? [];
+        list.push(p);
+        addedByOwner.set(owner, list);
+      }
+
+      for (const [sid, rosterId] of Object.entries(tx.drops ?? {})) {
+        const owner = ownerBySeasonRoster.get(`${tx.season}:${rosterId}`);
+        if (!owner) continue;
+        const p = playerBySleeperId.get(sid) ?? {
+          name: `Player ${sid}`,
+          position: '—',
+          nflTeam: null,
+        };
+        const list = droppedByOwner.get(owner) ?? [];
+        list.push(p);
+        droppedByOwner.set(owner, list);
+      }
+
+      const ownersInTx = new Set([...addedByOwner.keys(), ...droppedByOwner.keys()]);
+      for (const owner of ownersInTx) {
+        waiverTransactions.push({
+          transaction_id: tx.transaction_id,
+          type: tx.type,
+          tx_date: txDate,
+          owner,
+          added: addedByOwner.get(owner) ?? [],
+          dropped: droppedByOwner.get(owner) ?? [],
+        });
+      }
+    }
+
     const moveDetails = buildAttributionMoveDetails({
       moveDays: allRealMoveDays,
       prevSnapshotByCurrId,
@@ -501,12 +617,13 @@ const getCachedAttributionData = unstable_cache(
       ),
       tenures,
       drafts,
+      waiverTransactions,
       pickAllocationSnapshotIds,
     });
 
     return { attributionRows, moveDetails };
   },
-  ['dashboard-attribution-rows-v5'],
+  ['dashboard-attribution-rows-v6'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.ATTRIBUTION],

@@ -490,6 +490,15 @@ export interface AttributionDraftInput {
   }>;
 }
 
+export interface AttributionSleeperTxInput {
+  transaction_id: string;
+  type: 'waiver' | 'free_agent' | 'commissioner' | string;
+  tx_date: string;
+  owner: string;
+  added: Array<{ name: string; position: string; nflTeam: string | null }>;
+  dropped: Array<{ name: string; position: string; nflTeam: string | null }>;
+}
+
 function normalizeAssetName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
@@ -517,6 +526,7 @@ export function buildAttributionMoveDetails(params: {
   trades: SleeperTradeRecord[];
   tenures?: AttributionTenureInput[];
   drafts?: AttributionDraftInput[];
+  waiverTransactions?: AttributionSleeperTxInput[];
   pickAllocationSnapshotIds?: Set<number>;
 }): Record<string, AttributionMoveDayDetail> {
   const {
@@ -526,6 +536,7 @@ export function buildAttributionMoveDetails(params: {
     trades,
     tenures = [],
     drafts = [],
+    waiverTransactions = [],
     pickAllocationSnapshotIds = new Set<number>(),
   } = params;
 
@@ -574,6 +585,25 @@ export function buildAttributionMoveDetails(params: {
       isPick: pos.toUpperCase() === 'PICK',
     });
     tenureEndsByKey.set(endKey, endList);
+  }
+
+  // Track which dates each owner already had a real move on (prevents double-attributing 24h-lagged waivers)
+  const moveDatesByOwner = new Map<string, Set<string>>();
+  for (const d of moveDays) {
+    let set = moveDatesByOwner.get(d.owner);
+    if (!set) {
+      set = new Set<string>();
+      moveDatesByOwner.set(d.owner, set);
+    }
+    set.add(d.snapshot_date);
+  }
+
+  // Group completed Sleeper waiver / free-agent transactions by owner
+  const waiversByOwner = new Map<string, AttributionSleeperTxInput[]>();
+  for (const tx of waiverTransactions) {
+    const list = waiversByOwner.get(tx.owner) ?? [];
+    list.push(tx);
+    waiversByOwner.set(tx.owner, list);
   }
 
   const result: Record<string, AttributionMoveDayDetail> = {};
@@ -698,6 +728,74 @@ export function buildAttributionMoveDetails(params: {
       departed.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
     }
 
+    // 2b. Enrich compacted snapshots with ground-truth Sleeper waiver & free-agent transactions
+    // (handles FantasyCalc's ~24h roster cache lag and players dropped/re-added across tenure gaps)
+    if (!currAssets || !prevAssets) {
+      const ownerWaivers = waiversByOwner.get(day.owner) ?? [];
+      const ownerMoveDates = moveDatesByOwner.get(day.owner) ?? new Set<string>();
+      const prevHadMove = prevDate !== null && ownerMoveDates.has(prevDate);
+
+      for (const tx of ownerWaivers) {
+        const txDate = tx.tx_date;
+        const inStrictWindow =
+          prevDate !== null
+            ? txDate > prevDate && txDate <= day.snapshot_date
+            : txDate === day.snapshot_date;
+        const onQuietPrevDate = prevDate !== null && !prevHadMove && txDate === prevDate;
+
+        if (!inStrictWindow && !onQuietPrevDate) continue;
+
+        const addNote =
+          tx.type === 'waiver'
+            ? 'Waiver claim'
+            : tx.type === 'commissioner'
+              ? 'Commish move'
+              : 'Free agent add';
+
+        for (const a of tx.added) {
+          const norm = normalizeAssetName(a.name);
+          if (!addedNames.has(norm)) {
+            added.push({
+              name: a.name,
+              position: a.position || '—',
+              nflTeam: a.nflTeam ?? null,
+              value: 0,
+              isPick: false,
+              note: addNote,
+            });
+            addedNames.add(norm);
+          }
+        }
+        for (const d of tx.dropped) {
+          const norm = normalizeAssetName(d.name);
+          if (!departedNames.has(norm)) {
+            departed.push({
+              name: d.name,
+              position: d.position || '—',
+              nflTeam: d.nflTeam ?? null,
+              value: 0,
+              isPick: false,
+              note: 'Dropped',
+            });
+            departedNames.add(norm);
+          }
+        }
+      }
+
+      // If exactly one non-trade asset was added/departed with value 0, infer its value from the day total
+      if (matchedTrades.length === 0) {
+        if (added.length === 1 && added[0].value === 0 && day.additions_value > 0) {
+          added[0] = { ...added[0], value: Math.round(day.additions_value) };
+        }
+        if (departed.length === 1 && departed[0].value === 0 && day.departures_value < 0) {
+          departed[0] = { ...departed[0], value: Math.round(Math.abs(day.departures_value)) };
+        }
+      }
+
+      added.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+      departed.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+    }
+
     // 3. Detect & enrich Rookie Draft days (attach pick slots to drafted rookies & list spent picks)
     let matchedDraft: AttributionDraftInput | null = null;
     if (day.additions_value > 0 && day.departures_value < 0 && drafts.length > 0) {
@@ -786,15 +884,18 @@ export function buildAttributionMoveDetails(params: {
       (a) => !a.isPick && a.position.toUpperCase() !== 'PICK'
     );
 
+    const hasAdditions = added.length > 0 || day.additions_value > 0;
+    const hasDepartures = departed.length > 0 || day.departures_value < 0;
+
     const kind: AttributionMoveDayDetail['kind'] = isPickAllocation
       ? 'pick_allocation'
       : matchedTrades.length > 0
         ? 'trade'
         : matchedDraft !== null || (hasDepartedPick && hasAddedPlayer)
           ? 'rookie_draft'
-          : added.length > 0 && departed.length === 0
+          : hasAdditions && !hasDepartures
             ? 'waiver_add'
-            : departed.length > 0 && added.length === 0
+            : hasDepartures && !hasAdditions
               ? 'drop'
               : 'roster_move';
 
