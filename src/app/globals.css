@@ -22,6 +22,15 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
+/* Hide scrollbars on touch-scrollable tab bars while preserving swipe scrolling */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Warm trattoria parchment & subtle playing-card linen weave */
 .felt-backdrop {
   background-color: #f8f3e9;

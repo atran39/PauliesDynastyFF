@@ -12,18 +12,19 @@ export type TabId =
 export interface DashboardRouteDef {
   id: TabId;
   label: string;
+  compactLabel?: string;
   href: string;
 }
 
 export const DASHBOARD_ROUTES: DashboardRouteDef[] = [
-  { id: 'trends', label: 'Rankings & Trends', href: '/' },
+  { id: 'trends', label: 'Rankings & Trends', compactLabel: 'Rankings', href: '/' },
   { id: 'attribution', label: 'Attribution', href: '/attribution' },
-  { id: 'trades', label: 'Tenures & Trades', href: '/trades' },
+  { id: 'trades', label: 'Tenures & Trades', compactLabel: 'Trades', href: '/trades' },
   { id: 'turnover', label: 'Ship of Theseus', href: '/turnover' },
   { id: 'chessie', label: "CHESSIE's Alpha", href: '/chessies-alpha' },
-  { id: 'production', label: 'Sleeper Production', href: '/production' },
-  { id: 'team', label: 'Team & Waivers', href: '/team' },
-  { id: 'history', label: 'League History', href: '/history' },
+  { id: 'production', label: 'Production', href: '/production' },
+  { id: 'team', label: 'Team & Waivers', compactLabel: 'Teams', href: '/team' },
+  { id: 'history', label: 'History', href: '/history' },
   { id: 'trophies', label: 'Trophy Room', href: '/trophies' },
 ];
 

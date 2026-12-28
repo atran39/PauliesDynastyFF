@@ -126,7 +126,7 @@ export function DashboardFrame({
 
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#dfd2b8] bg-[#fffdf9]/95 shadow-xs backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:px-6 sm:py-3.5 lg:flex-row lg:items-center lg:justify-between">
           <Link
             href={buildSeasonHref('/', seasonForLinks)}
             className="flex items-center gap-3.5"
@@ -209,7 +209,10 @@ export function DashboardFrame({
 
         {/* Route-Based Subpage Navigation */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Dashboard sections">
+          <nav
+            className="no-scrollbar -mb-px flex items-center gap-0.5 overflow-x-auto lg:justify-between lg:overflow-x-visible"
+            aria-label="Dashboard sections"
+          >
             {DASHBOARD_ROUTES.map((tab) => {
               const Icon = TAB_ICONS[tab.id];
               const isActive = activeTab === tab.id;
@@ -219,9 +222,10 @@ export function DashboardFrame({
                 <Link
                   key={tab.id}
                   href={href}
+                  title={tab.label}
                   onClick={(e) => handleTabClick(e, href, tab.label, isActive)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-xs font-semibold transition lg:px-2 xl:px-2.5 ${
                     isActive
                       ? 'border-[#9e1f2e] text-[#9e1f2e]'
                       : isPendingTab
@@ -230,11 +234,18 @@ export function DashboardFrame({
                   }`}
                 >
                   {isPendingTab ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                   ) : (
-                    <Icon className="h-3.5 w-3.5" />
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
                   )}
-                  <span>{tab.label}</span>
+                  {tab.compactLabel ? (
+                    <>
+                      <span className="hidden lg:inline xl:hidden">{tab.compactLabel}</span>
+                      <span className="lg:hidden xl:inline">{tab.label}</span>
+                    </>
+                  ) : (
+                    <span>{tab.label}</span>
+                  )}
                 </Link>
               );
             })}
