@@ -897,6 +897,10 @@ export function buildLeagueHistoryPayload(params: {
       const shameAwards = [...(shameByOwner.get(f.owner) ?? [])].sort(
         (a, b) => b.season - a.season
       );
+      const playoffYears = seasonSummaries
+        .filter((s) => s.standings.some((r) => r.owner === f.owner && r.madePlayoffs))
+        .map((s) => s.season)
+        .sort((a, b) => a - b);
       return {
         owner: f.owner,
         currentTeamName: f.currentTeamName,
@@ -908,6 +912,7 @@ export function buildLeagueHistoryPayload(params: {
         regularSeasonTitles: trophies.filter((t) => t.type === 'regular_season_champ').length,
         toiletBowls: f.toiletBowls,
         totalHardware: trophies.length,
+        playoffYears,
         trophies,
         shameAwards,
       };

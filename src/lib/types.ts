@@ -757,6 +757,7 @@ export interface ManagerTrophyCabinet {
   regularSeasonTitles: number;
   toiletBowls: number;
   totalHardware: number;
+  playoffYears: number[];
   trophies: TrophyAwardItem[];
   shameAwards: TrophyAwardItem[];
 }

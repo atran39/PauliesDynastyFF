@@ -1166,7 +1166,7 @@ const getCachedLeagueHistoryPayload = unstable_cache(
 
     return payload;
   },
-  ['dashboard-league-history-v4'],
+  ['dashboard-league-history-v5'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.HISTORY],
