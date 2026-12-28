@@ -1412,7 +1412,7 @@ const getCachedProductionData = unstable_cache(
       injuryImpact,
     };
   },
-  ['dashboard-production-v5'],
+  ['dashboard-production-v6'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.PRODUCTION],

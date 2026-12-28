@@ -265,12 +265,22 @@ function computeInjuryImpactForWeekCap(params: {
     maxWeek,
   } = params;
 
-  const scopedRows = rows.filter(
-    (r) =>
-      r.week >= 1 &&
-      r.week <= maxWeek &&
-      TRACKED_POSITIONS.has(r.position.toUpperCase())
-  );
+  // Exclude unplayed future weeks beyond the latest week with actual scored points in each season
+  const maxPlayedWeekBySeason = new Map<number, number>();
+  for (const r of rows) {
+    if (r.actual_points > 0) {
+      const prev = maxPlayedWeekBySeason.get(r.season) ?? 0;
+      if (r.week > prev) maxPlayedWeekBySeason.set(r.season, r.week);
+    }
+  }
+
+  const scopedRows = rows.filter((r) => {
+    if (r.week < 1 || r.week > maxWeek) return false;
+    if (!TRACKED_POSITIONS.has(r.position.toUpperCase())) return false;
+    const maxPlayed = maxPlayedWeekBySeason.get(r.season);
+    if (maxPlayed !== undefined && r.week > maxPlayed) return false;
+    return true;
+  });
 
   const seasonsSet = new Set<number>();
   let maxObservedWeek = 0;

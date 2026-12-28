@@ -296,6 +296,36 @@ describe('Injury Impact Analysis', () => {
     expect(diddleFull.injuries[0].missedWeeks).toEqual([12, 13, 14, 15, 16, 17]);
     expect(dvdFull.injuries).toHaveLength(1);
     expect(dvdFull.injuries[0].playerName).toBe('Drake Maye');
+
+    // Unplayed future week (Week 18 with 0 actual points across the entire league) must NOT be counted
+    const withUnplayedWk18 = [
+      ...rows,
+      makeWeekRow({
+        season: 2026,
+        week: 18,
+        sleeper_player_id: '11564',
+        player_name: 'Drake Maye',
+        position: 'QB',
+        nfl_team: 'NE',
+        owner: 'diddledum',
+        is_starter: false,
+        projected_points: 0,
+        actual_points: 0,
+      }),
+    ];
+    const payloadWithWk18 = computeInjuryImpactPayload({
+      matchupPlayers: withUnplayedWk18,
+      preseasonRanks: [
+        { season: 2026, sleeper_player_id: '11564', redraft_value: 7536, dynasty_value: 8340, overall_rank: 6 },
+      ],
+      startupPicks: [],
+      officialInjuries,
+      teamNameByOwner: { dvdtequa: 'Team Andrew', diddledum: 'Team Diddle', carol: 'Team Carol' },
+      owners: ['dvdtequa', 'diddledum', 'carol'],
+    });
+    const diddleWk18 = payloadWithWk18.fullSeason.teams.find((t) => t.owner === 'diddledum')!;
+    expect(diddleWk18.injuries[0].missedWeeks).toEqual([12, 13, 14, 15, 16, 17]);
+    expect(payloadWithWk18.fullSeason.maxWeekIncluded).toBe(17);
   });
 
   it('parses official nflverse CSVs accurately: includes Out/Doubtful/IR/PUP/NFI/Inactive(Q) and excludes suspensions, exempt, resting, and healthy backups', () => {
