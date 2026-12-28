@@ -157,6 +157,25 @@ body {
   clip-path: polygon(0 0, 100% 0, 100% 87%, 50% 100%, 0 87%);
 }
 
+/* Cozy 3D Timber Stadium Rafters Backroom Wall */
+.cozy-rafter-wall {
+  background:
+    radial-gradient(ellipse 85% 45% at 50% 0%, rgba(255, 214, 130, 0.14) 0%, transparent 68%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 178, 0.022) 0px,
+      rgba(255, 224, 178, 0.022) 1px,
+      transparent 1px,
+      transparent 44px
+    ),
+    linear-gradient(180deg, #1b110a 0%, #140c07 52%, #0e0805 100%);
+  box-shadow:
+    inset 22px 0 32px -14px rgba(0, 0, 0, 0.88),
+    inset -22px 0 32px -14px rgba(0, 0, 0, 0.88),
+    inset 0 26px 34px -12px rgba(0, 0, 0, 0.9),
+    inset 0 -14px 24px -10px rgba(0, 0, 0, 0.78);
+}
+
 /* Cozy 3D Mahogany & Poker-Baize Clubhouse Trophy Bookcase */
 .cozy-wood-cabinet {
   background:

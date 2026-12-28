@@ -900,5 +900,14 @@ describe('buildLeagueHistoryPayload', () => {
     for (const imgPath of Object.values(TROPHY_IMAGE_BY_VARIANT)) {
       expect(existsSync(join(process.cwd(), 'public', imgPath))).toBe(true);
     }
+    for (const bannerFile of [
+      'banner_championship.png',
+      'banner_keeper.png',
+      'banner_division.png',
+      'banner_playoffs.png',
+      'banner_shame.png',
+    ]) {
+      expect(existsSync(join(process.cwd(), 'public', 'banners', bannerFile))).toBe(true);
+    }
   });
 });
