@@ -900,6 +900,24 @@ function StadiumPennantBanner({
           ? '/banners/banner_shame.png'
           : '/banners/banner_playoffs.png';
 
+  const bannerShape = isKeeperOnlyChamp
+    ? { xL: 98, xR: 322, yT: 156, yC: 542, yTip: 608 }
+    : variant === 'championship'
+      ? { xL: 105, xR: 315, yT: 136, yC: 540, yTip: 600 }
+      : variant === 'division'
+        ? { xL: 98, xR: 322, yT: 146, yC: 535, yTip: 602 }
+        : variant === 'shame'
+          ? { xL: 106, xR: 314, yT: 142, yC: 540, yTip: 601 }
+          : { xL: 103, xR: 317, yT: 148, yC: 528, yTip: 592 };
+
+  const pentagonPoints = `${bannerShape.xL},${bannerShape.yT} ${bannerShape.xR},${bannerShape.yT} ${bannerShape.xR},${bannerShape.yC} 210,${bannerShape.yTip} ${bannerShape.xL},${bannerShape.yC}`;
+  const weavePatternId = `banner-weave-${variant}-${isKeeperOnlyChamp ? 'keeper' : 'std'}-${tier}`;
+  const stitchStroke = isKeeperOnlyChamp
+    ? 'rgba(226, 232, 240, 0.58)'
+    : variant === 'shame'
+      ? 'rgba(253, 164, 175, 0.52)'
+      : 'rgba(243, 212, 133, 0.58)';
+
   const widthClass =
     tier === 'primary'
       ? 'w-[232px] sm:w-[258px]'
@@ -959,19 +977,71 @@ function StadiumPennantBanner({
           className="pointer-events-none h-full w-full object-contain drop-shadow-[0_18px_20px_rgba(0,0,0,0.78)]"
         />
 
-        {/* Woven Felt & Satin-Stitch Embroidered Cloth Field Inset Safely Inside Piping */}
-        <div
+        {/* Form-Fitting 5-Sided Pentagon Embroidered Weave + Stitched Running Border */}
+        <svg
           aria-hidden="true"
-          className={`banner-stitched-frame pointer-events-none absolute inset-x-[19.5%] top-[16.5%] bottom-[22%] rounded-t-[6px] rounded-b-[14px] border border-dashed ${
-            isKeeperOnlyChamp
-              ? 'border-slate-200/45'
-              : variant === 'shame'
-                ? 'border-rose-300/40'
-                : 'border-[#f3d485]/45'
-          }`}
+          viewBox="0 0 420 750"
+          preserveAspectRatio="xMidYMid meet"
+          className="pointer-events-none absolute inset-0 h-full w-full"
         >
-          <div className="banner-embroidered-weave h-full w-full rounded-t-[5px] rounded-b-[13px] opacity-85" />
-        </div>
+          <defs>
+            <pattern
+              id={weavePatternId}
+              width="8"
+              height="8"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="8"
+                stroke="rgba(255, 248, 224, 0.085)"
+                strokeWidth="1.2"
+              />
+              <line
+                x1="4"
+                y1="0"
+                x2="4"
+                y2="8"
+                stroke="rgba(0, 0, 0, 0.14)"
+                strokeWidth="1.2"
+              />
+              <line
+                x1="0"
+                y1="4"
+                x2="8"
+                y2="4"
+                stroke="rgba(0, 0, 0, 0.09)"
+                strokeWidth="1"
+              />
+            </pattern>
+          </defs>
+          {/* Woven wool-felt twill fill clipped strictly to the pentagon cloth */}
+          <polygon points={pentagonPoints} fill={`url(#${weavePatternId})`} />
+          {/* Recessed dark stitch shadow underneath the thread */}
+          <polygon
+            points={pentagonPoints}
+            fill="none"
+            stroke="rgba(0, 0, 0, 0.55)"
+            strokeWidth="2.4"
+            strokeDasharray="7 5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            transform="translate(0, 1.5)"
+          />
+          {/* Raised metallic running-stitch border hugging the banner silhouette */}
+          <polygon
+            points={pentagonPoints}
+            fill="none"
+            stroke={stitchStroke}
+            strokeWidth="2"
+            strokeDasharray="7 5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
 
         {/* Stitched Embroidered Content Overlay Centered Safely Inside the Straight Cloth Piping */}
         <div className="absolute inset-x-[22%] top-[19%] bottom-[24%] flex flex-col items-center justify-center gap-2 overflow-hidden text-center">
