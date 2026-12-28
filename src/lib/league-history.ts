@@ -863,7 +863,7 @@ export function buildLeagueHistoryPayload(params: {
         type: 'toilet_bowl',
         season: s.season,
         label: loserBannerText,
-        detail: `${s.standings.length}th Place · ${s.toiletBowl.wins}-${s.toiletBowl.losses}`,
+        detail: `Toilet Bowl Loser (${s.standings.length}th) · ${s.toiletBowl.wins}-${s.toiletBowl.losses}`,
         imageUrl: getTeamLogoForSeason(s.season, s.toiletBowl.owner),
         isShame: true,
       });

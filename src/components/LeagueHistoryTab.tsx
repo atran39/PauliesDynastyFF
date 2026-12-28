@@ -130,9 +130,9 @@ function getPlacementLabel(
     if (round === 2) return 'Semifinal';
     return `Round ${round}`;
   }
-  if (placement === 1) return 'Toilet Bowl Final (7th/8th)';
+  if (placement === 1) return 'Toilet Bowl Final (11th/12th)';
   if (placement === 3) return '9th / 10th Place';
-  if (placement === 5) return '11th / 12th Place';
+  if (placement === 5) return '7th / 8th Place';
   if (round === 1) return 'Consolation Rd 1';
   if (round === 2) return 'Consolation Semi';
   return `Round ${round}`;
@@ -1005,16 +1005,16 @@ export function LeagueHistoryTab({
                 emptyText="No Appearances"
               />
 
-              {/* Banner 4 (only when applicable): Toilet Bowl / Last Place Pennant (Team Logo) */}
+              {/* Banner 4 (only when applicable): Toilet Bowl / Consolation Loser Pennant (Team Logo) */}
               {scopedCabinet.toiletBowlAwards.length > 0 ? (
                 <StadiumPennantBanner
                   variant="shame"
-                  emblem="🚽"
+                  emblem="💩"
                   emblemImageUrl={scopedCabinet.shameBannerAvatarUrl}
                   emblemAlt={`${scopedCabinet.displayTeamName} logo`}
                   kicker="Wall of Shame"
                   title={scopedCabinet.toiletBowlAwards[0].label}
-                  subtitle="Last Place Finish"
+                  subtitle="Toilet Bowl Loser"
                   years={scopedCabinet.toiletBowlAwards
                     .map((s) => s.season)
                     .sort((a, b) => a - b)}
@@ -3112,25 +3112,45 @@ function TournamentBracketTree({
                 match={finalMatch}
                 seedByRosterId={seedByRosterId}
                 onSelectTeam={onSelectTeam}
-                tbdLabels={['Winner Semi 1', 'Winner Semi 2']}
+                tbdLabels={
+                  bracketType === 'winners'
+                    ? ['Winner Semi 1', 'Winner Semi 2']
+                    : ['Loser Semi 1', 'Loser Semi 2']
+                }
               />
 
               {finalWinnerOwner ? (
                 <button
                   type="button"
                   onClick={() => onSelectTeam(finalWinnerOwner)}
-                  className="brass-plaque rounded-xl border-2 border-[#f3d485] px-3 py-2.5 text-center shadow-lg transition hover:scale-[1.02]"
+                  className={
+                    bracketType === 'winners'
+                      ? 'brass-plaque rounded-xl border-2 border-[#f3d485] px-3 py-2.5 text-center shadow-lg transition hover:scale-[1.02]'
+                      : 'chianti-velvet-banner rounded-xl border-2 border-rose-300/75 px-3 py-2.5 text-center shadow-lg transition hover:scale-[1.02]'
+                  }
                 >
-                  <div className="text-[9.5px] font-black tracking-[0.18em] text-[#7a4f0a] uppercase">
+                  <div
+                    className={`text-[9.5px] font-black tracking-[0.18em] uppercase ${
+                      bracketType === 'winners' ? 'text-[#7a4f0a]' : 'text-rose-200'
+                    }`}
+                  >
                     {bracketType === 'winners'
                       ? '🏆 Crowned Champion'
-                      : '🚽 Toilet Bowl Winner (7th)'}
+                      : '💩 Toilet Bowl Loser (12th)'}
                   </div>
-                  <div className="mt-0.5 truncate font-serif text-base font-black text-[#1c1915]">
+                  <div
+                    className={`mt-0.5 truncate font-serif text-base font-black ${
+                      bracketType === 'winners' ? 'text-[#1c1915]' : 'text-[#f3d485]'
+                    }`}
+                  >
                     @{finalWinnerOwner}
                   </div>
                   {finalWinnerTeam ? (
-                    <div className="truncate text-[10px] font-semibold text-[#5a4217]">
+                    <div
+                      className={`truncate text-[10px] font-semibold ${
+                        bracketType === 'winners' ? 'text-[#5a4217]' : 'text-rose-100/85'
+                      }`}
+                    >
                       {finalWinnerTeam}
                     </div>
                   ) : null}
@@ -3138,7 +3158,7 @@ function TournamentBracketTree({
               ) : (
                 <div className="rounded-xl border border-dashed border-[#f3d485]/45 bg-black/25 px-3 py-2.5 text-center">
                   <div className="text-[9.5px] font-bold tracking-[0.16em] text-[#f3d485] uppercase">
-                    {bracketType === 'winners' ? '🏆 Championship Awaits' : '🚽 Finals Pending'}
+                    {bracketType === 'winners' ? '🏆 Championship Awaits' : '💩 Toilet Bowl Pending'}
                   </div>
                   <div className="mt-0.5 font-mono text-[10px] text-[#d6c8ae]">
                     Decided in Week {finalMatch.week}
@@ -3150,7 +3170,7 @@ function TournamentBracketTree({
         </div>
       </div>
 
-      {/* PLACEMENT & CONSOLATION GAMES (3rd / 5th Place or 9th / 11th Place) */}
+      {/* PLACEMENT & CONSOLATION GAMES (5th & 3rd Place or 7th–8th & 9th–10th Place) */}
       {placementMatches.length > 0 ? (
         <div className="border-t border-dashed border-[#f3d485]/30 pt-4">
           <div className="mb-2.5 flex items-center justify-center gap-3 text-[10px] font-bold tracking-[0.18em] text-[#f3d485]/85 uppercase">
@@ -3158,7 +3178,7 @@ function TournamentBracketTree({
             <span>
               {bracketType === 'winners'
                 ? 'Placement Games (5th & 3rd Place)'
-                : 'Consolation Placement Games (11th–12th & 9th–10th Place)'}
+                : 'Consolation Placement Games (7th–8th & 9th–10th Place)'}
             </span>
             <span className="h-px flex-1 bg-[#f3d485]/25" />
           </div>
@@ -3170,7 +3190,11 @@ function TournamentBracketTree({
                 seedByRosterId={seedByRosterId}
                 onSelectTeam={onSelectTeam}
                 tbdLabels={
-                  m.placement === 3 ? ['Loser Semi 1', 'Loser Semi 2'] : ['TBD', 'TBD']
+                  m.placement === 3
+                    ? bracketType === 'winners'
+                      ? ['Loser Semi 1', 'Loser Semi 2']
+                      : ['Winner Semi 1', 'Winner Semi 2']
+                    : ['TBD', 'TBD']
                 }
               />
             ))}
@@ -3291,7 +3315,8 @@ function FeltBracketCard({
   const t2Won =
     match.winnerRosterId !== null && match.team2RosterId === match.winnerRosterId;
   const isChamp = match.bracketType === 'winners' && match.placement === 1;
-  const isToiletFinal = match.bracketType === 'losers' && match.placement === 1;
+  const isToiletBowl = match.bracketType === 'losers';
+  const isToiletFinal = isToiletBowl && match.placement === 1;
 
   return (
     <div
@@ -3305,7 +3330,7 @@ function FeltBracketCard({
     >
       <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold tracking-wider uppercase">
         <span className={isChamp || isToiletFinal ? 'text-[#f3d485]' : 'text-[#d6c8ae]'}>
-          {isChamp ? '🏆 Championship Final' : isToiletFinal ? '🚽 Toilet Bowl Final' : label}
+          {isChamp ? '🏆 Championship Final' : isToiletFinal ? '💩 Toilet Bowl Final (11th/12th)' : label}
         </span>
         <span className="font-mono text-[#f3d485]/80">Wk {match.week}</span>
       </div>
@@ -3321,6 +3346,8 @@ function FeltBracketCard({
           points={match.team1Points}
           isWinner={t1Won}
           isChamp={isChamp}
+          isToiletBowl={isToiletBowl}
+          isToiletFinal={isToiletFinal}
           tbdLabel={tbdLabels[0]}
           onSelectTeam={onSelectTeam}
         />
@@ -3335,6 +3362,8 @@ function FeltBracketCard({
           points={match.team2Points}
           isWinner={t2Won}
           isChamp={isChamp}
+          isToiletBowl={isToiletBowl}
+          isToiletFinal={isToiletFinal}
           tbdLabel={tbdLabels[1]}
           onSelectTeam={onSelectTeam}
         />
@@ -3357,6 +3386,8 @@ function FeltBracketTeamRow({
   points,
   isWinner,
   isChamp,
+  isToiletBowl = false,
+  isToiletFinal = false,
   tbdLabel = 'TBD',
   onSelectTeam,
 }: {
@@ -3366,6 +3397,8 @@ function FeltBracketTeamRow({
   points: number | null;
   isWinner: boolean;
   isChamp: boolean;
+  isToiletBowl?: boolean;
+  isToiletFinal?: boolean;
   tbdLabel?: string;
   onSelectTeam?: (owner: string) => void;
 }) {
@@ -3377,9 +3410,13 @@ function FeltBracketTeamRow({
       className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-left transition disabled:cursor-default ${
         isWinner && isChamp
           ? 'brass-plaque border-[#f3d485] text-[#1c1915]'
-          : isWinner
-            ? 'border-emerald-400/75 bg-emerald-500/20 text-white hover:border-emerald-300'
-            : 'border-white/10 bg-black/30 text-[#d7ccb7] hover:border-[#f3d485]/40'
+          : isWinner && isToiletFinal
+            ? 'border-rose-300/80 bg-rose-500/25 text-white hover:border-rose-200'
+            : isWinner && isToiletBowl
+              ? 'border-rose-400/65 bg-rose-500/18 text-rose-50 hover:border-rose-300'
+              : isWinner
+                ? 'border-emerald-400/75 bg-emerald-500/20 text-white hover:border-emerald-300'
+                : 'border-white/10 bg-black/30 text-[#d7ccb7] hover:border-[#f3d485]/40'
       }`}
     >
       <div className="flex min-w-0 items-center gap-1.5">
@@ -3388,9 +3425,11 @@ function FeltBracketTeamRow({
             className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 font-mono text-[9.5px] font-black ${
               isWinner && isChamp
                 ? 'bg-[#8b1726] text-[#f3d485]'
-                : isWinner
-                  ? 'bg-emerald-400/25 text-[#f3d485]'
-                  : 'bg-white/10 text-[#d6c8ae]'
+                : isWinner && isToiletBowl
+                  ? 'bg-rose-400/25 text-rose-200'
+                  : isWinner
+                    ? 'bg-emerald-400/25 text-[#f3d485]'
+                    : 'bg-white/10 text-[#d6c8ae]'
             }`}
           >
             {seed}
@@ -3403,6 +3442,7 @@ function FeltBracketTeamRow({
             }`}
           >
             {isWinner && isChamp ? <span>👑</span> : null}
+            {isWinner && isToiletFinal ? <span>💩</span> : null}
             <span className="truncate">{owner ? `@${owner}` : tbdLabel}</span>
           </div>
           {teamName ? (
@@ -3414,9 +3454,11 @@ function FeltBracketTeamRow({
         className={`shrink-0 font-mono text-xs ${
           isWinner && isChamp
             ? 'font-black text-[#8b1726]'
-            : isWinner
-              ? 'font-bold text-[#f3d485]'
-              : ''
+            : isWinner && isToiletBowl
+              ? 'font-bold text-rose-200'
+              : isWinner
+                ? 'font-bold text-[#f3d485]'
+                : ''
         }`}
       >
         {points !== null ? points.toFixed(2) : '—'}

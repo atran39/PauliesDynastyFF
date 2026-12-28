@@ -531,12 +531,19 @@ export function compactStats(stats: Record<string, number> | null | undefined): 
  *   - Winners bracket `p: 1` => winner is #1, loser is #2
  *   - Winners bracket `p: 3` => winner is #3, loser is #4
  *   - Winners bracket `p: 5` => winner is #5, loser is #6
- *   - Losers bracket `p` placements map into the bottom half (7..12) when available.
+ *   - Losers bracket `p` placements map into the bottom half (7..12) when available:
+ *     - `playoffType === 0` (Sleeper Toilet Bowl, default): losers advance toward `p = 1`,
+ *       so `m.w` (the team that advanced in the Toilet Bowl by losing its matchup) finishes
+ *       WORSE (`totalRosters - (m.p - 1)`), and `m.l` finishes BETTER (`totalRosters - m.p`).
+ *       Thus `p = 1` `m.w` = 12th (Poop King / Toilet Bowl loser) and `m.l` = 11th.
+ *     - `playoffType === 1` (Sleeper Consolation Bracket): winners advance toward `p = 1`
+ *       (7th place), so `m.w` = `winnersCount + m.p` and `m.l` = `winnersCount + m.p + 1`.
  */
 export function deriveFinalRanksFromBrackets(
   winnersBracket: RawSleeperBracketMatch[],
   losersBracket: RawSleeperBracketMatch[],
-  totalRosters: number
+  totalRosters: number,
+  playoffType = 0
 ): Map<number, number> {
   const ranks = new Map<number, number>();
   for (const m of winnersBracket) {
@@ -548,16 +555,37 @@ export function deriveFinalRanksFromBrackets(
 
   const winnersCount = ranks.size;
   if (winnersCount > 0 && losersBracket.length > 0) {
-    // In Sleeper losers bracket, `p: 1` is typically the 1st-place match of the consolation bracket
-    // (or toilet bowl depending on league settings). Offset by winnersCount when unambiguous.
     for (const m of losersBracket) {
       if (typeof m.p === 'number' && m.p > 0) {
-        const base = winnersCount + m.p;
-        if (typeof m.w === 'number' && !ranks.has(m.w) && base <= totalRosters) {
-          ranks.set(m.w, base);
-        }
-        if (typeof m.l === 'number' && !ranks.has(m.l) && base + 1 <= totalRosters) {
-          ranks.set(m.l, base + 1);
+        if (playoffType === 1) {
+          // Consolation bracket: winners advance (p=1 -> 7th/8th, p=3 -> 9th/10th, p=5 -> 11th/12th)
+          const base = winnersCount + m.p;
+          if (typeof m.w === 'number' && !ranks.has(m.w) && base <= totalRosters) {
+            ranks.set(m.w, base);
+          }
+          if (typeof m.l === 'number' && !ranks.has(m.l) && base + 1 <= totalRosters) {
+            ranks.set(m.l, base + 1);
+          }
+        } else {
+          // Toilet Bowl (playoff_type === 0): losers advance (p=1 -> 12th/11th, p=3 -> 10th/9th, p=5 -> 8th/7th)
+          const worseRank = totalRosters - (m.p - 1);
+          const betterRank = totalRosters - m.p;
+          if (
+            typeof m.w === 'number' &&
+            !ranks.has(m.w) &&
+            worseRank > winnersCount &&
+            worseRank <= totalRosters
+          ) {
+            ranks.set(m.w, worseRank);
+          }
+          if (
+            typeof m.l === 'number' &&
+            !ranks.has(m.l) &&
+            betterRank > winnersCount &&
+            betterRank <= totalRosters
+          ) {
+            ranks.set(m.l, betterRank);
+          }
         }
       }
     }
@@ -913,7 +941,8 @@ export async function fetchFullSleeperLeagueHistory(params: {
     const finalRanks = deriveFinalRanksFromBrackets(
       winnersBracket ?? [],
       losersBracket ?? [],
-      rawLeague.total_rosters
+      rawLeague.total_rosters,
+      Number(settings.playoff_type ?? 0)
     );
 
     const managersByRosterId = new Map<number, { owner: string | null; team_name: string }>();
@@ -1748,7 +1777,8 @@ async function runWeeklyHarvest(params: {
       const finalRanks = deriveFinalRanksFromBrackets(
         winnersBracket ?? [],
         losersBracket ?? [],
-        rawLeague.total_rosters
+        rawLeague.total_rosters,
+        Number(settings.playoff_type ?? 0)
       );
 
       await supabase.from('sleeper_league_seasons').upsert(

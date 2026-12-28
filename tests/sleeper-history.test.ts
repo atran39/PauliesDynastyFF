@@ -205,14 +205,48 @@ describe('buildWeekMatchups', () => {
 });
 
 describe('deriveFinalRanksFromBrackets', () => {
-  it('assigns placements from winners and losers playoff brackets', () => {
+  it('inverts Toilet Bowl (playoff_type = 0) placements so p=1 m.w is 12th (Poop King) and p=5 m.l is 7th', () => {
+    const ranks = deriveFinalRanksFromBrackets(
+      [
+        { r: 3, m: 5, t1: 9, t2: 1, w: 9, l: 1, p: 1 },
+        { r: 3, m: 6, t1: 11, t2: 6, w: 11, l: 6, p: 3 },
+        { r: 2, m: 4, t1: 7, t2: 4, w: 7, l: 4, p: 5 },
+      ],
+      [
+        // Toilet Bowl Final (p=1): roster 8 lost the matchup -> m.w = 8 -> 12th place (Poop King)
+        { r: 3, m: 6, t1: 8, t2: 12, w: 8, l: 12, p: 1 },
+        // 9th/10th place (p=3): roster 5 lost -> 10th, roster 10 won -> 9th
+        { r: 3, m: 7, t1: 10, t2: 5, w: 5, l: 10, p: 3 },
+        // 7th/8th place (p=5): roster 3 lost -> 8th, roster 2 won -> 7th
+        { r: 2, m: 5, t1: 3, t2: 2, w: 3, l: 2, p: 5 },
+      ],
+      12,
+      0
+    );
+
+    expect(ranks.get(9)).toBe(1);
+    expect(ranks.get(1)).toBe(2);
+    expect(ranks.get(11)).toBe(3);
+    expect(ranks.get(6)).toBe(4);
+    expect(ranks.get(7)).toBe(5);
+    expect(ranks.get(4)).toBe(6);
+    expect(ranks.get(2)).toBe(7);
+    expect(ranks.get(3)).toBe(8);
+    expect(ranks.get(10)).toBe(9);
+    expect(ranks.get(5)).toBe(10);
+    expect(ranks.get(12)).toBe(11);
+    expect(ranks.get(8)).toBe(12);
+  });
+
+  it('assigns forward placements for standard Consolation brackets (playoff_type = 1)', () => {
     const ranks = deriveFinalRanksFromBrackets(
       [
         { r: 3, m: 5, t1: 4, t2: 7, w: 4, l: 7, p: 1 },
         { r: 3, m: 6, t1: 2, t2: 9, w: 9, l: 2, p: 3 },
       ],
       [{ r: 3, m: 5, t1: 1, t2: 3, w: 1, l: 3, p: 1 }],
-      12
+      12,
+      1
     );
 
     expect(ranks.get(4)).toBe(1);
