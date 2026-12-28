@@ -61,23 +61,46 @@ const WEIGHT_MODE_META: Record<
     shortLabel: 'Blended',
     unit: 'impact',
     description:
-      'Weights every lost pre-injury expected point by the player’s pre-season ADP tier (100 / (ADP + 24)). Star injuries hit hardest.',
+      'Weights every lost pre-injury expected point (official missed games + mid-game exits) by the player’s pre-season Superflex ADP tier (100 / (ADP + 24)). Star injuries hit hardest.',
   },
   expected_points: {
     label: 'Pre-Injury xPts Lost',
     shortLabel: 'xPts Lost',
     unit: 'xPts',
     description:
-      'Total expected fantasy points lost across non-bye missed games using each player’s pre-injury rolling 4-week projected PPG.',
+      'Total expected fantasy points lost across official NFL injury absences and mid-game injury exits using each player’s pre-injury projected PPG.',
   },
   adp: {
     label: 'ADP-Weighted',
     shortLabel: 'ADP Score',
     unit: 'pts',
     description:
-      'Weights missed games strictly by pre-season Redraft ADP / draft capital (10 × 100 / (ADP + 24) per missed game), independent of weekly projections.',
+      'Weights official missed games (plus fractional mid-game exits) strictly by pre-season Superflex Redraft ADP (10 × 100 / (ADP + 24) per missed game).',
   },
 };
+
+function formatGamesCount(n: number): string {
+  return Number.isInteger(n) ? String(n) : formatDecimal(n, 1);
+}
+
+function formatInjuryWeeksDetail(item: PlayerInjuryImpactItem): string {
+  const parts: string[] = [];
+  if (item.missedWeeks.length > 0) {
+    parts.push(formatMissedWeeksRanges(item.missedWeeks));
+  }
+  if (item.midGameExitWeeks.length > 0) {
+    const exitRange = formatMissedWeeksRanges(item.midGameExitWeeks);
+    parts.push(`${exitRange} (${item.missedWeeks.length > 0 ? 'exit' : 'left early'})`);
+  }
+  return parts.join(' · ') || '—';
+}
+
+function formatInjuryTag(item: PlayerInjuryImpactItem): string | null {
+  if (item.primaryInjury && item.injuryStatus) {
+    return `${item.primaryInjury} · ${item.injuryStatus}`;
+  }
+  return item.primaryInjury ?? item.injuryStatus ?? null;
+}
 
 function getTeamMetric(team: TeamInjuryImpactSummary, mode: InjuryWeightMode): number {
   if (mode === 'expected_points') return team.expectedPointsLost;
@@ -207,7 +230,7 @@ export function InjuryImpactSection({
       return {
         id: team.owner,
         label: team.owner,
-        sublabel: `${team.totalMissedGames} missed gm${team.totalMissedGames === 1 ? '' : 's'}`,
+        sublabel: `${formatGamesCount(team.totalMissedGames)} missed gm${team.totalMissedGames === 1 ? '' : 's'}`,
         values: {
           QB: pos.QB,
           RB: pos.RB,
@@ -226,7 +249,7 @@ export function InjuryImpactSection({
             ? [
                 {
                   label: 'Biggest Hit',
-                  value: `${topHit.playerName} (${topHit.missedGames}g)`,
+                  value: `${topHit.playerName} (${formatGamesCount(topHit.missedGames)}g)`,
                 },
               ]
             : []),
@@ -366,7 +389,7 @@ export function InjuryImpactSection({
             <div className="mt-0.5 text-xs font-semibold text-[#1c1915]">
               @{highlights.mostImpacted.owner}{' '}
               <span className="font-normal text-[#645b4e]">
-                · {highlights.mostImpacted.totalMissedGames} missed gms (
+                · {formatGamesCount(highlights.mostImpacted.totalMissedGames)} missed gms (
                 {highlights.mostImpacted.playersImpacted} players)
               </span>
             </div>
@@ -399,7 +422,7 @@ export function InjuryImpactSection({
             <div className="mt-0.5 text-xs font-semibold text-[#1c1915]">
               @{highlights.healthiest.owner}{' '}
               <span className="font-normal text-[#645b4e]">
-                · {highlights.healthiest.totalMissedGames} missed gms (
+                · {formatGamesCount(highlights.healthiest.totalMissedGames)} missed gms (
                 {highlights.healthiest.playersImpacted} players)
               </span>
             </div>
@@ -428,9 +451,11 @@ export function InjuryImpactSection({
               </div>
               <div className="mt-0.5 text-xs text-[#645b4e]">
                 <strong className="text-[#1c1915]">@{highlights.costliestPlayer.owner}</strong> ·{' '}
-                {highlights.costliestPlayer.missedGames} gms · ADP #
-                {highlights.costliestPlayer.adpRank} ·{' '}
-                {formatDecimal(highlights.costliestPlayer.preInjuryExpPpg, 1)} xPPG
+                {formatGamesCount(highlights.costliestPlayer.missedGames)} gms · ADP #
+                {highlights.costliestPlayer.adpRank}
+                {formatInjuryTag(highlights.costliestPlayer)
+                  ? ` · ${formatInjuryTag(highlights.costliestPlayer)}`
+                  : ` · ${formatDecimal(highlights.costliestPlayer.preInjuryExpPpg, 1)} xPPG`}
               </div>
             </button>
           ) : null}
@@ -555,7 +580,7 @@ export function InjuryImpactSection({
                         </span>
                       </td>
                       <td className="px-2 py-2 text-right font-mono text-[#3b352c]">
-                        {team.totalMissedGames}
+                        {formatGamesCount(team.totalMissedGames)}
                       </td>
                       <td
                         className={`px-2 py-2 text-right font-mono ${
@@ -590,7 +615,7 @@ export function InjuryImpactSection({
                             <strong className="font-medium text-[#2c261f]">
                               {topHit.playerName}
                             </strong>{' '}
-                            ({topHit.missedGames}g)
+                            ({formatGamesCount(topHit.missedGames)}g)
                           </span>
                         ) : (
                           '—'
@@ -615,7 +640,7 @@ export function InjuryImpactSection({
                 : `Injury Ward: @${activeWardOwner}`}
             </h3>
             <p className="text-xs text-[#645b4e]">
-              Every missed non-bye game credited strictly to the manager who rostered the player that week
+              Official NFL injury absences &amp; mid-game injury exits credited strictly to the manager who rostered the player that week
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
@@ -628,7 +653,7 @@ export function InjuryImpactSection({
               <option value="ALL">All Managers (League-Wide)</option>
               {report.teams.map((t) => (
                 <option key={t.owner} value={t.owner}>
-                  @{t.owner} ({t.totalMissedGames} missed gms)
+                  @{t.owner} ({formatGamesCount(t.totalMissedGames)} missed gms)
                 </option>
               ))}
             </select>
@@ -669,9 +694,12 @@ export function InjuryImpactSection({
                 {activeWardOwner === 'ALL' ? (
                   <th className="px-2 py-2 font-medium">Manager</th>
                 ) : null}
-                <th className="px-2 py-2 font-medium">
+                <th
+                  className="px-2 py-2 font-medium"
+                  title="Season-opening FantasyCalc Superflex Redraft rank (with Startup Draft / Sleeper ADP fallback)"
+                >
                   <SortHeader
-                    label="Pre-Szn ADP"
+                    label="Pre-Szn SF ADP"
                     columnKey="adpRank"
                     activeKey={playerSort.sortKey}
                     direction={playerSort.sortDir}
@@ -736,18 +764,32 @@ export function InjuryImpactSection({
                   </td>
                 </tr>
               ) : (
-                playerSort.sortedRows.slice(0, activeWardOwner === 'ALL' ? 35 : 50).map((item) => (
+                playerSort.sortedRows.slice(0, activeWardOwner === 'ALL' ? 35 : 50).map((item) => {
+                  const injuryTag = formatInjuryTag(item);
+                  const isExitOnly = item.fullMissedGames === 0 && item.midGameExits > 0;
+                  return (
                   <tr
                     key={`${item.owner}-${item.season}-${item.sleeperPlayerId}`}
                     className="transition hover:bg-[#f5efe2]"
                   >
                     <td className="py-2 pl-3 pr-2">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <PositionBadge position={item.position} />
                         <span className="font-medium text-[#1c1915]">{item.playerName}</span>
                         {item.nflTeam ? (
                           <span className="font-mono text-[10px] text-[#787062]">
                             {item.nflTeam}
+                          </span>
+                        ) : null}
+                        {injuryTag ? (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                              isExitOnly
+                                ? 'border border-amber-200 bg-amber-50 text-amber-800'
+                                : 'border border-rose-200/80 bg-rose-50/80 text-rose-800'
+                            }`}
+                          >
+                            {injuryTag}
                           </span>
                         ) : null}
                         {isAllSeasons ? (
@@ -779,10 +821,10 @@ export function InjuryImpactSection({
                     </td>
                     <td className="px-2 py-2 text-right">
                       <div className="font-mono font-semibold text-[#1c1915]">
-                        {item.missedGames}g
+                        {formatGamesCount(item.missedGames)}g
                       </div>
                       <div className="font-mono text-[10px] text-[#787062]">
-                        {formatMissedWeeksRanges(item.missedWeeks)}
+                        {formatInjuryWeeksDetail(item)}
                       </div>
                     </td>
                     <td
@@ -813,20 +855,28 @@ export function InjuryImpactSection({
                       {formatDecimal(item.blendedImpactScore, 1)}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
         <p className="mt-2.5 text-[11px] leading-relaxed text-[#787062]">
-          <strong className="text-[#473f33]">Methodology:</strong> Counts full non-bye missed games
-          (<span className="font-mono">projected ≤ 0.5 &amp; actual = 0</span>) for fantasy-relevant
-          players (<span className="font-mono">≥ 4.0</span> pre-injury expected PPG). NFL bye weeks
-          are automatically detected and excluded per season. Pre-injury expected PPG uses each
-          player&apos;s rolling 4-week pre-absence Sleeper/ESPN projection average; Pre-Season ADP
-          uses season-opening FantasyCalc Redraft Rank (with Startup Draft / Sleeper ADP fallback)
-          weighted via <span className="font-mono">100 / (ADP + 24)</span>.
+          <strong className="text-[#473f33]">Methodology:</strong> Backed by official weekly NFL
+          injury reports (<span className="font-mono">Out</span>,{' '}
+          <span className="font-mono">Doubtful</span>, gameday{' '}
+          <span className="font-mono">Inactive (Q)</span>) and medical reserve lists (
+          <span className="font-mono">IR</span>, <span className="font-mono">PUP</span>,{' '}
+          <span className="font-mono">NFI</span>) via <span className="font-mono">nflverse</span>
+          —strictly excluding healthy backups, suspensions, and NFL bye weeks. Also captures{' '}
+          <strong className="text-[#473f33]">mid-game injury exits</strong> (projected{' '}
+          <span className="font-mono">≥ 6.0</span>, scored{' '}
+          <span className="font-mono">&lt; 50%</span> of projection, then officially ruled out/IR
+          for their very next NFL game) credited to the manager who rostered them that week.
+          Pre-Season SF ADP uses season-opening FantasyCalc Superflex Redraft values (with Startup
+          Draft / Sleeper ADP fallback) weighted via{' '}
+          <span className="font-mono">100 / (ADP + 24)</span>.
         </p>
       </div>
     </section>

@@ -262,7 +262,12 @@ export interface PlayerInjuryImpactItem {
   adpMultiplier: number;
   preInjuryExpPpg: number;
   missedGames: number;
+  fullMissedGames: number;
+  midGameExits: number;
   missedWeeks: number[];
+  midGameExitWeeks: number[];
+  injuryStatus: string | null;
+  primaryInjury: string | null;
   expectedPointsLost: number;
   adpImpactScore: number;
   blendedImpactScore: number;
@@ -273,6 +278,7 @@ export interface TeamInjuryImpactSummary {
   owner: string;
   teamName: string;
   totalMissedGames: number;
+  totalMidGameExits: number;
   playersImpacted: number;
   expectedPointsLost: number;
   adpImpactScore: number;

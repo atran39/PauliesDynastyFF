@@ -15,6 +15,7 @@
  */
 import crypto from 'node:crypto';
 import { sendIngestionFailureAlert } from '../src/lib/ingest';
+import { syncSeasonNflInjuries } from '../src/lib/nfl-injuries';
 import {
   harvestWeeklyProjections,
   harvestWeeklyScores,
@@ -72,6 +73,22 @@ async function main() {
         onProgress: (m) => console.log(m),
       });
       console.log('[harvest:sleeper] scores result:', res);
+
+      // Keep official weekly NFL injury reports + IR statuses synced alongside weekly score harvests
+      try {
+        const latestWeek =
+          res.weeksProcessed.length > 0 ? Math.max(...res.weeksProcessed) : undefined;
+        const injRes = await syncSeasonNflInjuries(res.season, {
+          includeSleeperLiveWeek: latestWeek,
+          onProgress: (m) => console.log(m),
+        });
+        console.log('[harvest:sleeper] nfl injuries sync result:', injRes);
+      } catch (injErr) {
+        console.warn(
+          '[harvest:sleeper] Non-fatal NFL injuries sync warning:',
+          injErr instanceof Error ? injErr.message : String(injErr)
+        );
+      }
     }
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err);

@@ -34,9 +34,40 @@ export interface StartupDraftPickInput {
   pick_no: number;
 }
 
+export interface OfficialInjuryInput {
+  season: number;
+  week: number;
+  sleeper_player_id: string;
+  injury_status: string;
+  primary_injury: string | null;
+}
+
 const TRACKED_POSITIONS = new Set(['QB', 'RB', 'WR', 'TE']);
 const MIN_PRE_INJURY_EXP_PPG = 4.0;
+const MIN_MID_GAME_EXIT_PROJ = 6.0;
+const MAX_MID_GAME_EXIT_ACTUAL_RATIO = 0.5;
 const FALLBACK_WAIVER_ADP = 240;
+
+const INJURY_STATUS_PRIORITY: Record<string, number> = {
+  IR: 6,
+  PUP: 5,
+  NFI: 5,
+  Out: 4,
+  Doubtful: 3,
+  'Inactive (Q)': 2,
+  'Left Early': 1,
+};
+
+function pickHigherSeverityStatus(
+  current: string | null,
+  candidate: string | null
+): string | null {
+  if (!candidate) return current;
+  if (!current) return candidate;
+  const curScore = INJURY_STATUS_PRIORITY[current] ?? 0;
+  const candScore = INJURY_STATUS_PRIORITY[candidate] ?? 0;
+  return candScore > curScore ? candidate : current;
+}
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
@@ -217,11 +248,22 @@ function computeInjuryImpactForWeekCap(params: {
   rows: InjuryMatchupPlayerInput[];
   byeBySeasonTeam: Map<string, number>;
   adpLookup: Map<string, { rank: number; source: PlayerInjuryImpactItem['adpSource'] }>;
+  officialByKey: Map<string, OfficialInjuryInput>;
+  maxOfficialWeekBySeason: Map<number, number>;
   teamNameByOwner: Record<string, string>;
   allOwners: string[];
   maxWeek: number;
 }): InjuryImpactReport {
-  const { rows, byeBySeasonTeam, adpLookup, teamNameByOwner, allOwners, maxWeek } = params;
+  const {
+    rows,
+    byeBySeasonTeam,
+    adpLookup,
+    officialByKey,
+    maxOfficialWeekBySeason,
+    teamNameByOwner,
+    allOwners,
+    maxWeek,
+  } = params;
 
   const scopedRows = rows.filter(
     (r) =>
@@ -233,7 +275,7 @@ function computeInjuryImpactForWeekCap(params: {
   const seasonsSet = new Set<number>();
   let maxObservedWeek = 0;
 
-  // Group ALL season rows (not just up to maxWeek, so pre-season return projections work if needed)
+  // Group ALL season rows (not just up to maxWeek, so pre-season return projections & next-week injury checks work)
   const fullSeasonPlayerRows = new Map<string, InjuryMatchupPlayerInput[]>();
   for (const r of rows) {
     if (!TRACKED_POSITIONS.has(r.position.toUpperCase())) continue;
@@ -257,6 +299,39 @@ function computeInjuryImpactForWeekCap(params: {
     scopedByPlayer.set(pk, list);
   }
 
+  // Helper: resolve official NFL injury for (season, week, sleeperPlayerId),
+  // carrying forward from the latest official week only when `week > maxOfficialWeek`
+  // and the player missed every non-bye game in between.
+  const resolveOfficialInjury = (
+    season: number,
+    week: number,
+    sleeperPlayerId: string,
+    effectiveByeWeek: number | null,
+    fullRowsByWeek: Map<number, InjuryMatchupPlayerInput>
+  ): OfficialInjuryInput | null => {
+    const direct = officialByKey.get(`${season}:${week}:${sleeperPlayerId}`);
+    if (direct) return direct;
+    const maxOff = maxOfficialWeekBySeason.get(season) ?? 0;
+    if (maxOff === 0 || week <= maxOff) return null;
+
+    let checkWk = week - 1;
+    while (checkWk > maxOff) {
+      if (effectiveByeWeek !== null && checkWk === effectiveByeWeek) {
+        checkWk -= 1;
+        continue;
+      }
+      const midRow = fullRowsByWeek.get(checkWk);
+      if (!midRow || midRow.projected_points > 0.5 || midRow.actual_points !== 0) {
+        return null;
+      }
+      checkWk -= 1;
+    }
+    if (effectiveByeWeek !== null && checkWk === effectiveByeWeek) {
+      checkWk -= 1;
+    }
+    return officialByKey.get(`${season}:${checkWk}:${sleeperPlayerId}`) ?? null;
+  };
+
   // Accumulate per-(owner, season, sleeper_player_id) injury events
   const itemMap = new Map<
     string,
@@ -271,17 +346,63 @@ function computeInjuryImpactForWeekCap(params: {
       adpSource: PlayerInjuryImpactItem['adpSource'];
       adpMultiplier: number;
       missedWeeks: number[];
+      midGameExitWeeks: number[];
+      missedGameEquivSum: number;
       expPtsSum: number;
+      expBaselineSum: number;
+      expBaselineCount: number;
+      injuryStatus: string | null;
+      primaryInjury: string | null;
       wasStarterBeforeInjury: boolean;
     }
   >();
 
+  const getOrCreateAcc = (
+    row: InjuryMatchupPlayerInput,
+    adpEntry: { rank: number; source: PlayerInjuryImpactItem['adpSource'] },
+    adpMultiplier: number,
+    wasStarter: boolean
+  ) => {
+    const ownerKey = `${row.owner}:${row.season}:${row.sleeper_player_id}`;
+    let acc = itemMap.get(ownerKey);
+    if (!acc) {
+      acc = {
+        season: row.season,
+        sleeperPlayerId: row.sleeper_player_id,
+        playerName: row.player_name,
+        position: row.position.toUpperCase(),
+        nflTeam: row.nfl_team,
+        owner: row.owner,
+        adpRank: adpEntry.rank,
+        adpSource: adpEntry.source,
+        adpMultiplier,
+        missedWeeks: [],
+        midGameExitWeeks: [],
+        missedGameEquivSum: 0,
+        expPtsSum: 0,
+        expBaselineSum: 0,
+        expBaselineCount: 0,
+        injuryStatus: null,
+        primaryInjury: null,
+        wasStarterBeforeInjury: wasStarter,
+      };
+      itemMap.set(ownerKey, acc);
+    }
+    return acc;
+  };
+
   for (const [pk, playerScopedRows] of scopedByPlayer.entries()) {
     playerScopedRows.sort((a, b) => a.week - b.week);
     const fullRows = fullSeasonPlayerRows.get(pk) ?? playerScopedRows;
+    const fullRowsByWeek = new Map<number, InjuryMatchupPlayerInput>();
+    for (const fr of fullRows) {
+      if (!fullRowsByWeek.has(fr.week)) fullRowsByWeek.set(fr.week, fr);
+    }
+
     const sample = playerScopedRows[0];
     const season = sample.season;
     const nflTeam = sample.nfl_team;
+    const hasOfficialSeasonData = (maxOfficialWeekBySeason.get(season) ?? 0) > 0;
 
     const listedByeWeek = nflTeam
       ? byeBySeasonTeam.get(`${season}:${nflTeam}`) ?? null
@@ -289,9 +410,7 @@ function computeInjuryImpactForWeekCap(params: {
 
     // Detect if this player changed NFL teams after `season` (scored on listed team's bye week)
     const rowOnListedBye =
-      listedByeWeek !== null
-        ? fullRows.find((r) => r.week === listedByeWeek)
-        : undefined;
+      listedByeWeek !== null ? fullRowsByWeek.get(listedByeWeek) : undefined;
     const playedOnListedBye =
       rowOnListedBye !== undefined &&
       (rowOnListedBye.projected_points > 0.5 || rowOnListedBye.actual_points > 0);
@@ -325,70 +444,139 @@ function computeInjuryImpactForWeekCap(params: {
     const activeRows = fullRows.filter((r) => r.projected_points > 0.5);
 
     for (const row of playerScopedRows) {
-      // Only count full missed games (projected <= 0.5 and actual === 0) outside NFL bye week
-      if (row.projected_points > 0.5 || row.actual_points !== 0) continue;
       if (effectiveByeWeek !== null && row.week === effectiveByeWeek) continue;
 
-      // Compute pre-injury expected PPG from up to 4 most recent active weeks BEFORE this missed week
-      const priorActive = activeRows.filter((a) => a.week < row.week);
-      let expPpg = 0;
-      let wasStarter = false;
-
-      if (priorActive.length > 0) {
-        const recent = priorActive.slice(-4);
-        expPpg =
-          recent.reduce((s, a) => s + a.projected_points, 0) / recent.length;
-        wasStarter = recent.some((a) => a.is_starter);
-      } else {
-        // Missed from Week 1 onward (preseason injury / PUP / suspension)
-        const postActive = activeRows.filter((a) => a.week > row.week);
-        if (postActive.length > 0) {
-          const firstFew = postActive.slice(0, 4);
-          expPpg =
-            firstFew.reduce((s, a) => s + a.projected_points, 0) / firstFew.length;
-          wasStarter = firstFew.some((a) => a.is_starter);
-        } else {
-          // Missed the entire season (0 active weeks): only include top-150 ADP players
-          expPpg = estimatePreseasonExpPpg(row.position, adpEntry.rank);
-          wasStarter = adpEntry.rank <= 120;
+      // Case 1: Full missed game (projected <= 0.5 and actual === 0)
+      if (row.projected_points <= 0.5 && row.actual_points === 0) {
+        let officialEntry: OfficialInjuryInput | null = null;
+        if (hasOfficialSeasonData) {
+          officialEntry = resolveOfficialInjury(
+            season,
+            row.week,
+            row.sleeper_player_id,
+            effectiveByeWeek,
+            fullRowsByWeek
+          );
+          // Strict gate: exclude healthy backups (e.g. Quinn Ewers), suspensions, exempt list, healthy scratches
+          if (!officialEntry) continue;
         }
+
+        // Compute pre-injury expected PPG from up to 4 most recent active weeks BEFORE this missed week
+        const priorActive = activeRows.filter((a) => a.week < row.week);
+        let expPpg = 0;
+        let wasStarter = false;
+
+        if (priorActive.length > 0) {
+          const recent = priorActive.slice(-4);
+          expPpg =
+            recent.reduce((s, a) => s + a.projected_points, 0) / recent.length;
+          wasStarter = recent.some((a) => a.is_starter);
+        } else {
+          // Missed from Week 1 onward (preseason injury / PUP / IR)
+          const postActive = activeRows.filter((a) => a.week > row.week);
+          if (postActive.length > 0) {
+            const firstFew = postActive.slice(0, 4);
+            expPpg =
+              firstFew.reduce((s, a) => s + a.projected_points, 0) / firstFew.length;
+            wasStarter = firstFew.some((a) => a.is_starter);
+          } else {
+            // Missed the entire season (0 active weeks): only include top-150 ADP players
+            expPpg = estimatePreseasonExpPpg(row.position, adpEntry.rank);
+            wasStarter = adpEntry.rank <= 120;
+          }
+        }
+
+        if (expPpg < MIN_PRE_INJURY_EXP_PPG) continue;
+
+        const acc = getOrCreateAcc(row, adpEntry, adpMultiplier, wasStarter);
+        if (!acc.missedWeeks.includes(row.week)) {
+          acc.missedWeeks.push(row.week);
+          acc.missedGameEquivSum += 1;
+          acc.expPtsSum += expPpg;
+          acc.expBaselineSum += expPpg;
+          acc.expBaselineCount += 1;
+          acc.wasStarterBeforeInjury = acc.wasStarterBeforeInjury || wasStarter;
+          if (officialEntry) {
+            acc.injuryStatus = pickHigherSeverityStatus(
+              acc.injuryStatus,
+              officialEntry.injury_status
+            );
+            if (!acc.primaryInjury && officialEntry.primary_injury) {
+              acc.primaryInjury = officialEntry.primary_injury;
+            }
+          }
+        }
+        continue;
       }
 
-      if (expPpg < MIN_PRE_INJURY_EXP_PPG) continue;
+      // Case 2: Mid-Game Injury Exit
+      // Player suited up (projected >= 6.0, not officially Out/IR that week), left early with
+      // actual < 50% of projected, and was officially injured & out for their very next NFL game
+      // (skipping an intervening NFL bye week, e.g. Drake Maye Wk 10 Fibula -> Wk 11 Bye -> Wk 12 Out).
+      if (
+        hasOfficialSeasonData &&
+        row.projected_points >= MIN_MID_GAME_EXIT_PROJ &&
+        row.actual_points < row.projected_points * MAX_MID_GAME_EXIT_ACTUAL_RATIO
+      ) {
+        const injuredThisWeek = officialByKey.has(
+          `${season}:${row.week}:${row.sleeper_player_id}`
+        );
+        if (injuredThisWeek) continue;
 
-      const ownerKey = `${row.owner}:${season}:${row.sleeper_player_id}`;
-      let acc = itemMap.get(ownerKey);
-      if (!acc) {
-        acc = {
+        const nextGameWeek =
+          effectiveByeWeek !== null && row.week + 1 === effectiveByeWeek
+            ? row.week + 2
+            : row.week + 1;
+
+        const nextOfficial = resolveOfficialInjury(
           season,
-          sleeperPlayerId: row.sleeper_player_id,
-          playerName: row.player_name,
-          position: row.position.toUpperCase(),
-          nflTeam: row.nfl_team,
-          owner: row.owner,
-          adpRank: adpEntry.rank,
-          adpSource: adpEntry.source,
-          adpMultiplier,
-          missedWeeks: [],
-          expPtsSum: 0,
-          wasStarterBeforeInjury: wasStarter,
-        };
-        itemMap.set(ownerKey, acc);
-      }
-      if (!acc.missedWeeks.includes(row.week)) {
-        acc.missedWeeks.push(row.week);
-        acc.expPtsSum += expPpg;
-        acc.wasStarterBeforeInjury = acc.wasStarterBeforeInjury || wasStarter;
+          nextGameWeek,
+          row.sleeper_player_id,
+          effectiveByeWeek,
+          fullRowsByWeek
+        );
+        if (!nextOfficial) continue;
+
+        // If the player was rostered on `nextGameWeek`, verify they actually missed that game
+        const nextRow = fullRowsByWeek.get(nextGameWeek);
+        if (nextRow && (nextRow.projected_points > 0.5 || nextRow.actual_points !== 0)) {
+          continue;
+        }
+
+        const lostExpPts = Math.max(
+          0,
+          row.projected_points - Math.max(0, row.actual_points)
+        );
+        if (lostExpPts < MIN_PRE_INJURY_EXP_PPG) continue;
+
+        const lostFraction = Math.min(1, lostExpPts / row.projected_points);
+        const acc = getOrCreateAcc(row, adpEntry, adpMultiplier, row.is_starter);
+        if (!acc.midGameExitWeeks.includes(row.week)) {
+          acc.midGameExitWeeks.push(row.week);
+          acc.missedGameEquivSum += lostFraction;
+          acc.expPtsSum += lostExpPts;
+          acc.expBaselineSum += row.projected_points;
+          acc.expBaselineCount += 1;
+          acc.wasStarterBeforeInjury = acc.wasStarterBeforeInjury || row.is_starter;
+          acc.injuryStatus = pickHigherSeverityStatus(acc.injuryStatus, 'Left Early');
+          if (!acc.primaryInjury && nextOfficial.primary_injury) {
+            acc.primaryInjury = nextOfficial.primary_injury;
+          }
+        }
       }
     }
   }
 
   // Finalize per-player items
   const allItems: PlayerInjuryImpactItem[] = [...itemMap.values()].map((acc) => {
-    const missedGames = acc.missedWeeks.length;
-    const preInjuryExpPpg = missedGames > 0 ? round2(acc.expPtsSum / missedGames) : 0;
+    const fullMissedGames = acc.missedWeeks.length;
+    const midGameExits = acc.midGameExitWeeks.length;
+    const missedGames =
+      midGameExits === 0 ? fullMissedGames : round1(acc.missedGameEquivSum);
+    const preInjuryExpPpg =
+      acc.expBaselineCount > 0 ? round2(acc.expBaselineSum / acc.expBaselineCount) : 0;
     const expectedPointsLost = round1(acc.expPtsSum);
-    const adpImpactScore = round1(missedGames * acc.adpMultiplier * 10);
+    const adpImpactScore = round1(acc.missedGameEquivSum * acc.adpMultiplier * 10);
     const blendedImpactScore = round1(acc.expPtsSum * acc.adpMultiplier);
     return {
       season: acc.season,
@@ -403,7 +591,12 @@ function computeInjuryImpactForWeekCap(params: {
       adpMultiplier: acc.adpMultiplier,
       preInjuryExpPpg,
       missedGames,
+      fullMissedGames,
+      midGameExits,
       missedWeeks: acc.missedWeeks.sort((a, b) => a - b),
+      midGameExitWeeks: acc.midGameExitWeeks.sort((a, b) => a - b),
+      injuryStatus: acc.injuryStatus,
+      primaryInjury: acc.primaryInjury,
       expectedPointsLost,
       adpImpactScore,
       blendedImpactScore,
@@ -423,6 +616,7 @@ function computeInjuryImpactForWeekCap(params: {
       owner,
       teamName: teamNameByOwner[owner] ?? owner,
       totalMissedGames: 0,
+      totalMidGameExits: 0,
       playersImpacted: 0,
       expectedPointsLost: 0,
       adpImpactScore: 0,
@@ -437,7 +631,8 @@ function computeInjuryImpactForWeekCap(params: {
   for (const item of allItems) {
     const team = teamMap.get(item.owner);
     if (!team) continue;
-    team.totalMissedGames += item.missedGames;
+    team.totalMissedGames = round1(team.totalMissedGames + item.missedGames);
+    team.totalMidGameExits += item.midGameExits;
     team.playersImpacted += 1;
     team.expectedPointsLost = round1(team.expectedPointsLost + item.expectedPointsLost);
     team.adpImpactScore = round1(team.adpImpactScore + item.adpImpactScore);
@@ -488,25 +683,45 @@ function computeInjuryImpactForWeekCap(params: {
 /**
  * Compute full Injury Impact Analysis (both Regular Season Wk 1–14 and
  * Full Season incl. Playoffs Wk 1–17) weighted by Pre-Season ADP,
- * Pre-Injury Expected PPG, and Blended (ADP × xPts).
+ * Pre-Injury Expected PPG, and Blended (ADP × xPts), backed by official
+ * NFL injury reports & medical reserve designations (IR/PUP/NFI) plus
+ * mid-game injury exits.
  */
 export function computeInjuryImpactPayload(params: {
   matchupPlayers: InjuryMatchupPlayerInput[];
   preseasonRanks: PreseasonPlayerRankInput[];
   startupPicks: StartupDraftPickInput[];
+  officialInjuries?: OfficialInjuryInput[];
   teamNameByOwner: Record<string, string>;
   owners?: string[];
 }): InjuryImpactPayload {
-  const { matchupPlayers, preseasonRanks, startupPicks, teamNameByOwner, owners = [] } =
-    params;
+  const {
+    matchupPlayers,
+    preseasonRanks,
+    startupPicks,
+    officialInjuries = [],
+    teamNameByOwner,
+    owners = [],
+  } = params;
 
   const byeBySeasonTeam = detectNflByeWeeksBySeason(matchupPlayers);
   const adpLookup = buildAdpLookup(preseasonRanks, startupPicks, matchupPlayers);
+
+  const officialByKey = new Map<string, OfficialInjuryInput>();
+  const maxOfficialWeekBySeason = new Map<number, number>();
+  for (const oi of officialInjuries) {
+    const key = `${oi.season}:${oi.week}:${oi.sleeper_player_id}`;
+    officialByKey.set(key, oi);
+    const prevMax = maxOfficialWeekBySeason.get(oi.season) ?? 0;
+    if (oi.week > prevMax) maxOfficialWeekBySeason.set(oi.season, oi.week);
+  }
 
   const regularSeason = computeInjuryImpactForWeekCap({
     rows: matchupPlayers,
     byeBySeasonTeam,
     adpLookup,
+    officialByKey,
+    maxOfficialWeekBySeason,
     teamNameByOwner,
     allOwners: owners,
     maxWeek: 14,
@@ -516,6 +731,8 @@ export function computeInjuryImpactPayload(params: {
     rows: matchupPlayers,
     byeBySeasonTeam,
     adpLookup,
+    officialByKey,
+    maxOfficialWeekBySeason,
     teamNameByOwner,
     allOwners: owners,
     maxWeek: 18,

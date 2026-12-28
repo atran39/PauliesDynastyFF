@@ -30,6 +30,7 @@ import { evaluateIngestionHealth } from './health';
 import {
   computeInjuryImpactPayload,
   type InjuryMatchupPlayerInput,
+  type OfficialInjuryInput,
   type PreseasonPlayerRankInput,
   type StartupDraftPickInput,
 } from './injury-impact';
@@ -1169,28 +1170,77 @@ const getCachedProductionData = unstable_cache(
 
     const rawTeamProd = (prodRes.data ?? []) as SleeperProductionRow[];
 
-    // Find pre-season snapshot per league (latest snapshot on/before Sep 10 of that season, else earliest)
+    // Find the latest POPULATED pre-season snapshot per league (skipping compacted empty snapshots
+    // whose roster_assets were pruned, picking the latest snapshot on/before Sep 15 with redraft_value > 0).
     const seasonByLeagueId = new Map<number, number>(
       (leaguesRes.data ?? []).map((l) => [Number(l.id), Number(l.season)])
     );
-    const preseasonSnapByLeague = new Map<number, { snapId: number; season: number }>();
+    const targetSeasons = [...new Set([...seasonByLeagueId.values()])];
+
+    const snapsByLeague = new Map<number, Array<{ id: number; snapshot_date: string }>>();
     for (const s of snapshotsRes.data ?? []) {
       const lid = Number(s.league_id);
-      const season = seasonByLeagueId.get(lid);
-      if (!season) continue;
-      const cutoff = `${season}-09-10`;
-      const existing = preseasonSnapByLeague.get(lid);
-      if (!existing) {
-        preseasonSnapByLeague.set(lid, { snapId: Number(s.id), season });
-      } else if (String(s.snapshot_date) <= cutoff) {
-        preseasonSnapByLeague.set(lid, { snapId: Number(s.id), season });
-      }
+      const list = snapsByLeague.get(lid) ?? [];
+      list.push({ id: Number(s.id), snapshot_date: String(s.snapshot_date) });
+      snapsByLeague.set(lid, list);
     }
 
-    const preseasonSnapIds = [...preseasonSnapByLeague.values()].map((x) => x.snapId);
-    const seasonBySnapId = new Map<number, number>(
-      [...preseasonSnapByLeague.values()].map((x) => [x.snapId, x.season])
-    );
+    const resolvePreseasonSnapForLeague = async (
+      lid: number
+    ): Promise<{ snapId: number; season: number } | null> => {
+      const season = seasonByLeagueId.get(lid);
+      const snaps = snapsByLeague.get(lid) ?? [];
+      if (!season || snaps.length === 0) return null;
+
+      const cutoff = `${season}-09-15`;
+      const windowStart = `${season}-07-15`;
+      const primaryCandidates = snaps
+        .filter((s) => s.snapshot_date >= windowStart && s.snapshot_date <= cutoff)
+        .map((s) => s.id);
+      const fallbackCandidates = snaps
+        .filter((s) => s.snapshot_date <= cutoff)
+        .map((s) => s.id);
+      const allIds = snaps.map((s) => s.id);
+
+      for (const candidateIds of [primaryCandidates, fallbackCandidates, allIds]) {
+        if (candidateIds.length === 0) continue;
+        const { data: hit } = await supabase
+          .from('roster_assets')
+          .select('snapshot_id')
+          .in('snapshot_id', candidateIds)
+          .gt('redraft_value', 0)
+          .order('snapshot_id', { ascending: false })
+          .limit(1);
+        if (hit && hit.length > 0 && hit[0].snapshot_id != null) {
+          return { snapId: Number(hit[0].snapshot_id), season };
+        }
+      }
+      return null;
+    };
+
+    const [resolvedPreseasonSnaps, rawOfficialInjuries] = await Promise.all([
+      Promise.all(leagueIds.map((lid) => resolvePreseasonSnapForLeague(lid))),
+      targetSeasons.length > 0
+        ? fetchAllRows<OfficialInjuryInput>((from, to) =>
+            supabase
+              .from('nfl_player_injuries')
+              .select('season, week, sleeper_player_id, injury_status, primary_injury')
+              .in('season', targetSeasons)
+              .order('season', { ascending: true })
+              .order('week', { ascending: true })
+              .order('sleeper_player_id', { ascending: true })
+              .range(from, to)
+          )
+        : Promise.resolve([] as OfficialInjuryInput[]),
+    ]);
+
+    const preseasonSnapIds: number[] = [];
+    const seasonBySnapId = new Map<number, number>();
+    for (const r of resolvedPreseasonSnaps) {
+      if (!r) continue;
+      preseasonSnapIds.push(r.snapId);
+      seasonBySnapId.set(r.snapId, r.season);
+    }
 
     const rawPreseasonAssets =
       preseasonSnapIds.length > 0
@@ -1200,14 +1250,14 @@ const getCachedProductionData = unstable_cache(
             dynasty_value: number | null;
             overall_rank: number | null;
             player:
-              | { sleeper_id: string | null }
-              | Array<{ sleeper_id: string | null }>
+              | { sleeper_id: string | null; position: string | null }
+              | Array<{ sleeper_id: string | null; position: string | null }>
               | null;
           }>((from, to) =>
             supabase
               .from('roster_assets')
               .select(
-                'snapshot_id, redraft_value, dynasty_value, overall_rank, player:players(sleeper_id)'
+                'snapshot_id, redraft_value, dynasty_value, overall_rank, player:players(sleeper_id, position)'
               )
               .in('snapshot_id', preseasonSnapIds)
               .order('snapshot_id', { ascending: true })
@@ -1217,11 +1267,13 @@ const getCachedProductionData = unstable_cache(
         : [];
 
     const preseasonRanks: PreseasonPlayerRankInput[] = [];
+    const TRACKED_POS = new Set(['QB', 'RB', 'WR', 'TE']);
     for (const a of rawPreseasonAssets) {
       const p = Array.isArray(a.player) ? a.player[0] ?? null : a.player;
       const sid = p?.sleeper_id ? String(p.sleeper_id) : null;
+      const pos = p?.position ? String(p.position).toUpperCase() : '';
       const season = seasonBySnapId.get(Number(a.snapshot_id));
-      if (!sid || !season) continue;
+      if (!sid || !season || !TRACKED_POS.has(pos)) continue;
       preseasonRanks.push({
         season,
         sleeper_player_id: sid,
@@ -1277,6 +1329,7 @@ const getCachedProductionData = unstable_cache(
       matchupPlayers,
       preseasonRanks,
       startupPicks,
+      officialInjuries: rawOfficialInjuries,
       teamNameByOwner,
       owners: Object.keys(teamNameByOwner),
     });
@@ -1359,7 +1412,7 @@ const getCachedProductionData = unstable_cache(
       injuryImpact,
     };
   },
-  ['dashboard-production-v4'],
+  ['dashboard-production-v5'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.PRODUCTION],

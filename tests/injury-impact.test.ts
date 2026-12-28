@@ -5,7 +5,9 @@ import {
   detectNflByeWeeksBySeason,
   formatMissedWeeksRanges,
   type InjuryMatchupPlayerInput,
+  type OfficialInjuryInput,
 } from '../src/lib/injury-impact';
+import { buildSeasonNflInjuryRecords } from '../src/lib/nfl-injuries';
 
 function makeWeekRow(
   overrides: Partial<InjuryMatchupPlayerInput> & {
@@ -161,5 +163,191 @@ describe('Injury Impact Analysis', () => {
     expect(carol.expectedPointsLost).toBe(30);
     expect(alice.adpImpactScore).toBeGreaterThan(carol.adpImpactScore * 4);
     expect(alice.blendedImpactScore).toBeGreaterThan(carol.blendedImpactScore * 4);
+  });
+
+  it('gates missed games on official NFL injury reports (excluding healthy backups & suspensions), captures mid-game exits across bye weeks, and carries forward week 17', () => {
+    const rows: InjuryMatchupPlayerInput[] = [];
+    const officialInjuries: OfficialInjuryInput[] = [];
+
+    for (let w = 1; w <= 17; w++) {
+      const isNeBye = w === 11;
+      // Two healthy NE teammates so Week 11 is detected as NE's bye week
+      rows.push(
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'ne_wr1',
+          player_name: 'Healthy NE WR',
+          nfl_team: 'NE',
+          owner: 'carol',
+          projected_points: isNeBye ? 0 : 12,
+          actual_points: isNeBye ? 0 : 13,
+        }),
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'ne_rb1',
+          player_name: 'Healthy NE RB',
+          position: 'RB',
+          nfl_team: 'NE',
+          owner: 'carol',
+          projected_points: isNeBye ? 0 : 11,
+          actual_points: isNeBye ? 0 : 10,
+        }),
+        // Healthy backup QB (Quinn Ewers scenario): 0/0 in Wk 1-14, starts Wk 15-17 with 15 xPPG -> must have 0 injuries!
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'ewers',
+          player_name: 'Quinn Ewers',
+          position: 'QB',
+          nfl_team: 'MIA',
+          owner: 'dvdtequa',
+          is_starter: w >= 15,
+          projected_points: w >= 15 ? 15 : 0,
+          actual_points: w >= 15 ? 14 : 0,
+        }),
+        // Suspended WR: 0/0 in Wk 1-4 (NO official injury), plays Wk 5-17 -> must have 0 injuries!
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'suspended_wr',
+          player_name: 'Suspended WR',
+          position: 'WR',
+          nfl_team: 'KC',
+          owner: 'dvdtequa',
+          projected_points: w <= 4 ? 0 : 14,
+          actual_points: w <= 4 ? 0 : 15,
+        }),
+        // Drake Maye scenario:
+        // - Healthy Wk 1-9 on dvdtequa (22 xPPG)
+        // - Mid-game Fibula injury Wk 10 on dvdtequa (proj 22.28, actual 3.02)
+        // - Wk 11 NE Bye on dvdtequa (0/0)
+        // - Traded to diddledum for Wk 12-17: officially Out (Fibula) Wk 12-16 (nflverse maxWk=16), still 0/0 in Wk 17
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: '11564',
+          player_name: 'Drake Maye',
+          position: 'QB',
+          nfl_team: 'NE',
+          owner: w <= 11 ? 'dvdtequa' : 'diddledum',
+          is_starter: w <= 10,
+          projected_points: w <= 9 ? 22 : w === 10 ? 22.28 : 0,
+          actual_points: w <= 9 ? 24 : w === 10 ? 3.02 : 0,
+        })
+      );
+    }
+
+    // Official nflverse coverage through Week 16 only (Week 17 must carry forward from Week 16!)
+    for (let w = 12; w <= 16; w++) {
+      officialInjuries.push({
+        season: 2026,
+        week: w,
+        sleeper_player_id: '11564',
+        injury_status: 'Out',
+        primary_injury: 'Fibula',
+      });
+    }
+
+    const payload = computeInjuryImpactPayload({
+      matchupPlayers: rows,
+      preseasonRanks: [
+        { season: 2026, sleeper_player_id: '11564', redraft_value: 7536, dynasty_value: 8340, overall_rank: 6 },
+      ],
+      startupPicks: [],
+      officialInjuries,
+      teamNameByOwner: {
+        dvdtequa: 'Team Andrew',
+        diddledum: 'Team Diddle',
+        carol: 'Team Carol',
+      },
+      owners: ['dvdtequa', 'diddledum', 'carol'],
+    });
+
+    // Regular season (Wk 1-14):
+    const dvdReg = payload.regularSeason.teams.find((t) => t.owner === 'dvdtequa')!;
+    const diddleReg = payload.regularSeason.teams.find((t) => t.owner === 'diddledum')!;
+
+    // Quinn Ewers & Suspended WR completely excluded; ONLY Drake Maye Wk 10 mid-game exit counted for dvdtequa!
+    expect(dvdReg.injuries).toHaveLength(1);
+    expect(dvdReg.injuries[0].playerName).toBe('Drake Maye');
+    expect(dvdReg.injuries[0].fullMissedGames).toBe(0);
+    expect(dvdReg.injuries[0].midGameExits).toBe(1);
+    expect(dvdReg.injuries[0].midGameExitWeeks).toEqual([10]);
+    expect(dvdReg.injuries[0].missedGames).toBe(0.9); // (22.28 - 3.02) / 22.28 = 0.864 -> 0.9
+    expect(dvdReg.injuries[0].expectedPointsLost).toBe(19.3); // 22.28 - 3.02 = 19.26 -> 19.3
+    expect(dvdReg.injuries[0].injuryStatus).toBe('Left Early');
+    expect(dvdReg.injuries[0].primaryInjury).toBe('Fibula');
+    expect(dvdReg.totalMidGameExits).toBe(1);
+
+    // diddledum absorbed Wk 12-14 (3 full missed games) in Regular Season
+    expect(diddleReg.injuries).toHaveLength(1);
+    expect(diddleReg.injuries[0].fullMissedGames).toBe(3);
+    expect(diddleReg.injuries[0].missedWeeks).toEqual([12, 13, 14]);
+    expect(diddleReg.injuries[0].injuryStatus).toBe('Out');
+    expect(diddleReg.injuries[0].primaryInjury).toBe('Fibula');
+
+    // Full season (incl. Playoffs Wk 1-17): Wk 17 carried forward for Drake Maye on diddledum (6 full missed games),
+    // while Quinn Ewers stays 0 for dvdtequa!
+    const diddleFull = payload.fullSeason.teams.find((t) => t.owner === 'diddledum')!;
+    const dvdFull = payload.fullSeason.teams.find((t) => t.owner === 'dvdtequa')!;
+    expect(diddleFull.injuries[0].fullMissedGames).toBe(6);
+    expect(diddleFull.injuries[0].missedWeeks).toEqual([12, 13, 14, 15, 16, 17]);
+    expect(dvdFull.injuries).toHaveLength(1);
+    expect(dvdFull.injuries[0].playerName).toBe('Drake Maye');
+  });
+
+  it('parses official nflverse CSVs accurately: includes Out/Doubtful/IR/PUP/NFI/Inactive(Q) and excludes suspensions, exempt, resting, and healthy backups', () => {
+    const rostersCsv = [
+      'position,status,status_description_abbr,gsis_id,sleeper_id,full_name,team,week',
+      'QB,INA,A01,G_EWERS,12500,Quinn Ewers,MIA,1',
+      'WR,RES,R40,G_RICE,10229,Rashee Rice,KC,1',
+      'RB,EXE,E02,G_JACOBS,5850,Josh Jacobs,GB,1',
+      'WR,RES,R01,G_NABERS,11632,Malik Nabers,NYG,6',
+      'WR,INA,A01,G_PUKA,9493,Puka Nacua,LA,2',
+      'QB,ACT,A01,G_MAYE,11564,Drake Maye,NE,12',
+      'TE,RES,R04,G_PUP,7000,PUP Tight End,SF,1',
+      'RB,ACT,A01,G_REST,8000,Resting RB,BAL,18',
+    ].join('\n');
+
+    const injuriesCsv = [
+      'week,gsis_id,position,full_name,team,report_status,report_primary_injury,report_secondary_injury,practice_primary_injury,practice_secondary_injury',
+      '5,G_NABERS,WR,Malik Nabers,NYG,Out,Knee,,Knee,',
+      '2,G_PUKA,WR,Puka Nacua,LA,Questionable,Hip,,Hip,',
+      '12,G_MAYE,QB,Drake Maye,NE,Out,Fibula,,Fibula,',
+      '18,G_REST,RB,Resting RB,BAL,Out,"Not injury related - resting player",,,',
+    ].join('\n');
+
+    const { rows, maxNflverseWeek } = buildSeasonNflInjuryRecords({
+      season: 2026,
+      injuriesCsv,
+      rostersCsv,
+    });
+
+    expect(maxNflverseWeek).toBe(18);
+
+    const byKey = new Map(rows.map((r) => [`${r.week}:${r.sleeper_player_id}`, r]));
+
+    // Included:
+    expect(byKey.get('5:11632')?.injury_status).toBe('Out');
+    expect(byKey.get('5:11632')?.primary_injury).toBe('Knee');
+    // IR week carries forward prior primary_injury ('Knee')
+    expect(byKey.get('6:11632')?.injury_status).toBe('IR');
+    expect(byKey.get('6:11632')?.primary_injury).toBe('Knee');
+    // Questionable + gameday INA -> Inactive (Q)
+    expect(byKey.get('2:9493')?.injury_status).toBe('Inactive (Q)');
+    expect(byKey.get('2:9493')?.primary_injury).toBe('Hip');
+    // Out with Fibula
+    expect(byKey.get('12:11564')?.injury_status).toBe('Out');
+    expect(byKey.get('12:11564')?.primary_injury).toBe('Fibula');
+    // PUP
+    expect(byKey.get('1:7000')?.injury_status).toBe('PUP');
+
+    // Strictly Excluded:
+    expect(byKey.has('1:12500')).toBe(false); // Healthy backup QB (Quinn Ewers)
+    expect(byKey.has('1:10229')).toBe(false); // Suspended (R40)
+    expect(byKey.has('1:5850')).toBe(false); // Exempt (E02)
+    expect(byKey.has('18:8000')).toBe(false); // Not injury related - resting player
   });
 });
