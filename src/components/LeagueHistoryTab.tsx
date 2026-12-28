@@ -4436,10 +4436,10 @@ function StadiumPennantBanner({
 
   const widthClass =
     tier === 'primary'
-      ? 'w-[224px] sm:w-[248px]'
+      ? 'w-[232px] sm:w-[258px]'
       : tier === 'shame'
-        ? 'w-[186px] sm:w-[196px]'
-        : 'w-[194px] sm:w-[208px]';
+        ? 'w-[196px] sm:w-[208px]'
+        : 'w-[204px] sm:w-[220px]';
 
   const chainDropClass =
     tier === 'primary'
@@ -4481,8 +4481,8 @@ function StadiumPennantBanner({
         </div>
       ) : null}
 
-      {/* 3D Sculpted Plush Velvet / Wool-Felt Hanging Banner (2:3 aspect ratio) */}
-      <div className="relative -mt-1 aspect-[2/3] w-full">
+      {/* 3D Sculpted Plush Velvet / Wool-Felt Hanging Banner (420x750 tall pennant) */}
+      <div className="relative -mt-1 aspect-[420/750] w-full">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={bannerSrc}
@@ -4493,8 +4493,8 @@ function StadiumPennantBanner({
           className="pointer-events-none h-full w-full object-contain drop-shadow-[0_18px_20px_rgba(0,0,0,0.78)]"
         />
 
-        {/* Stitched Embroidered Content Overlay Centered Inside the Plush Cloth Piping */}
-        <div className="absolute inset-x-[23%] top-[23%] bottom-[22%] flex flex-col items-center justify-between text-center">
+        {/* Stitched Embroidered Content Overlay Centered Safely Inside the Straight Cloth Piping */}
+        <div className="absolute inset-x-[22%] top-[19%] bottom-[24%] flex flex-col items-center justify-center gap-2 overflow-hidden text-center">
           {/* Crest Medallion + Stitched Title */}
           <div className="flex w-full flex-col items-center">
             <SleeperLogoBadge
@@ -4502,7 +4502,7 @@ function StadiumPennantBanner({
               alt={emblemAlt ?? title}
               fallbackEmoji={emblem}
               cornerBadge={isKeeperOnlyChamp ? '🛡️' : emblem}
-              size="md"
+              size={tier === 'primary' ? 'md' : 'sm'}
               imageFit={emblemFit}
               ringClassName={
                 isKeeperOnlyChamp
@@ -4513,13 +4513,17 @@ function StadiumPennantBanner({
               }
             />
             <div
-              className={`mt-1.5 text-[8.5px] font-bold tracking-[0.22em] uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] ${
+              className={`mt-1.5 text-[8px] font-bold tracking-[0.22em] uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] ${
                 isKeeperOnlyChamp ? 'text-slate-200' : 'text-[#f3d485]'
               }`}
             >
               {kicker}
             </div>
-            <div className="mt-0.5 font-serif text-[13px] leading-[1.12] font-black tracking-wide text-[#fffdf9] uppercase drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)]">
+            <div
+              className={`mt-0.5 font-serif leading-[1.12] font-black tracking-wide text-[#fffdf9] uppercase drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)] ${
+                tier === 'primary' ? 'text-[13.5px]' : 'text-[12px]'
+              }`}
+            >
               {title}
             </div>
 
@@ -4530,7 +4534,7 @@ function StadiumPennantBanner({
                 }`}
               />
               <span
-                className={`font-serif text-[9px] ${
+                className={`font-serif text-[8.5px] ${
                   isKeeperOnlyChamp ? 'text-slate-200' : 'text-[#f3d485]'
                 }`}
               >
@@ -4543,7 +4547,7 @@ function StadiumPennantBanner({
               />
             </div>
 
-            <div className="line-clamp-2 text-[9.5px] leading-tight font-semibold text-[#efe4cf] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+            <div className="line-clamp-2 text-[9px] leading-[1.18] font-semibold text-[#efe4cf] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
               {subtitle}
             </div>
           </div>
@@ -4563,7 +4567,7 @@ function StadiumPennantBanner({
                       {years.map((yr) => (
                         <span
                           key={yr}
-                          className={`rounded px-1.5 py-0.5 font-mono text-xs font-black tracking-wider shadow-md ${
+                          className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-black tracking-wider shadow-md ${
                             variant === 'championship'
                               ? 'cozy-brass-plaque border border-[#fff3c4]/80 text-[#1c1308]'
                               : variant === 'division'
@@ -4593,10 +4597,10 @@ function StadiumPennantBanner({
                       {secondaryYears.years.map((yr) => (
                         <span
                           key={`sec-${yr}`}
-                          className="cozy-silver-plaque inline-flex items-center gap-1 rounded border border-white/80 px-1.5 py-0.5 font-mono text-[11px] font-black tracking-wider text-slate-950 shadow-md"
+                          className="cozy-silver-plaque inline-flex items-center gap-1 rounded border border-white/80 px-1.5 py-0.5 font-mono text-[10.5px] font-black tracking-wider text-slate-950 shadow-md"
                         >
                           <span>{yr}</span>
-                          <span className="rounded bg-slate-900 px-1 py-0.2 text-[7.5px] font-bold text-slate-100 uppercase">
+                          <span className="rounded bg-slate-900 px-1 py-0.2 text-[7px] font-bold text-slate-100 uppercase">
                             Keeper
                           </span>
                         </span>
@@ -4606,7 +4610,7 @@ function StadiumPennantBanner({
                 ) : null}
               </>
             ) : (
-              <div className="font-mono text-[9.5px] font-bold tracking-wider text-[#d8cbb4]/75 uppercase drop-shadow">
+              <div className="font-mono text-[9px] font-bold tracking-wider text-[#d8cbb4]/75 uppercase drop-shadow">
                 {emptyText}
               </div>
             )}
