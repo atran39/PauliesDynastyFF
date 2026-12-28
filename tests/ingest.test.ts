@@ -360,6 +360,36 @@ describe('Sleeper trade builder & pick resolution repricing', () => {
     expect(aliceAfterDraft.sellAlpha).toBe(100); // 2000 - 1900
     expect(aliceAfterDraft.netAlpha).toBe(2800);
   });
+
+  it('skips excluded full-roster-for-FAAB swap transaction IDs during trade ingestion', () => {
+    const rosterMetaById = new Map([
+      [1, { roster_id: 1, owner: 'dvdtequa', team_name: 'dvdtequa' }],
+      [2, { roster_id: 2, owner: 'mikulis', team_name: 'mikulis' }],
+    ]);
+
+    for (const txId of ['1334336133080821760', '1334341540276862976']) {
+      const rec = buildSleeperTradeRecord({
+        tx: {
+          transaction_id: txId,
+          type: 'trade',
+          status: 'complete',
+          roster_ids: [1, 2],
+          adds: { '4983': 2 },
+          drops: { '4983': 1 },
+          created: Date.UTC(2026, 2, 2, 23, 26, 42),
+        },
+        leagueId: 2,
+        season: 2026,
+        week: 1,
+        rosterMetaById,
+        playerMetaBySleeperId: new Map(),
+        valueAtTradeBySleeperId: new Map([['4983', 2000]]),
+        valueNowBySleeperId: new Map([['4983', 2000]]),
+        valueNowByName: new Map(),
+      });
+      expect(rec).toBeNull();
+    }
+  });
 });
 
 describe('Dashboard cache key normalization & tags', () => {

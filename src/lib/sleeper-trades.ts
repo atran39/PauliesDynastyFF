@@ -1,5 +1,20 @@
 import type { SleeperTradeRecord, SleeperTradeSide, TradedAsset } from './types';
 
+/**
+ * Sleeper trade transaction IDs intentionally excluded from the trade database
+ * and analytics (e.g., temporary full-roster-for-FAAB swaps between dvdtequa
+ * and mikulis on 2026-03-02 and 2026-03-05).
+ */
+export const EXCLUDED_TRADE_TRANSACTION_IDS: ReadonlySet<string> = new Set([
+  '1334336133080821760', // 2026-03-02: 34-player roster-for-FAAB swap (dvdtequa -> mikulis)
+  '1334341540276862976', // 2026-03-05: 34-player roster-for-FAAB return (mikulis -> dvdtequa)
+]);
+
+export function isExcludedTradeTransactionId(transactionId: string | number | null | undefined): boolean {
+  if (transactionId === null || transactionId === undefined) return false;
+  return EXCLUDED_TRADE_TRANSACTION_IDS.has(String(transactionId));
+}
+
 export interface RawSleeperTradeDraftPick {
   season: string;
   round: number;
@@ -96,6 +111,7 @@ export function buildSleeperTradeRecord(params: {
   } = params;
 
   if (tx.type !== 'trade' || tx.status !== 'complete') return null;
+  if (isExcludedTradeTransactionId(tx.transaction_id)) return null;
 
   const rosterIds = [...new Set((tx.roster_ids ?? []).map(Number))].sort((a, b) => a - b);
   if (rosterIds.length < 2) return null;

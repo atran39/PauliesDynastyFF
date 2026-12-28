@@ -38,6 +38,7 @@ import {
   getSupabaseAdminClientIfConfigured,
   getSupabasePublicClient,
 } from './supabase';
+import { isExcludedTradeTransactionId } from './sleeper-trades';
 import type {
   AttributionMoveDayDetail,
   ChessiesAlphaPayload,
@@ -421,12 +422,14 @@ const getCachedAttributionData = unstable_cache(
       moveDays: topMoveDays,
       prevSnapshotByCurrId,
       snapshotAssets,
-      trades: (tradesRes.data ?? []) as SleeperTradeRecord[],
+      trades: ((tradesRes.data ?? []) as SleeperTradeRecord[]).filter(
+        (t) => !isExcludedTradeTransactionId(t.transaction_id)
+      ),
     });
 
     return { attributionRows, moveDetails };
   },
-  ['dashboard-attribution-rows-v3'],
+  ['dashboard-attribution-rows-v4'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.ATTRIBUTION],
@@ -507,11 +510,13 @@ const getCachedTradesData = unstable_cache(
 
     return {
       playerTenures,
-      sleeperTrades: (sleeperTradesRes.data ?? []) as SleeperTradeRecord[],
+      sleeperTrades: ((sleeperTradesRes.data ?? []) as SleeperTradeRecord[]).filter(
+        (t) => !isExcludedTradeTransactionId(t.transaction_id)
+      ),
       snapRangeByLeague,
     };
   },
-  ['dashboard-trades-v2'],
+  ['dashboard-trades-v3'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.TRADES],
