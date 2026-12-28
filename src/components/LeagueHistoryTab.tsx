@@ -1047,11 +1047,38 @@ export function LeagueHistoryTab({
                 className="cozy-sconce-glow pointer-events-none absolute inset-x-0 top-0 h-56"
               />
 
-              {/* Suspended 3D Plush Velvet & Felt Banners */}
+              {/* Suspended 3D Plush Velvet & Felt Banners — Elevated Center Championship Triad */}
               <div className="relative z-10 flex flex-wrap items-start justify-center gap-3 sm:gap-5">
-                {/* Banner 1: League Championships (Official Paulie's Logo — Dynasty & Keeper Era differentiated) */}
+                {/* Left Flank: Division Championships (Sleeper Division Icon) */}
+                <StadiumPennantBanner
+                  variant="division"
+                  tier="flank"
+                  className="order-2 sm:order-1"
+                  emblem="👑"
+                  emblemImageUrl={scopedCabinet.divisionBannerAvatarUrl}
+                  emblemAlt={`${scopedCabinet.displayDivisionName ?? 'Division'} icon`}
+                  kicker="Division"
+                  title="Division Champions"
+                  subtitle={
+                    scopedCabinet.rafterDivisionTitleAwards.length > 0
+                      ? Array.from(
+                          new Set(
+                            scopedCabinet.rafterDivisionTitleAwards.map((d) =>
+                              d.label.replace(/ Champ$/i, '')
+                            )
+                          )
+                        ).join(' · ')
+                      : scopedCabinet.displayDivisionName ?? 'Division'
+                  }
+                  years={scopedCabinet.rafterDivisionTitleAwards.map((d) => d.season)}
+                  emptyText="No Div Titles"
+                />
+
+                {/* Elevated Centerpiece: League Championships (Official Paulie's Logo — Dynasty & Keeper Era differentiated) */}
                 <StadiumPennantBanner
                   variant="championship"
+                  tier="primary"
+                  className="order-1 sm:order-2"
                   emblem="🏆"
                   emblemImageUrl="/paulies-logo.png"
                   emblemAlt="Paulie's on 4th & 14 Championship Logo"
@@ -1076,32 +1103,11 @@ export function LeagueHistoryTab({
                   emptyText="No Titles Yet"
                 />
 
-                {/* Banner 2: Division Championships (Sleeper Division Icon) */}
-                <StadiumPennantBanner
-                  variant="division"
-                  emblem="👑"
-                  emblemImageUrl={scopedCabinet.divisionBannerAvatarUrl}
-                  emblemAlt={`${scopedCabinet.displayDivisionName ?? 'Division'} icon`}
-                  kicker="Division"
-                  title="Division Champions"
-                  subtitle={
-                    scopedCabinet.rafterDivisionTitleAwards.length > 0
-                      ? Array.from(
-                          new Set(
-                            scopedCabinet.rafterDivisionTitleAwards.map((d) =>
-                              d.label.replace(/ Champ$/i, '')
-                            )
-                          )
-                        ).join(' · ')
-                      : scopedCabinet.displayDivisionName ?? 'Division'
-                  }
-                  years={scopedCabinet.rafterDivisionTitleAwards.map((d) => d.season)}
-                  emptyText="No Div Titles"
-                />
-
-                {/* Banner 3: Playoff Appearances (Team Logo) */}
+                {/* Right Flank: Playoff Appearances (Team Logo) */}
                 <StadiumPennantBanner
                   variant="playoffs"
+                  tier="flank"
+                  className="order-3"
                   emblem="♠"
                   emblemImageUrl={scopedCabinet.displayTeamAvatarUrl}
                   emblemAlt={`${scopedCabinet.displayTeamName} logo`}
@@ -1112,10 +1118,12 @@ export function LeagueHistoryTab({
                   emptyText="No Appearances"
                 />
 
-                {/* Banner 4 (only when applicable): Toilet Bowl / Consolation Loser Pennant (Team Logo) */}
+                {/* Far-Right Accent (only when applicable): Toilet Bowl / Consolation Loser Pennant */}
                 {scopedCabinet.rafterToiletBowlAwards.length > 0 ? (
                   <StadiumPennantBanner
                     variant="shame"
+                    tier="shame"
+                    className="order-4"
                     emblem="💩"
                     emblemImageUrl={scopedCabinet.shameBannerAvatarUrl}
                     emblemAlt={`${scopedCabinet.displayTeamName} logo`}
@@ -4381,6 +4389,8 @@ function SleeperLogoBadge({
 
 function StadiumPennantBanner({
   variant,
+  tier = 'flank',
+  className = '',
   emblem,
   emblemImageUrl,
   emblemAlt,
@@ -4394,6 +4404,8 @@ function StadiumPennantBanner({
   emptyText,
 }: {
   variant: 'championship' | 'division' | 'playoffs' | 'shame';
+  tier?: 'primary' | 'flank' | 'shame';
+  className?: string;
   emblem: string;
   emblemImageUrl?: string | null;
   emblemAlt?: string;
@@ -4422,16 +4434,32 @@ function StadiumPennantBanner({
           ? '/banners/banner_shame.png'
           : '/banners/banner_playoffs.png';
 
+  const widthClass =
+    tier === 'primary'
+      ? 'w-[224px] sm:w-[248px]'
+      : tier === 'shame'
+        ? 'w-[186px] sm:w-[196px]'
+        : 'w-[194px] sm:w-[208px]';
+
+  const chainDropClass =
+    tier === 'primary'
+      ? 'h-0'
+      : tier === 'shame'
+        ? 'h-0 sm:h-11'
+        : 'h-0 sm:h-8';
+
   return (
     <div
-      className={`group relative w-[206px] shrink-0 select-none transition duration-300 ease-out hover:-translate-y-1 hover:scale-[1.025] sm:w-[224px] ${
+      className={`group relative shrink-0 select-none transition duration-300 ease-out hover:-translate-y-1 hover:scale-[1.025] ${widthClass} ${className} ${
         hasAnyYears ? '' : 'opacity-65 saturate-[0.65] hover:opacity-85'
       }`}
     >
       {/* Overhead Miniature Brass Sconce Puck Casting Warm Glow Down the Cloth */}
       <div
         aria-hidden="true"
-        className={`mx-auto h-1.5 w-14 rounded-b-full ${
+        className={`mx-auto h-1.5 rounded-b-full ${
+          tier === 'primary' ? 'w-16' : 'w-12'
+        } ${
           !hasAnyYears
             ? 'bg-amber-200/20'
             : variant === 'shame'
@@ -4441,6 +4469,17 @@ function StadiumPennantBanner({
                 : 'bg-[#fef08a]/90 shadow-[0_2px_16px_rgba(253,224,71,0.95)]'
         }`}
       />
+
+      {/* Extended Antique Brass Suspension Chains for Flanking/Lower Banners */}
+      {tier !== 'primary' ? (
+        <div
+          aria-hidden="true"
+          className={`mx-auto hidden w-[64%] items-stretch justify-between sm:flex ${chainDropClass}`}
+        >
+          <span className="w-[3px] bg-[repeating-linear-gradient(180deg,#e6c271_0px,#e6c271_4px,#6b4e1c_4px,#6b4e1c_6px)] opacity-85 shadow-xs" />
+          <span className="w-[3px] bg-[repeating-linear-gradient(180deg,#e6c271_0px,#e6c271_4px,#6b4e1c_4px,#6b4e1c_6px)] opacity-85 shadow-xs" />
+        </div>
+      ) : null}
 
       {/* 3D Sculpted Plush Velvet / Wool-Felt Hanging Banner (2:3 aspect ratio) */}
       <div className="relative -mt-1 aspect-[2/3] w-full">
