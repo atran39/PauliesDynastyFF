@@ -1063,12 +1063,12 @@ const getCachedLeagueHistoryPayload = unstable_cache(
       await Promise.all([
         supabase
           .from('sleeper_league_seasons')
-          .select('league_id, season, name, status, playoff_week_start, last_scored_week')
+          .select('league_id, season, name, status, playoff_week_start, last_scored_week, metadata')
           .order('season', { ascending: false }),
         supabase
           .from('sleeper_league_managers')
           .select(
-            'league_id, season, roster_id, display_name, username, team_name, wins, losses, ties, fpts, fpts_against, ppts, final_rank'
+            'league_id, season, roster_id, display_name, username, team_name, wins, losses, ties, fpts, fpts_against, ppts, final_rank, roster_settings'
           )
           .order('season', { ascending: false })
           .order('roster_id', { ascending: true }),
@@ -1166,7 +1166,7 @@ const getCachedLeagueHistoryPayload = unstable_cache(
 
     return payload;
   },
-  ['dashboard-league-history-v3'],
+  ['dashboard-league-history-v4'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.HISTORY],

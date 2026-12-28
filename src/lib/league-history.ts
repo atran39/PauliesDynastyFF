@@ -15,9 +15,12 @@ import type {
   LeagueHistoryPayload,
   LeagueRecordBook,
   LeagueRecordEntry,
+  ManagerTrophyCabinet,
   RecordLineupPlayer,
+  SeasonDivisionWinner,
   SeasonHistorySummary,
   SeasonStandingRow,
+  TrophyAwardItem,
   WinStreakRecord,
 } from './types';
 
@@ -28,6 +31,7 @@ export interface HistorySeasonInput {
   status: string;
   playoff_week_start: number | null;
   last_scored_week: number | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 export interface HistoryManagerInput {
@@ -44,6 +48,7 @@ export interface HistoryManagerInput {
   fpts_against: number;
   ppts: number;
   final_rank: number | null;
+  roster_settings?: Record<string, unknown> | null;
 }
 
 export interface HistoryMatchupInput {
@@ -238,25 +243,77 @@ export function buildLeagueHistoryPayload(params: {
     winnersBracketRostersBySeason.set(Number(b.season), set);
   }
 
-  // 1. Build per-season summaries + brackets
+  // 1. Build per-season summaries + brackets + division winners
   const seasonSummaries: SeasonHistorySummary[] = sortedSeasons.map((s) => {
     const season = Number(s.season);
     const playoffWeekStart = Number(s.playoff_week_start ?? 15);
     const lastScoredWeek = Number(s.last_scored_week ?? 17);
     const isComplete = s.status === 'complete';
+    const isRegularSeasonComplete =
+      isComplete || s.status === 'post_season' || lastScoredWeek >= playoffWeekStart - 1;
     const seasonManagers = managers.filter((m) => Number(m.season) === season);
     const playoffRosterSet = winnersBracketRostersBySeason.get(season) ?? new Set<number>();
+
+    const seasonMeta = s.metadata ?? {};
+    const getDivisionName = (divId: number | null): string | null => {
+      if (divId === null) return null;
+      const raw = seasonMeta[`division_${divId}`];
+      if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
+      return `Division ${divId}`;
+    };
+
+    const getManagerDivisionId = (m: HistoryManagerInput): number | null => {
+      const raw = m.roster_settings?.division;
+      const num = Number(raw);
+      return Number.isFinite(num) && num > 0 ? num : null;
+    };
 
     // Determine regular-season seeding (wins desc, fpts desc)
     const seeded = [...seasonManagers].sort(
       (a, b) =>
         Number(b.wins) - Number(a.wins) ||
+        Number(b.ties) - Number(a.ties) ||
         Number(b.fpts) - Number(a.fpts) ||
         a.roster_id - b.roster_id
     );
     const seedByRosterId = new Map<number, number>(
       seeded.map((m, idx) => [Number(m.roster_id), idx + 1])
     );
+
+    // Determine division champions when regular season has concluded
+    const divisionWinnerRosterByDiv = new Map<number, number>();
+    const divisionWinners: SeasonDivisionWinner[] = [];
+    if (isRegularSeasonComplete) {
+      const byDiv = new Map<number, HistoryManagerInput[]>();
+      for (const m of seasonManagers) {
+        const divId = getManagerDivisionId(m);
+        if (divId === null) continue;
+        const list = byDiv.get(divId) ?? [];
+        list.push(m);
+        byDiv.set(divId, list);
+      }
+      for (const [divId, divTeams] of [...byDiv.entries()].sort((a, b) => a[0] - b[0])) {
+        const sortedDiv = [...divTeams].sort(
+          (a, b) =>
+            Number(b.wins) - Number(a.wins) ||
+            Number(b.ties) - Number(a.ties) ||
+            Number(b.fpts) - Number(a.fpts) ||
+            a.roster_id - b.roster_id
+        );
+        const top = sortedDiv[0];
+        if (!top) continue;
+        divisionWinnerRosterByDiv.set(divId, Number(top.roster_id));
+        divisionWinners.push({
+          divisionId: divId,
+          divisionName: getDivisionName(divId) ?? `Division ${divId}`,
+          owner: resolveOwner(top),
+          teamName: top.team_name || resolveOwner(top),
+          wins: Number(top.wins ?? 0),
+          losses: Number(top.losses ?? 0),
+          fpts: round2(Number(top.fpts ?? 0)),
+        });
+      }
+    }
 
     const standings: SeasonStandingRow[] = seasonManagers
       .map((m) => {
@@ -272,6 +329,10 @@ export function buildLeagueHistoryPayload(params: {
           poL: 0,
         };
         const seed = seedByRosterId.get(Number(m.roster_id)) ?? 12;
+        const divisionId = getManagerDivisionId(m);
+        const divisionName = getDivisionName(divisionId);
+        const wonDivision =
+          divisionId !== null && divisionWinnerRosterByDiv.get(divisionId) === Number(m.roster_id);
         const madePlayoffs =
           playoffRosterSet.size > 0
             ? playoffRosterSet.has(Number(m.roster_id))
@@ -299,6 +360,9 @@ export function buildLeagueHistoryPayload(params: {
           finalRank: m.final_rank != null ? Number(m.final_rank) : null,
           madePlayoffs,
           seed,
+          divisionId,
+          divisionName,
+          wonDivision,
         };
       })
       .sort((a, b) => {
@@ -374,6 +438,7 @@ export function buildLeagueHistoryPayload(params: {
       thirdPlace,
       toiletBowl,
       pointsLeader,
+      divisionWinners,
       standings,
       winnersBracket: buildBracketCards('winners'),
       losersBracket: buildBracketCards('losers'),
@@ -392,6 +457,7 @@ export function buildLeagueHistoryPayload(params: {
         .filter((x): x is { season: number; totalTeams: number; row: SeasonStandingRow } => x.row !== null);
 
       let championships = 0;
+      let divisionTitles = 0;
       let runnerUps = 0;
       let thirdPlaces = 0;
       let toiletBowls = 0;
@@ -410,6 +476,7 @@ export function buildLeagueHistoryPayload(params: {
 
       for (const { totalTeams, row } of rows) {
         if (row.finalRank === 1) championships += 1;
+        if (row.wonDivision) divisionTitles += 1;
         if (row.finalRank === 2) runnerUps += 1;
         if (row.finalRank === 3) thirdPlaces += 1;
         if (row.finalRank !== null && row.finalRank === totalTeams) toiletBowls += 1;
@@ -441,12 +508,15 @@ export function buildLeagueHistoryPayload(params: {
 
       const totalGames = wins + losses + ties;
       const h2hTotal = h2hWins + h2hLosses + h2hTies;
+      const latestDivisionName = rows.find((x) => x.row.divisionName !== null)?.row.divisionName ?? null;
 
       return {
         owner,
         currentTeamName: currentTeamNameByOwner.get(owner) ?? owner,
+        currentDivisionName: latestDivisionName,
         seasonsPlayed: rows.length,
         championships,
+        divisionTitles,
         runnerUps,
         thirdPlaces,
         podiums: championships + runnerUps + thirdPlaces,
@@ -682,9 +752,179 @@ export function buildLeagueHistoryPayload(params: {
       };
     });
 
+  // 6. Build Per-Manager Trophy Cabinets (Championships, Division Titles, Podiums, Season Awards, Wall of Shame)
+  const trophiesByOwner = new Map<string, TrophyAwardItem[]>();
+  const shameByOwner = new Map<string, TrophyAwardItem[]>();
+  const addTrophy = (owner: string, item: TrophyAwardItem) => {
+    if (item.isShame) {
+      const list = shameByOwner.get(owner) ?? [];
+      list.push(item);
+      shameByOwner.set(owner, list);
+    } else {
+      const list = trophiesByOwner.get(owner) ?? [];
+      list.push(item);
+      trophiesByOwner.set(owner, list);
+    }
+  };
+
+  for (const s of seasonSummaries) {
+    const rawSeasonMeta = seasonMetaBySeason.get(s.season)?.metadata ?? {};
+    const champBannerText =
+      typeof rawSeasonMeta.trophy_winner_banner_text === 'string' &&
+      rawSeasonMeta.trophy_winner_banner_text.trim().length > 0
+        ? rawSeasonMeta.trophy_winner_banner_text.trim()
+        : 'League Champion';
+    const loserBannerText =
+      typeof rawSeasonMeta.trophy_loser_banner_text === 'string' &&
+      rawSeasonMeta.trophy_loser_banner_text.trim().length > 0
+        ? rawSeasonMeta.trophy_loser_banner_text.trim()
+        : 'Last Place';
+
+    const isRegDone =
+      s.isComplete || s.status === 'post_season' || s.lastScoredWeek >= s.playoffWeekStart - 1;
+
+    if (s.champion) {
+      addTrophy(s.champion.owner, {
+        type: 'championship',
+        season: s.season,
+        label: champBannerText,
+        detail: `${s.champion.teamName} (${s.champion.wins}-${s.champion.losses})`,
+      });
+    }
+    if (s.runnerUp) {
+      addTrophy(s.runnerUp.owner, {
+        type: 'runner_up',
+        season: s.season,
+        label: 'League Runner-Up',
+        detail: `2nd Place · ${s.runnerUp.wins}-${s.runnerUp.losses}`,
+      });
+    }
+    if (s.thirdPlace) {
+      addTrophy(s.thirdPlace.owner, {
+        type: 'third_place',
+        season: s.season,
+        label: '3rd Place Podium',
+        detail: `3rd Place · ${s.thirdPlace.wins}-${s.thirdPlace.losses}`,
+      });
+    }
+    if (s.toiletBowl) {
+      addTrophy(s.toiletBowl.owner, {
+        type: 'toilet_bowl',
+        season: s.season,
+        label: loserBannerText,
+        detail: `${s.standings.length}th Place · ${s.toiletBowl.wins}-${s.toiletBowl.losses}`,
+        isShame: true,
+      });
+    }
+
+    if (isRegDone && s.standings.length > 0) {
+      // Division Champions
+      for (const dw of s.divisionWinners) {
+        addTrophy(dw.owner, {
+          type: 'division_title',
+          season: s.season,
+          label: `${dw.divisionName} Champ`,
+          detail: `${dw.wins}-${dw.losses} · ${dw.fpts.toFixed(1)} PF`,
+        });
+      }
+
+      // #1 Overall Regular-Season Seed
+      const topSeed = s.standings.find((r) => r.seed === 1) ?? null;
+      if (topSeed) {
+        addTrophy(topSeed.owner, {
+          type: 'regular_season_champ',
+          season: s.season,
+          label: '#1 Overall Seed',
+          detail: `Best Record · ${topSeed.wins}-${topSeed.losses}`,
+        });
+      }
+
+      // Scoring King (Most Points For)
+      if (s.pointsLeader) {
+        addTrophy(s.pointsLeader.owner, {
+          type: 'scoring_title',
+          season: s.season,
+          label: 'Scoring King',
+          detail: `${s.pointsLeader.fpts.toFixed(1)} PF`,
+        });
+      }
+
+      // Sharpest GM (Highest Lineup Efficiency %)
+      const topEff = [...s.standings]
+        .filter((r) => r.efficiencyPct !== null)
+        .sort((a, b) => (b.efficiencyPct ?? 0) - (a.efficiencyPct ?? 0))[0];
+      if (topEff && topEff.efficiencyPct !== null) {
+        addTrophy(topEff.owner, {
+          type: 'efficiency_title',
+          season: s.season,
+          label: 'Sharpest GM',
+          detail: `${topEff.efficiencyPct.toFixed(1)}% Lineup Eff`,
+        });
+      }
+
+      // Season Single-Week High Score
+      const seasonHighWeek = finalizedRows
+        .filter((m) => Number(m.season) === s.season)
+        .sort((a, b) => Number(b.points) - Number(a.points))[0];
+      if (seasonHighWeek && seasonHighWeek.owner) {
+        addTrophy(seasonHighWeek.owner, {
+          type: 'weekly_high',
+          season: s.season,
+          label: 'Season High Week',
+          detail: `${Number(seasonHighWeek.points).toFixed(2)} pts (Wk ${seasonHighWeek.week})`,
+        });
+      }
+    }
+  }
+
+  const AWARD_PRIORITY: Record<TrophyAwardItem['type'], number> = {
+    championship: 1,
+    division_title: 2,
+    runner_up: 3,
+    third_place: 4,
+    regular_season_champ: 5,
+    scoring_title: 6,
+    weekly_high: 7,
+    efficiency_title: 8,
+    toilet_bowl: 9,
+  };
+
+  const trophyCabinets: ManagerTrophyCabinet[] = allTimeStandings
+    .map((f) => {
+      const trophies = [...(trophiesByOwner.get(f.owner) ?? [])].sort(
+        (a, b) => AWARD_PRIORITY[a.type] - AWARD_PRIORITY[b.type] || b.season - a.season
+      );
+      const shameAwards = [...(shameByOwner.get(f.owner) ?? [])].sort(
+        (a, b) => b.season - a.season
+      );
+      return {
+        owner: f.owner,
+        currentTeamName: f.currentTeamName,
+        currentDivisionName: f.currentDivisionName,
+        championships: f.championships,
+        divisionTitles: f.divisionTitles,
+        podiums: f.podiums,
+        scoringTitles: trophies.filter((t) => t.type === 'scoring_title').length,
+        regularSeasonTitles: trophies.filter((t) => t.type === 'regular_season_champ').length,
+        toiletBowls: f.toiletBowls,
+        totalHardware: trophies.length,
+        trophies,
+        shameAwards,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.championships - a.championships ||
+        b.divisionTitles - a.divisionTitles ||
+        b.totalHardware - a.totalHardware ||
+        a.toiletBowls - b.toiletBowls ||
+        a.owner.localeCompare(b.owner)
+    );
+
   return {
     seasons: seasonSummaries,
     allTimeStandings,
+    trophyCabinets,
     h2hOwners,
     h2hMatrix,
     records,

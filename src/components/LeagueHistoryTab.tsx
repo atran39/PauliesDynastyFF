@@ -30,7 +30,9 @@ import type {
   FranchiseAllTimeRow,
   LeagueHistoryPayload,
   LeagueRecordEntry,
+  ManagerTrophyCabinet,
   SeasonHistorySummary,
+  TrophyAwardItem,
 } from '@/lib/types';
 
 interface LeagueHistoryTabProps {
@@ -44,6 +46,7 @@ interface LeagueHistoryTabProps {
 type AllTimeSortKey =
   | 'owner'
   | 'championships'
+  | 'divisionTitles'
   | 'podiums'
   | 'playoffAppearances'
   | 'wins'
@@ -58,6 +61,7 @@ type RecordBasis = 'overall' | 'h2h';
 type BracketTab = 'winners' | 'losers';
 type H2HScope = 'all' | 'regular';
 type DraftViewMode = 'board' | 'table';
+type CabinetFilter = 'all' | 'hardware' | 'divisions';
 
 function formatRankBadge(
   rank: number | null,
@@ -194,6 +198,10 @@ export function LeagueHistoryTab({
     leagueHistory.h2hOwners[0] ?? ''
   );
   const [inspectedOpponent, setInspectedOpponent] = useState<string | null>(null);
+  const [cabinetFilter, setCabinetFilter] = usePersistedState<CabinetFilter>(
+    'history:cabinetFilter',
+    'all'
+  );
   const [expandedTopScores, setExpandedTopScores] = useState<Set<number>>(() => new Set([0]));
   const [expandedLowScores, setExpandedLowScores] = useState<Set<number>>(() => new Set([0]));
   const [draftViewMode, setDraftViewMode] = usePersistedState<DraftViewMode>(
@@ -409,6 +417,13 @@ export function LeagueHistoryTab({
       activeSeasonSummary.winnersBracket.find((m) => m.placement === 1) ?? null;
     return { topEff, bestH2H, titleMatch };
   }, [activeSeasonSummary]);
+
+  const filteredCabinets = useMemo(() => {
+    const list = leagueHistory.trophyCabinets ?? [];
+    if (cabinetFilter === 'hardware') return list.filter((c) => c.totalHardware > 0);
+    if (cabinetFilter === 'divisions') return list.filter((c) => c.divisionTitles > 0);
+    return list;
+  }, [leagueHistory.trophyCabinets, cabinetFilter]);
 
   if (leagueHistory.seasons.length === 0) {
     return (
@@ -717,6 +732,7 @@ export function LeagueHistoryTab({
           {/* Centered Quick-Jump Exhibit Navigation */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2 border-t border-[#f3d485]/20 pt-4 text-[11px] font-semibold">
             {[
+              { href: '#trophy-cabinets', label: '🏅 Trophy Cabinets' },
               { href: '#all-time-ledger', label: '♠ All-Time Ledger' },
               { href: '#yearbook-arena', label: '🏆 Yearbook & Brackets' },
               { href: '#rivalry-colosseum', label: '⚔️ Rivalry Matrix' },
@@ -738,6 +754,72 @@ export function LeagueHistoryTab({
 
         <div className="tricolore-bar h-[4px] w-full" />
       </section>
+
+      {/* ===================================================================== */}
+      {/* EXHIBIT 1.5: FRANCHISE TROPHY CABINETS (HARDWARE & DIVISION TITLES)   */}
+      {/* ===================================================================== */}
+      {(leagueHistory.trophyCabinets?.length ?? 0) > 0 ? (
+        <section
+          id="trophy-cabinets"
+          className="espresso-record-vault min-w-0 overflow-hidden rounded-3xl border-2 border-[#d4a84f]/75 p-4 text-[#fffdf9] shadow-xl shadow-[#1c1915]/20 sm:p-6"
+        >
+          <div className="mb-5 flex flex-col gap-3 border-b border-[#f3d485]/25 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="wax-seal inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#f3d485]/70 text-sm">
+                  🏅
+                </span>
+                <div>
+                  <div className="text-[10px] font-bold tracking-[0.2em] text-[#f3d485] uppercase">
+                    Individual Hardware &amp; Banners
+                  </div>
+                  <h2 className="gold-foil-text font-serif text-xl font-black tracking-tight sm:text-2xl">
+                    Franchise Trophy Cabinets
+                  </h2>
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-[#d6c9b4]">
+                Every championship, division title, podium finish, scoring crown, and Wall of
+                Shame plaque earned by each franchise
+              </p>
+            </div>
+
+            <div className="inline-flex shrink-0 self-center rounded-xl border border-[#f3d485]/35 bg-black/35 p-0.5 text-xs sm:self-auto">
+              {(
+                [
+                  { id: 'all', label: `All (${leagueHistory.trophyCabinets.length})` },
+                  { id: 'hardware', label: 'Trophy Holders' },
+                  { id: 'divisions', label: 'Division Champs' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setCabinetFilter(opt.id)}
+                  className={`rounded-lg px-2.5 py-1.5 font-semibold transition ${
+                    cabinetFilter === opt.id
+                      ? 'bg-[#f3d485] text-[#1c1915] shadow-xs'
+                      : 'text-[#e3d9c6] hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {filteredCabinets.map((cabinet) => (
+              <TrophyCabinetCard
+                key={cabinet.owner}
+                cabinet={cabinet}
+                accentColor={colorMap[cabinet.owner] ?? '#d4a84f'}
+                onSelectTeam={onSelectTeam}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* ===================================================================== */}
       {/* EXHIBIT 2: ALL-TIME FRANCHISE DYNASTY HIGH-ROLLER LEDGER              */}
@@ -865,6 +947,17 @@ export function LeagueHistoryTab({
                     <SortHeader
                       label="Titles"
                       columnKey="championships"
+                      activeKey={allTimeSort.sortKey}
+                      direction={allTimeSort.sortDir}
+                      onSort={allTimeSort.toggleSort}
+                      align="center"
+                    />
+                  </th>
+                  <th className="px-2 py-2.5 font-semibold">
+                    <SortHeader
+                      label="Div"
+                      title="Regular-season Division Titles"
+                      columnKey="divisionTitles"
                       activeKey={allTimeSort.sortKey}
                       direction={allTimeSort.sortDir}
                       onSort={allTimeSort.toggleSort}
@@ -1013,6 +1106,15 @@ export function LeagueHistoryTab({
                         {row.championships > 0 ? (
                           <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-amber-300 bg-amber-100 px-1.5 text-[11px] font-black text-amber-950">
                             {row.championships}
+                          </span>
+                        ) : (
+                          <span className="text-[#c1b7a5]">0</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2.5 text-center font-mono font-bold text-[#146c43]">
+                        {row.divisionTitles > 0 ? (
+                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-emerald-300 bg-emerald-50 px-1.5 text-[11px] font-bold text-[#146c43]">
+                            {row.divisionTitles}
                           </span>
                         ) : (
                           <span className="text-[#c1b7a5]">0</span>
@@ -1197,6 +1299,35 @@ export function LeagueHistoryTab({
                   }
                   accent="border-rose-300 bg-rose-50/70 text-[#9e1f2e]"
                 />
+              </div>
+            ) : null}
+
+            {/* Division Champions Strip for this Season */}
+            {activeSeasonSummary.divisionWinners.length > 0 ? (
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                {activeSeasonSummary.divisionWinners.map((dw) => (
+                  <button
+                    key={dw.divisionId}
+                    type="button"
+                    onClick={() => onSelectTeam(dw.owner)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#d6be88] bg-gradient-to-r from-[#fffdf9] to-[#f4efe2] px-3 py-2 text-left text-xs transition hover:border-[#b89b67] hover:shadow-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[9.5px] font-bold tracking-wider text-[#855a10] uppercase">
+                        👑 {dw.divisionName}
+                      </div>
+                      <div className="truncate font-serif text-sm font-black text-[#1c1915]">
+                        @{dw.owner}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono text-[11px]">
+                      <div className="font-bold text-[#146c43]">
+                        {dw.wins}-{dw.losses}
+                      </div>
+                      <div className="text-[10px] text-[#787062]">{dw.fpts.toFixed(0)} PF</div>
+                    </div>
+                  </button>
+                ))}
               </div>
             ) : null}
           </div>
@@ -3471,6 +3602,251 @@ function TopScoreMonumentCard({
                 {entry.margin >= 0 ? 'Won' : 'Lost'} by {Math.abs(entry.margin).toFixed(2)} pts
               </span>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function getTrophyStyle(type: TrophyAwardItem['type']): {
+  icon: string;
+  shellClass: string;
+  seasonClass: string;
+  labelClass: string;
+  detailClass: string;
+} {
+  switch (type) {
+    case 'championship':
+      return {
+        icon: '🏆',
+        shellClass: 'brass-plaque border-[#c2912d] text-[#1c1915]',
+        seasonClass: 'bg-[#8b1726] text-[#f3d485]',
+        labelClass: 'text-[#1c1915] font-black',
+        detailClass: 'text-[#5a4217]',
+      };
+    case 'division_title':
+      return {
+        icon: '👑',
+        shellClass:
+          'border-emerald-400/55 bg-gradient-to-r from-[#0e3c26] to-[#134e32] text-[#fffdf9]',
+        seasonClass: 'bg-[#f3d485] text-[#1c1915]',
+        labelClass: 'text-[#f3d485] font-bold',
+        detailClass: 'text-emerald-100/85',
+      };
+    case 'runner_up':
+      return {
+        icon: '🥈',
+        shellClass: 'border-stone-300 bg-gradient-to-r from-stone-100 to-stone-50 text-stone-900',
+        seasonClass: 'bg-stone-700 text-white',
+        labelClass: 'text-stone-900 font-bold',
+        detailClass: 'text-stone-600',
+      };
+    case 'third_place':
+      return {
+        icon: '🥉',
+        shellClass:
+          'border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50 text-orange-950',
+        seasonClass: 'bg-orange-800 text-amber-100',
+        labelClass: 'text-orange-950 font-bold',
+        detailClass: 'text-orange-800/85',
+      };
+    case 'regular_season_champ':
+      return {
+        icon: '🥇',
+        shellClass: 'border-amber-300 bg-amber-50/95 text-amber-950',
+        seasonClass: 'bg-amber-900 text-amber-100',
+        labelClass: 'text-amber-950 font-bold',
+        detailClass: 'text-amber-800/85',
+      };
+    case 'scoring_title':
+      return {
+        icon: '🔥',
+        shellClass: 'border-amber-300/80 bg-[#fffaf0] text-[#1c1915]',
+        seasonClass: 'bg-[#b45309] text-white',
+        labelClass: 'text-[#9a3412] font-bold',
+        detailClass: 'text-[#645b4e]',
+      };
+    case 'weekly_high':
+      return {
+        icon: '⚡',
+        shellClass: 'border-sky-300/80 bg-sky-50/90 text-sky-950',
+        seasonClass: 'bg-sky-800 text-white',
+        labelClass: 'text-sky-950 font-bold',
+        detailClass: 'text-sky-800/85',
+      };
+    case 'efficiency_title':
+      return {
+        icon: '🎯',
+        shellClass: 'border-emerald-300/80 bg-emerald-50/90 text-emerald-950',
+        seasonClass: 'bg-[#146c43] text-white',
+        labelClass: 'text-emerald-950 font-bold',
+        detailClass: 'text-emerald-800/85',
+      };
+    case 'toilet_bowl':
+      return {
+        icon: '🚽',
+        shellClass: 'chianti-velvet-banner border-rose-300/60 text-[#fffdf9]',
+        seasonClass: 'bg-black/40 text-rose-200',
+        labelClass: 'text-[#f3d485] font-black',
+        detailClass: 'text-rose-100/85',
+      };
+  }
+}
+
+function TrophyCabinetCard({
+  cabinet,
+  accentColor,
+  onSelectTeam,
+}: {
+  cabinet: ManagerTrophyCabinet;
+  accentColor: string;
+  onSelectTeam: (owner: string) => void;
+}) {
+  const hasChamp = cabinet.championships > 0;
+  const hasDiv = cabinet.divisionTitles > 0;
+
+  return (
+    <div
+      className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border transition ${
+        hasChamp
+          ? 'border-2 border-[#f3d485] bg-gradient-to-b from-[#2b2116] via-[#211911] to-[#17110c] shadow-lg shadow-black/40'
+          : hasDiv
+            ? 'border border-[#d4a84f]/65 bg-gradient-to-b from-[#251d15] via-[#1d1610] to-[#16110c] shadow-md shadow-black/30'
+            : 'border border-[#f3d485]/25 bg-[#1b1510]/90'
+      }`}
+    >
+      {/* Cabinet Brass Nameplate Header */}
+      <div>
+        <div className="border-b border-[#f3d485]/20 bg-black/25 px-3.5 py-3">
+          <div className="flex items-start justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => onSelectTeam(cabinet.owner)}
+              className="group min-w-0 text-left"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/20"
+                  style={{ backgroundColor: accentColor }}
+                />
+                <span className="truncate font-serif text-base font-black text-[#fffdf9] group-hover:text-[#f3d485]">
+                  @{cabinet.owner}
+                </span>
+              </div>
+              <div className="mt-0.5 truncate text-[11px] text-[#d6c9b4]">
+                {cabinet.currentTeamName}
+              </div>
+            </button>
+
+            {/* Quick Hardware Count Pill */}
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 font-mono text-[10px]">
+              {cabinet.championships > 0 ? (
+                <span className="rounded-full border border-[#f3d485]/70 bg-[#f3d485]/20 px-2 py-0.5 font-black text-[#f3d485]">
+                  🏆 {cabinet.championships}
+                </span>
+              ) : null}
+              {cabinet.divisionTitles > 0 ? (
+                <span className="rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 font-bold text-emerald-200">
+                  👑 {cabinet.divisionTitles} Div
+                </span>
+              ) : null}
+              {cabinet.championships === 0 && cabinet.divisionTitles === 0 ? (
+                <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[#c7baa5]">
+                  {cabinet.totalHardware} Award{cabinet.totalHardware === 1 ? '' : 's'}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {cabinet.currentDivisionName ? (
+            <div className="mt-2 flex items-center justify-between gap-2 text-[10px]">
+              <span className="truncate rounded-md border border-[#f3d485]/20 bg-white/5 px-2 py-0.5 font-medium text-[#e3d9c6]">
+                Division: <strong className="text-[#f3d485]">{cabinet.currentDivisionName}</strong>
+              </span>
+              <span className="shrink-0 font-mono text-[#a99b84]">
+                {cabinet.totalHardware} total
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Velvet Trophy Display Shelf */}
+        <div className="space-y-1.5 p-3">
+          {cabinet.trophies.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#f3d485]/20 bg-black/25 px-3 py-5 text-center">
+              <div className="text-base opacity-60">🪞</div>
+              <div className="mt-1 font-serif text-xs font-semibold text-[#c9bea9]">
+                Empty Glass Shelf
+              </div>
+              <div className="text-[10px] text-[#9b8e78]">
+                Still hunting first franchise hardware
+              </div>
+            </div>
+          ) : (
+            cabinet.trophies.map((award, idx) => {
+              const st = getTrophyStyle(award.type);
+              return (
+                <div
+                  key={`${cabinet.owner}-${award.type}-${award.season}-${idx}`}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs ${st.shellClass}`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 text-base leading-none">{st.icon}</span>
+                    <div className="min-w-0">
+                      <div className={`truncate text-xs leading-tight ${st.labelClass}`}>
+                        {award.label}
+                      </div>
+                      <div className={`truncate text-[10px] ${st.detailClass}`}>
+                        {award.detail}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-black ${st.seasonClass}`}
+                  >
+                    {award.season}
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Separate Wall of Shame Bottom Shelf (if applicable) */}
+      {cabinet.shameAwards.length > 0 ? (
+        <div className="border-t border-rose-400/25 bg-[#2a0c11]/70 px-3 py-2.5">
+          <div className="mb-1.5 text-[9px] font-bold tracking-[0.18em] text-rose-300/85 uppercase">
+            Wall of Shame
+          </div>
+          <div className="space-y-1.5">
+            {cabinet.shameAwards.map((award, idx) => {
+              const st = getTrophyStyle(award.type);
+              return (
+                <div
+                  key={`${cabinet.owner}-shame-${award.season}-${idx}`}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${st.shellClass}`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 text-sm leading-none">{st.icon}</span>
+                    <div className="min-w-0">
+                      <div className={`truncate text-xs leading-tight ${st.labelClass}`}>
+                        {award.label}
+                      </div>
+                      <div className={`truncate text-[10px] ${st.detailClass}`}>
+                        {award.detail}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-black ${st.seasonClass}`}
+                  >
+                    {award.season}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : null}

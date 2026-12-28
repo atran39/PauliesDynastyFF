@@ -553,6 +553,19 @@ export interface SeasonStandingRow {
   finalRank: number | null;
   madePlayoffs: boolean;
   seed: number;
+  divisionId: number | null;
+  divisionName: string | null;
+  wonDivision: boolean;
+}
+
+export interface SeasonDivisionWinner {
+  divisionId: number;
+  divisionName: string;
+  owner: string;
+  teamName: string;
+  wins: number;
+  losses: number;
+  fpts: number;
 }
 
 export interface BracketMatchupCard {
@@ -586,6 +599,7 @@ export interface SeasonHistorySummary {
   thirdPlace: SeasonStandingRow | null;
   toiletBowl: SeasonStandingRow | null;
   pointsLeader: SeasonStandingRow | null;
+  divisionWinners: SeasonDivisionWinner[];
   standings: SeasonStandingRow[];
   winnersBracket: BracketMatchupCard[];
   losersBracket: BracketMatchupCard[];
@@ -594,8 +608,10 @@ export interface SeasonHistorySummary {
 export interface FranchiseAllTimeRow {
   owner: string;
   currentTeamName: string;
+  currentDivisionName: string | null;
   seasonsPlayed: number;
   championships: number;
+  divisionTitles: number;
   runnerUps: number;
   thirdPlaces: number;
   podiums: number;
@@ -711,9 +727,44 @@ export interface DraftHistoryBoard {
   picks: DraftPickEntry[];
 }
 
+export type TrophyAwardType =
+  | 'championship'
+  | 'division_title'
+  | 'runner_up'
+  | 'third_place'
+  | 'regular_season_champ'
+  | 'scoring_title'
+  | 'efficiency_title'
+  | 'weekly_high'
+  | 'toilet_bowl';
+
+export interface TrophyAwardItem {
+  type: TrophyAwardType;
+  season: number;
+  label: string;
+  detail: string;
+  isShame?: boolean;
+}
+
+export interface ManagerTrophyCabinet {
+  owner: string;
+  currentTeamName: string;
+  currentDivisionName: string | null;
+  championships: number;
+  divisionTitles: number;
+  podiums: number;
+  scoringTitles: number;
+  regularSeasonTitles: number;
+  toiletBowls: number;
+  totalHardware: number;
+  trophies: TrophyAwardItem[];
+  shameAwards: TrophyAwardItem[];
+}
+
 export interface LeagueHistoryPayload {
   seasons: SeasonHistorySummary[];
   allTimeStandings: FranchiseAllTimeRow[];
+  trophyCabinets: ManagerTrophyCabinet[];
   h2hOwners: string[];
   h2hMatrix: Record<string, Record<string, H2HRecordCell>>;
   records: LeagueRecordBook;
