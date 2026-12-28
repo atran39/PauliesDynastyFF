@@ -93,16 +93,21 @@ export function computeAdpMultiplier(adpRank: number): number {
 }
 
 /**
- * Conservative position-and-ADP baseline expected PPG used only when a top-200
- * redraft-valued player misses the entire season on IR/PUP/NFI (0 active weeks).
+ * Conservative position-and-ADP baseline expected PPG used only when a valued
+ * pre-season player (top-280 dynasty/redraft, excluding unranked waiver pickups)
+ * misses the entire season on IR/PUP/NFI (0 active weeks).
  */
-function estimatePreseasonExpPpg(position: string, adpRank: number): number {
-  if (adpRank > 200) return 0;
+function estimatePreseasonExpPpg(
+  position: string,
+  adpRank: number,
+  adpSource: PlayerInjuryImpactItem['adpSource']
+): number {
+  if (adpSource === 'waiver' || adpRank > 280) return 0;
   const pos = position.toUpperCase();
-  if (pos === 'QB') return round2(Math.max(8.0, 20.5 - adpRank * 0.055));
-  if (pos === 'RB') return round2(Math.max(5.0, 16.5 - adpRank * 0.06));
-  if (pos === 'WR') return round2(Math.max(5.0, 16.0 - adpRank * 0.058));
-  if (pos === 'TE') return round2(Math.max(4.5, 13.0 - adpRank * 0.048));
+  if (pos === 'QB') return round2(Math.max(6.5, 20.5 - adpRank * 0.055));
+  if (pos === 'RB') return round2(Math.max(4.5, 16.5 - adpRank * 0.05));
+  if (pos === 'WR') return round2(Math.max(4.5, 16.0 - adpRank * 0.048));
+  if (pos === 'TE') return round2(Math.max(4.2, 13.0 - adpRank * 0.038));
   return 0;
 }
 
@@ -490,8 +495,8 @@ function computeInjuryImpactForWeekCap(params: {
               firstFew.reduce((s, a) => s + a.projected_points, 0) / firstFew.length;
             wasStarter = firstFew.some((a) => a.is_starter);
           } else {
-            // Missed the entire season (0 active weeks): only include top-150 ADP players
-            expPpg = estimatePreseasonExpPpg(row.position, adpEntry.rank);
+            // Missed the entire season (0 active weeks): include top-280 pre-season dynasty/redraft stashes
+            expPpg = estimatePreseasonExpPpg(row.position, adpEntry.rank, adpEntry.source);
             wasStarter = adpEntry.rank <= 120;
           }
         }

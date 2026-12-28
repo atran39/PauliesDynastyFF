@@ -466,4 +466,94 @@ describe('Injury Impact Analysis', () => {
     expect(dvd.injuries[0].injuryStatus).toBe('IR');
     expect(dvd.injuries[0].expectedPointsLost).toBeGreaterThan(80);
   });
+
+  it('includes deep dynasty IR stashes (top-280 dynasty rank, e.g. Trey Benson) while excluding unranked waiver IR stashes', () => {
+    const rows: InjuryMatchupPlayerInput[] = [];
+    const officialInjuries: OfficialInjuryInput[] = [];
+
+    for (let w = 1; w <= 6; w++) {
+      rows.push(
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'healthy_ref',
+          player_name: 'Healthy Ref',
+          nfl_team: 'ARI',
+          owner: 'bob',
+          projected_points: 12,
+          actual_points: 12,
+        }),
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'benson',
+          player_name: 'Trey Benson',
+          position: 'RB',
+          nfl_team: 'ARI',
+          owner: 'dvdtequa',
+          is_starter: false,
+          projected_points: 0,
+          actual_points: 0,
+        }),
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'waiver_ir',
+          player_name: 'Unranked Waiver RB',
+          position: 'RB',
+          nfl_team: 'ARI',
+          owner: 'dvdtequa',
+          is_starter: false,
+          projected_points: 0,
+          actual_points: 0,
+        })
+      );
+      officialInjuries.push(
+        { season: 2026, week: w, sleeper_player_id: 'benson', injury_status: 'IR', primary_injury: null },
+        { season: 2026, week: w, sleeper_player_id: 'waiver_ir', injury_status: 'IR', primary_injury: null }
+      );
+    }
+
+    // 200 redraft-valued players + 35 dynasty-only stashes so Trey Benson lands at dynasty rank #235
+    const preseasonRanks = Array.from({ length: 200 }, (_, idx) => ({
+      season: 2026,
+      sleeper_player_id: `redraft_${idx + 1}`,
+      redraft_value: 10000 - idx * 45,
+      dynasty_value: 10000 - idx * 45,
+      overall_rank: idx + 1,
+    }));
+    for (let i = 0; i < 34; i++) {
+      preseasonRanks.push({
+        season: 2026,
+        sleeper_player_id: `dyn_stash_${i}`,
+        redraft_value: 0,
+        dynasty_value: 900 - i * 5,
+        overall_rank: 201 + i,
+      });
+    }
+    preseasonRanks.push({
+      season: 2026,
+      sleeper_player_id: 'benson',
+      redraft_value: 0,
+      dynasty_value: 569,
+      overall_rank: 254,
+    });
+
+    const payload = computeInjuryImpactPayload({
+      matchupPlayers: rows,
+      preseasonRanks,
+      startupPicks: [],
+      officialInjuries,
+      teamNameByOwner: { dvdtequa: 'Team Andrew', bob: 'Team Bob' },
+      owners: ['dvdtequa', 'bob'],
+    });
+
+    const dvd = payload.regularSeason.teams.find((t) => t.owner === 'dvdtequa')!;
+    expect(dvd.injuries).toHaveLength(1);
+    expect(dvd.injuries[0].playerName).toBe('Trey Benson');
+    expect(dvd.injuries[0].adpSource).toBe('dynasty');
+    expect(dvd.injuries[0].adpRank).toBe(235);
+    expect(dvd.injuries[0].fullMissedGames).toBe(6);
+    expect(dvd.injuries[0].injuryStatus).toBe('IR');
+  });
 });
