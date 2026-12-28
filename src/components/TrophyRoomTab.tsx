@@ -627,8 +627,15 @@ function CozyTrophyOnShelf({
       ? 'bg-slate-900 text-slate-100'
       : 'bg-[#6e1320] text-[#fde68a]';
 
+  const yearLabel = isKeeper ? `${award.season} Keeper` : String(award.season);
+  const fullHoverText = `${award.label} (${yearLabel})${award.detail ? ` — ${award.detail}` : ''}`;
+
   return (
-    <div className="group relative flex flex-col items-center">
+    <div
+      tabIndex={0}
+      title={fullHoverText}
+      className="group relative flex flex-col items-center focus:outline-none"
+    >
       {/* Overhead Warm Lamp Puck + Volumetric Light Cone */}
       <div
         aria-hidden="true"
@@ -647,7 +654,7 @@ function CozyTrophyOnShelf({
 
       {/* Sculpted 3D Miniature Figurine Standing Freely in the Alcove */}
       <div className="relative flex flex-col items-center pt-1 pb-2">
-        <div className="relative z-10 transition-transform duration-300 ease-out group-hover:-translate-y-2 group-hover:scale-[1.06]">
+        <div className="relative z-10 transition-transform duration-300 ease-out group-hover:-translate-y-2 group-hover:scale-[1.06] group-focus-within:-translate-y-2 group-focus-within:scale-[1.06]">
           <TrophyFigurine award={award} className="h-40 w-40 sm:h-44 sm:w-44" />
         </div>
         {/* Realistic Ambient Occlusion Contact Shadow on the Wooden Shelf */}
@@ -659,41 +666,95 @@ function CozyTrophyOnShelf({
 
       {/* Engraved Brass / Silver Museum Nameplate Resting on the Front Shelf Edge */}
       <div
-        className={`relative z-20 -mt-1 mb-1 w-full max-w-[270px] rounded-xl border px-3 py-2 transition duration-200 group-hover:brightness-105 ${plaqueClass}`}
+        className={`relative z-20 -mt-1 mb-1 w-full max-w-[320px] rounded-xl border px-3 py-2.5 transition duration-200 group-hover:z-40 group-hover:brightness-105 group-focus-within:z-40 group-focus-within:ring-2 group-focus-within:ring-[#f3d485]/80 ${plaqueClass}`}
       >
+        {/* Full-Name Museum Hover Card (always displays complete unwrapped title & detail) */}
+        <div
+          role="tooltip"
+          className={`pointer-events-none invisible absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-[300px] -translate-x-1/2 translate-y-1 rounded-xl border px-3.5 py-2.5 text-left opacity-0 shadow-2xl transition duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 ${
+            isShame
+              ? 'border-rose-300/70 bg-[#2b0c12]/95 text-rose-50'
+              : isSilver
+                ? 'border-slate-300/80 bg-[#141922]/95 text-slate-50'
+                : 'border-[#f3d485]/80 bg-[#1a1109]/95 text-[#fffdf9]'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div
+              className={`font-serif text-[13px] leading-snug font-black ${
+                isShame
+                  ? 'text-rose-100'
+                  : isSilver
+                    ? 'text-slate-100'
+                    : 'text-[#f7dc94]'
+              }`}
+            >
+              {award.label}
+            </div>
+            <span
+              className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold leading-none ${
+                isShame
+                  ? 'border border-rose-300/40 bg-rose-950/90 text-rose-200'
+                  : isSilver
+                    ? 'border border-slate-300/40 bg-slate-800 text-slate-100'
+                    : 'border border-[#f3d485]/40 bg-[#6e1320] text-[#fde68a]'
+              }`}
+            >
+              {yearLabel}
+            </span>
+          </div>
+          {award.detail ? (
+            <div className="mt-1 text-[11px] leading-snug text-[#e8dcc4]">
+              {award.detail}
+            </div>
+          ) : null}
+          <span
+            aria-hidden="true"
+            className={`absolute top-full left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1 rotate-45 border-r border-b ${
+              isShame
+                ? 'border-rose-300/70 bg-[#2b0c12]'
+                : isSilver
+                  ? 'border-slate-300/80 bg-[#141922]'
+                  : 'border-[#f3d485]/80 bg-[#1a1109]'
+            }`}
+          />
+        </div>
+
         <span aria-hidden="true" className="absolute top-1.5 left-1.5 h-1 w-1 rounded-full bg-black/35" />
         <span aria-hidden="true" className="absolute top-1.5 right-1.5 h-1 w-1 rounded-full bg-black/35" />
         <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 h-1 w-1 rounded-full bg-black/35" />
         <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 h-1 w-1 rounded-full bg-black/35" />
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-start gap-2.5">
           {award.imageUrl ? (
-            <SleeperLogoBadge
-              src={award.imageUrl}
-              alt={`${award.label} crest`}
-              fallbackEmoji={award.icon ?? '🏆'}
-              size="sm"
-              ringClassName={
-                isShame
-                  ? 'border-rose-300/80'
-                  : isSilver
-                    ? 'border-slate-500'
-                    : 'border-[#7c1322]'
-              }
-            />
+            <div className="mt-0.5 shrink-0">
+              <SleeperLogoBadge
+                src={award.imageUrl}
+                alt={`${award.label} crest`}
+                fallbackEmoji={award.icon ?? '🏆'}
+                size="sm"
+                ringClassName={
+                  isShame
+                    ? 'border-rose-300/80'
+                    : isSilver
+                      ? 'border-slate-500'
+                      : 'border-[#7c1322]'
+                }
+              />
+            </div>
           ) : null}
           <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-1.5">
-              <div className={`truncate font-serif text-[13px] leading-tight ${titleClass}`}>
+            <div className="flex items-start justify-between gap-1.5">
+              <div className={`line-clamp-2 break-words font-serif text-[13px] leading-snug ${titleClass}`}>
                 {award.label}
               </div>
               <span
-                className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px] font-black leading-none ${yearPillClass}`}
+                className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px] font-black leading-none ${yearPillClass}`}
               >
                 {isKeeper ? `${award.season} K` : award.season}
               </span>
             </div>
-            <div className={`mt-0.5 truncate text-[10.5px] leading-snug ${detailClass}`}>
+            <div className={`mt-0.5 line-clamp-2 break-words text-[10.5px] leading-snug ${detailClass}`}>
               {award.detail}
             </div>
           </div>
@@ -951,7 +1012,10 @@ function StadiumPennantBanner({
               />
             </div>
 
-            <div className="line-clamp-2 text-[9px] leading-[1.18] font-semibold text-[#efe4cf] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+            <div
+              title={subtitle}
+              className="line-clamp-2 text-[9px] leading-[1.18] font-semibold text-[#efe4cf] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+            >
               {subtitle}
             </div>
           </div>
