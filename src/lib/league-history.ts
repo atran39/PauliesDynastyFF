@@ -6,6 +6,7 @@
  * - League Record Book (weekly highs/lows, blowouts, nail-biters, shootouts, win streaks)
  * - Startup & Annual Rookie Draft Boards
  */
+import { PAULIES_AWARDS, type PauliesAwardEntry } from './paulies-awards';
 import type {
   BracketMatchupCard,
   DraftHistoryBoard,
@@ -167,8 +168,17 @@ export function buildLeagueHistoryPayload(params: {
   brackets: HistoryBracketInput[];
   drafts: HistoryDraftInput[];
   draftPicks: HistoryDraftPickInput[];
+  pauliesAwards?: PauliesAwardEntry[];
 }): LeagueHistoryPayload {
-  const { seasons, managers, matchups, brackets, drafts, draftPicks } = params;
+  const {
+    seasons,
+    managers,
+    matchups,
+    brackets,
+    drafts,
+    draftPicks,
+    pauliesAwards = PAULIES_AWARDS,
+  } = params;
 
   const sortedSeasons = [...seasons].sort((a, b) => b.season - a.season);
   const seasonMetaBySeason = new Map<number, HistorySeasonInput>(
@@ -877,16 +887,40 @@ export function buildLeagueHistoryPayload(params: {
     }
   }
 
+  // Attach curated annual Paulie's Awards for matching seasons & league managers
+  const canonicalOwnerByLower = new Map<string, string>(
+    [...ownersChrono].map((o) => [o.toLowerCase(), o])
+  );
+  for (const award of pauliesAwards) {
+    if (!seasonMetaBySeason.has(Number(award.season))) continue;
+    const canonicalOwner = canonicalOwnerByLower.get(award.owner.toLowerCase());
+    if (!canonicalOwner) continue;
+    addTrophy(canonicalOwner, {
+      type: award.type,
+      season: Number(award.season),
+      label: award.label,
+      detail: award.detail,
+      icon: award.icon,
+      source: 'paulies',
+      isShame: Boolean(award.isShame),
+    });
+  }
+
   const AWARD_PRIORITY: Record<TrophyAwardItem['type'], number> = {
     championship: 1,
     division_title: 2,
-    runner_up: 3,
-    third_place: 4,
-    regular_season_champ: 5,
-    scoring_title: 6,
-    weekly_high: 7,
-    efficiency_title: 8,
-    toilet_bowl: 9,
+    paulies_highest: 3,
+    runner_up: 4,
+    third_place: 5,
+    regular_season_champ: 6,
+    scoring_title: 7,
+    weekly_high: 8,
+    efficiency_title: 9,
+    paulies_manager: 10,
+    paulies_individual: 11,
+    paulies_player: 12,
+    toilet_bowl: 13,
+    paulies_shame: 14,
   };
 
   const trophyCabinets: ManagerTrophyCabinet[] = allTimeStandings
@@ -895,7 +929,7 @@ export function buildLeagueHistoryPayload(params: {
         (a, b) => AWARD_PRIORITY[a.type] - AWARD_PRIORITY[b.type] || b.season - a.season
       );
       const shameAwards = [...(shameByOwner.get(f.owner) ?? [])].sort(
-        (a, b) => b.season - a.season
+        (a, b) => AWARD_PRIORITY[a.type] - AWARD_PRIORITY[b.type] || b.season - a.season
       );
       const playoffYears = seasonSummaries
         .filter((s) => s.standings.some((r) => r.owner === f.owner && r.madePlayoffs))

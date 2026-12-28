@@ -428,7 +428,10 @@ export function LeagueHistoryTab({
     const matchSeason = (s: number) => !isSingleSeason || s === selectedSeason;
 
     const trophies = activeCabinet.trophies.filter((t) => matchSeason(t.season));
+    const leagueTrophies = trophies.filter((t) => t.source !== 'paulies');
+    const pauliesTrophies = trophies.filter((t) => t.source === 'paulies');
     const shameAwards = activeCabinet.shameAwards.filter((t) => matchSeason(t.season));
+    const toiletBowlAwards = shameAwards.filter((t) => t.type === 'toilet_bowl');
     const champYears = trophies
       .filter((t) => t.type === 'championship')
       .map((t) => t.season)
@@ -457,7 +460,10 @@ export function LeagueHistoryTab({
       displayDivisionName,
       seasonStanding,
       trophies,
+      leagueTrophies,
+      pauliesTrophies,
       shameAwards,
+      toiletBowlAwards,
       champYears,
       divisionTitleAwards,
       playoffYears,
@@ -957,15 +963,17 @@ export function LeagueHistoryTab({
                 emptyText="No Appearances"
               />
 
-              {/* Banner 4 (only when applicable): Wall of Shame Pennant */}
-              {scopedCabinet.shameAwards.length > 0 ? (
+              {/* Banner 4 (only when applicable): Toilet Bowl / Last Place Pennant */}
+              {scopedCabinet.toiletBowlAwards.length > 0 ? (
                 <StadiumPennantBanner
                   variant="shame"
                   emblem="🚽"
                   kicker="Wall of Shame"
-                  title={scopedCabinet.shameAwards[0].label}
+                  title={scopedCabinet.toiletBowlAwards[0].label}
                   subtitle="Last Place Finish"
-                  years={scopedCabinet.shameAwards.map((s) => s.season).sort((a, b) => a - b)}
+                  years={scopedCabinet.toiletBowlAwards
+                    .map((s) => s.season)
+                    .sort((a, b) => a - b)}
                   emptyText="—"
                 />
               ) : null}
@@ -984,8 +992,16 @@ export function LeagueHistoryTab({
               <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[#d6c9b4]">
                 <span>
                   <strong className="text-[#f3d485]">{scopedCabinet.trophies.length}</strong>{' '}
-                  {scopedCabinet.trophies.length === 1 ? 'trophy' : 'trophies'}
+                  {scopedCabinet.trophies.length === 1 ? 'award' : 'awards'}
                 </span>
+                {scopedCabinet.pauliesTrophies.length > 0 ? (
+                  <>
+                    <span className="opacity-40">·</span>
+                    <span className="rounded-full border border-[#f3d485]/40 bg-[#f3d485]/12 px-2 py-0.5 text-[10px] font-bold text-[#f3d485]">
+                      {scopedCabinet.pauliesTrophies.length} Paulie&apos;s
+                    </span>
+                  </>
+                ) : null}
                 {scopedCabinet.seasonStanding ? (
                   <>
                     <span className="opacity-40">·</span>
@@ -1013,33 +1029,94 @@ export function LeagueHistoryTab({
                 </p>
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {scopedCabinet.trophies.map((award, idx) => {
-                  const st = getTrophyStyle(award.type);
-                  return (
-                    <div
-                      key={`${scopedCabinet.cabinet.owner}-${award.type}-${award.season}-${idx}`}
-                      className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 shadow-sm transition hover:-translate-y-0.5 ${st.shellClass}`}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="shrink-0 text-2xl leading-none">{st.icon}</span>
-                        <div className="min-w-0">
-                          <div className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}>
-                            {award.label}
-                          </div>
-                          <div className={`mt-0.5 truncate text-[11px] ${st.detailClass}`}>
-                            {award.detail}
-                          </div>
-                        </div>
+              <div className="space-y-4">
+                {scopedCabinet.leagueTrophies.length > 0 ? (
+                  <div>
+                    {scopedCabinet.pauliesTrophies.length > 0 ? (
+                      <div className="mb-2 text-[10px] font-bold tracking-[0.18em] text-[#d6c9b4] uppercase">
+                        League Hardware
                       </div>
-                      <span
-                        className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10.5px] font-black ${st.seasonClass}`}
-                      >
-                        {award.season}
-                      </span>
+                    ) : null}
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {scopedCabinet.leagueTrophies.map((award, idx) => {
+                        const st = getTrophyStyle(award.type);
+                        return (
+                          <div
+                            key={`${scopedCabinet.cabinet.owner}-${award.type}-${award.season}-${idx}`}
+                            className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 shadow-sm transition hover:-translate-y-0.5 ${st.shellClass}`}
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span className="shrink-0 text-2xl leading-none">
+                                {award.icon ?? st.icon}
+                              </span>
+                              <div className="min-w-0">
+                                <div
+                                  className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}
+                                >
+                                  {award.label}
+                                </div>
+                                <div className={`mt-0.5 truncate text-[11px] ${st.detailClass}`}>
+                                  {award.detail}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10.5px] font-black ${st.seasonClass}`}
+                            >
+                              {award.season}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </div>
+                ) : null}
+
+                {scopedCabinet.pauliesTrophies.length > 0 ? (
+                  <div
+                    className={
+                      scopedCabinet.leagueTrophies.length > 0
+                        ? 'border-t border-[#f3d485]/20 pt-3.5'
+                        : ''
+                    }
+                  >
+                    <div className="mb-2 flex items-center gap-2 text-[10px] font-bold tracking-[0.18em] text-[#f3d485] uppercase">
+                      <span>🎖️ The Paulie&apos;s Awards</span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {scopedCabinet.pauliesTrophies.map((award, idx) => {
+                        const st = getTrophyStyle(award.type);
+                        return (
+                          <div
+                            key={`${scopedCabinet.cabinet.owner}-paulies-${award.type}-${award.season}-${idx}`}
+                            className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 shadow-sm transition hover:-translate-y-0.5 ${st.shellClass}`}
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span className="shrink-0 text-2xl leading-none">
+                                {award.icon ?? st.icon}
+                              </span>
+                              <div className="min-w-0">
+                                <div
+                                  className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}
+                                >
+                                  {award.label}
+                                </div>
+                                <div className={`mt-0.5 truncate text-[11px] ${st.detailClass}`}>
+                                  {award.detail}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10.5px] font-black ${st.seasonClass}`}
+                            >
+                              {award.season}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             )}
 
@@ -1054,11 +1131,13 @@ export function LeagueHistoryTab({
                     const st = getTrophyStyle(award.type);
                     return (
                       <div
-                        key={`${scopedCabinet.cabinet.owner}-shame-${award.season}-${idx}`}
+                        key={`${scopedCabinet.cabinet.owner}-shame-${award.type}-${award.season}-${idx}`}
                         className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${st.shellClass}`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="shrink-0 text-xl leading-none">{st.icon}</span>
+                          <span className="shrink-0 text-xl leading-none">
+                            {award.icon ?? st.icon}
+                          </span>
                           <div className="min-w-0">
                             <div className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}>
                               {award.label}
@@ -3952,6 +4031,51 @@ function getTrophyStyle(type: TrophyAwardItem['type']): {
         seasonClass: 'bg-black/40 text-rose-200',
         labelClass: 'text-[#f3d485] font-black',
         detailClass: 'text-rose-100/85',
+      };
+    case 'paulies_highest':
+      return {
+        icon: '🏛️',
+        shellClass:
+          'brass-plaque border-[#d4a84f] ring-1 ring-[#f3d485]/60 text-[#1c1915]',
+        seasonClass: 'bg-[#7c1322] text-[#f3d485]',
+        labelClass: 'text-[#1c1915] font-black',
+        detailClass: 'text-[#5a3c12] font-semibold',
+      };
+    case 'paulies_manager':
+      return {
+        icon: '🎖️',
+        shellClass:
+          'border-[#d4a84f]/65 bg-gradient-to-r from-[#2c2114] to-[#1e160d] text-[#fffdf9]',
+        seasonClass: 'bg-[#f3d485] text-[#1c1915]',
+        labelClass: 'text-[#f3d485] font-bold',
+        detailClass: 'text-[#e3d9c6]/85',
+      };
+    case 'paulies_individual':
+      return {
+        icon: '✨',
+        shellClass:
+          'border-violet-300/55 bg-gradient-to-r from-[#231934] to-[#181226] text-[#fffdf9]',
+        seasonClass: 'bg-violet-300 text-[#1c142b]',
+        labelClass: 'text-violet-100 font-bold',
+        detailClass: 'text-violet-200/80',
+      };
+    case 'paulies_player':
+      return {
+        icon: '🏈',
+        shellClass:
+          'border-amber-300/60 bg-gradient-to-r from-[#faf3e4] to-[#fffdf9] text-[#1c1915]',
+        seasonClass: 'bg-[#1c1915] text-[#f3d485]',
+        labelClass: 'text-[#1c1915] font-bold',
+        detailClass: 'text-[#5e523f]',
+      };
+    case 'paulies_shame':
+      return {
+        icon: '🤡',
+        shellClass:
+          'border-rose-400/55 bg-gradient-to-r from-[#4b0e18] to-[#2d070e] text-[#fffdf9]',
+        seasonClass: 'bg-black/45 text-rose-200',
+        labelClass: 'text-rose-200 font-bold',
+        detailClass: 'text-rose-100/80',
       };
   }
 }

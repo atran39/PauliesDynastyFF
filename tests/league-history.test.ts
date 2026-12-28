@@ -735,4 +735,89 @@ describe('buildLeagueHistoryPayload', () => {
       label: 'THE 💩 KING',
     });
   });
+
+  it("attaches curated 2025 Paulie's Awards to the matching managers' cabinets and Wall of Shame", () => {
+    const owners = [
+      'benslayer68',
+      'thinkfast86',
+      'mmasison',
+      'dlaffs',
+      'diddledum',
+      'mikulis',
+      'schlaich',
+      'izzyfromdwntwn',
+      'hunterm19',
+      'dbrickashawc',
+      'dvdtequa',
+      'pjwelling',
+    ];
+    const payload = buildLeagueHistoryPayload({
+      seasons: [
+        {
+          league_id: 1,
+          season: 2025,
+          name: "Paulie's Dynasty",
+          status: 'complete',
+          playoff_week_start: 15,
+          last_scored_week: 17,
+        },
+      ],
+      managers: owners.map((owner, idx) => ({
+        league_id: 1,
+        season: 2025,
+        roster_id: idx + 1,
+        display_name: owner,
+        username: owner,
+        team_name: `Team ${owner}`,
+        wins: 10,
+        losses: 10,
+        ties: 0,
+        fpts: 1500 + idx,
+        fpts_against: 1500,
+        ppts: 1700,
+        final_rank: idx + 1,
+      })),
+      matchups: [],
+      brackets: [],
+      drafts: [],
+      draftPicks: [],
+    });
+
+    const getPaulies = (owner: string) =>
+      payload.trophyCabinets
+        .find((c) => c.owner === owner)!
+        .trophies.filter((t) => t.source === 'paulies')
+        .map((t) => t.label);
+
+    const getPauliesShame = (owner: string) =>
+      payload.trophyCabinets
+        .find((c) => c.owner === owner)!
+        .shameAwards.filter((t) => t.source === 'paulies')
+        .map((t) => t.label);
+
+    expect(getPaulies('schlaich')).toEqual([
+      'The Wallace Loh Man of the Year',
+      'Nickname of the Year',
+    ]);
+    expect(getPaulies('dvdtequa')).toEqual([
+      'Executive of the Year',
+      'Best Single Piece of Content',
+      'Best Team Brand',
+    ]);
+    expect(getPaulies('benslayer68')).toEqual(['Coach of the Year', 'Most Efficient (VEI)']);
+    expect(getPaulies('dbrickashawc')).toEqual([
+      'Rookie Manager of the Year',
+      'Taxi Squadder of the Year',
+    ]);
+    expect(getPaulies('hunterm19')).toEqual(['Content Creator of the Year']);
+    expect(getPaulies('thinkfast86')).toEqual(['Ice Man']);
+    expect(getPaulies('mikulis')).toEqual(['Owner of the Year', 'Fantasy MVP']);
+    expect(getPaulies('dlaffs')).toEqual(['Best Power Ranking', 'Rookie of the Year']);
+
+    // Wall of Shame Paulie's Awards
+    expect(getPauliesShame('diddledum')).toEqual(['Cloen of the Year']);
+    expect(getPauliesShame('mmasison')).toEqual(['Injury of the Year']);
+    expect(getPaulies('diddledum')).toEqual([]);
+    expect(getPaulies('mmasison')).toEqual([]);
+  });
 });

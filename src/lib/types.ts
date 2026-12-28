@@ -736,13 +736,20 @@ export type TrophyAwardType =
   | 'scoring_title'
   | 'efficiency_title'
   | 'weekly_high'
-  | 'toilet_bowl';
+  | 'toilet_bowl'
+  | 'paulies_highest'
+  | 'paulies_manager'
+  | 'paulies_individual'
+  | 'paulies_player'
+  | 'paulies_shame';
 
 export interface TrophyAwardItem {
   type: TrophyAwardType;
   season: number;
   label: string;
   detail: string;
+  icon?: string;
+  source?: 'sleeper' | 'paulies';
   isShame?: boolean;
 }
 
