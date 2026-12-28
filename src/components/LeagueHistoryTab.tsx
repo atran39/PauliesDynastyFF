@@ -1105,118 +1105,112 @@ export function LeagueHistoryTab({
             </div>
           </div>
 
-          {/* ILLUMINATED GLASS & MAHOGANY TROPHY CASE (CUTE THEMATIC TROPHIES) */}
-          <div className="trophy-case-cabinet mt-5 overflow-hidden rounded-2xl border-2 border-[#d4a84f]/55 p-4 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#f3d485]/25 pb-3">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-[#f3d485]" />
-                <h3 className="font-serif text-base font-bold text-[#f3d485] sm:text-lg">
-                  Trophy Case — @{scopedCabinet.cabinet.owner} ({scopedCabinet.scopeLabel})
-                </h3>
+          {/* COZY 3D MAHOGANY & POKER-BAIZE CLUBHOUSE TROPHY BOOKCASE */}
+          <div className="cozy-wood-cabinet relative mt-6 overflow-hidden rounded-[26px] border-[5px] border-[#6b4325] p-2.5 sm:p-4">
+            {/* Brass Corner Poker-Suit Rivets */}
+            <span aria-hidden="true" className="pointer-events-none absolute top-2 left-3 font-serif text-xs text-[#f3d485]/60 select-none">♠</span>
+            <span aria-hidden="true" className="pointer-events-none absolute top-2 right-3 font-serif text-xs text-[#f3d485]/60 select-none">♥</span>
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-3 font-serif text-xs text-[#f3d485]/60 select-none">♣</span>
+            <span aria-hidden="true" className="pointer-events-none absolute right-3 bottom-1.5 font-serif text-xs text-[#f3d485]/60 select-none">♦</span>
+
+            {/* Carved Walnut Crown Molding Header */}
+            <div className="cozy-cabinet-crown relative z-10 flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b-2 border-[#f3d485]/35 px-4 py-3 sm:px-5">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#f3d485]/70 bg-[#1a0f08] text-sm shadow-inner">
+                  🏛️
+                </span>
+                <div>
+                  <div className="text-[9px] font-bold tracking-[0.22em] text-[#f3d485]/85 uppercase">
+                    Casa Paulie • Backroom Display Case
+                  </div>
+                  <h3 className="font-serif text-base font-black text-[#fff8e7] sm:text-lg">
+                    @{scopedCabinet.cabinet.owner}&apos;s Trophy Shelf{' '}
+                    <span className="font-sans text-xs font-semibold text-[#f3d485]">
+                      ({scopedCabinet.scopeLabel})
+                    </span>
+                  </h3>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[#d6c9b4]">
-                <span>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[#e7d8be]">
+                <span className="rounded-full border border-[#f3d485]/40 bg-black/35 px-2.5 py-0.5">
                   <strong className="text-[#f3d485]">{scopedCabinet.trophies.length}</strong>{' '}
                   {scopedCabinet.trophies.length === 1 ? 'trophy' : 'trophies'}
                 </span>
                 {scopedCabinet.pauliesTrophies.length > 0 ? (
-                  <>
-                    <span className="opacity-40">·</span>
-                    <span className="rounded-full border border-[#f3d485]/40 bg-[#f3d485]/12 px-2 py-0.5 text-[10px] font-bold text-[#f3d485]">
-                      {scopedCabinet.pauliesTrophies.length} Paulie&apos;s
-                    </span>
-                  </>
+                  <span className="rounded-full border border-[#f3d485]/45 bg-[#f3d485]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#f3d485]">
+                    {scopedCabinet.pauliesTrophies.length} Paulie&apos;s
+                  </span>
                 ) : null}
                 {scopedCabinet.seasonStanding ? (
-                  <>
-                    <span className="opacity-40">·</span>
-                    <span>
-                      {scopedCabinet.seasonStanding.wins}-{scopedCabinet.seasonStanding.losses} ·{' '}
-                      {scopedCabinet.seasonStanding.fpts.toFixed(1)} PF
-                    </span>
-                  </>
+                  <span className="hidden rounded-full border border-white/15 bg-black/30 px-2.5 py-0.5 sm:inline-block">
+                    {scopedCabinet.seasonStanding.wins}-{scopedCabinet.seasonStanding.losses} ·{' '}
+                    {scopedCabinet.seasonStanding.fpts.toFixed(1)} PF
+                  </span>
                 ) : null}
               </div>
             </div>
 
-            {scopedCabinet.trophies.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#f3d485]/25 bg-black/25 px-4 py-8 text-center">
-                <div className="text-3xl opacity-75">🪞</div>
-                <div className="mt-2 font-serif text-sm font-bold text-[#e3d9c6]">
-                  Empty Glass Shelf for {scopedCabinet.scopeLabel}
-                </div>
-                <p className="mt-1 text-xs text-[#a99b84]">
-                  @{scopedCabinet.cabinet.owner} has no trophies on display for{' '}
-                  {scopedCabinet.scopeLabel.toLowerCase()}.
-                  {scopedCabinet.isSingleSeason && scopedCabinet.cabinet.totalHardware > 0
-                    ? ` Switch the top Season selector to "All Seasons" to inspect their ${scopedCabinet.cabinet.totalHardware} career troph${scopedCabinet.cabinet.totalHardware === 1 ? 'y' : 'ies'}.`
-                    : ''}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {scopedCabinet.leagueTrophies.length > 0 ? (
-                  <div>
-                    <div className="mb-3 flex items-center gap-2 text-[10px] font-bold tracking-[0.2em] text-[#e3d9c6] uppercase">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#f3d485]" />
-                      <span>League Hardware Shelf</span>
-                      <span className="h-px flex-1 bg-gradient-to-r from-[#f3d485]/35 to-transparent" />
+            {/* Deeply Recessed Bookcase Bays */}
+            <div className="overflow-hidden rounded-b-2xl border-x-4 border-b-4 border-[#2b170b]">
+              {scopedCabinet.trophies.length === 0 ? (
+                <div className="cozy-alcove-felt relative px-4 pt-10 pb-8 text-center">
+                  {/* Soft warm lamp light over empty wooden shelf */}
+                  <div aria-hidden="true" className="cozy-sconce-glow pointer-events-none absolute inset-0" />
+                  <div className="relative mx-auto max-w-md">
+                    <div className="text-4xl drop-shadow">🪵</div>
+                    <div className="mt-2 font-serif text-base font-bold text-[#f8eed7]">
+                      Warm Shelf Waiting for Hardware ({scopedCabinet.scopeLabel})
                     </div>
-                    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                      {scopedCabinet.leagueTrophies.map((award, idx) => (
-                        <TrophyDisplayPedestal
-                          key={`${scopedCabinet.cabinet.owner}-${award.type}-${award.season}-${idx}`}
-                          award={award}
-                        />
-                      ))}
-                    </div>
-                    <div aria-hidden="true" className="trophy-glass-shelf mt-3 rounded-full" />
+                    <p className="mt-1 text-xs text-[#c7baa0]">
+                      @{scopedCabinet.cabinet.owner} has no trophies standing on this shelf for{' '}
+                      {scopedCabinet.scopeLabel.toLowerCase()}.
+                      {scopedCabinet.isSingleSeason && scopedCabinet.cabinet.totalHardware > 0
+                        ? ` Switch the top Season selector to "All Seasons" to see all ${scopedCabinet.cabinet.totalHardware} career troph${scopedCabinet.cabinet.totalHardware === 1 ? 'y' : 'ies'}.`
+                        : ''}
+                    </p>
                   </div>
-                ) : null}
-
-                {scopedCabinet.pauliesTrophies.length > 0 ? (
-                  <div>
-                    <div className="mb-3 flex items-center gap-2 text-[10px] font-bold tracking-[0.2em] text-[#f3d485] uppercase">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#f3d485]" />
-                      <span>The Paulie&apos;s Awards Shelf</span>
-                      <span className="h-px flex-1 bg-gradient-to-r from-[#f3d485]/45 to-transparent" />
-                    </div>
-                    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                      {scopedCabinet.pauliesTrophies.map((award, idx) => (
-                        <TrophyDisplayPedestal
-                          key={`${scopedCabinet.cabinet.owner}-paulies-${award.type}-${award.season}-${idx}`}
-                          award={award}
-                        />
-                      ))}
-                    </div>
-                    <div aria-hidden="true" className="trophy-glass-shelf mt-3 rounded-full" />
-                  </div>
-                ) : null}
-              </div>
-            )}
-
-            {/* Wall of Shame Shelf inside the selected manager's display case */}
-            {scopedCabinet.shameAwards.length > 0 ? (
-              <div className="mt-6">
-                <div className="mb-3 flex items-center gap-2 text-[10px] font-bold tracking-[0.2em] text-rose-300 uppercase">
-                  <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-                  <span>Wall of Shame Shelf</span>
-                  <span className="h-px flex-1 bg-gradient-to-r from-rose-400/45 to-transparent" />
+                  <div aria-hidden="true" className="cozy-shelf-deck mt-7 h-4 rounded-t-sm" />
+                  <div aria-hidden="true" className="cozy-shelf-fascia h-4 rounded-b-sm" />
                 </div>
-                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {scopedCabinet.shameAwards.map((award, idx) => (
-                    <TrophyDisplayPedestal
-                      key={`${scopedCabinet.cabinet.owner}-shame-${award.type}-${award.season}-${idx}`}
-                      award={award}
+              ) : (
+                <div>
+                  {scopedCabinet.leagueTrophies.length > 0 ? (
+                    <CozyWoodenTrophyBay
+                      shelfTitle="League Hardware"
+                      shelfKicker="♠ Poker-Baize Showcase"
+                      awards={scopedCabinet.leagueTrophies}
+                      tone="felt"
                     />
-                  ))}
+                  ) : null}
+
+                  {scopedCabinet.pauliesTrophies.length > 0 ? (
+                    <CozyWoodenTrophyBay
+                      shelfTitle="The Paulie's Awards"
+                      shelfKicker="♦ Annual Ceremony Collection"
+                      awards={scopedCabinet.pauliesTrophies}
+                      tone="felt"
+                    />
+                  ) : null}
                 </div>
-                <div
-                  aria-hidden="true"
-                  className="mt-3 h-2.5 rounded-full bg-gradient-to-b from-rose-300/30 via-[#5a101b] to-[#23050a] shadow-lg"
+              )}
+
+              {/* Wall of Shame Recessed Velvet Shelf */}
+              {scopedCabinet.shameAwards.length > 0 ? (
+                <CozyWoodenTrophyBay
+                  shelfTitle="Wall of Shame"
+                  shelfKicker="♣ Infamous Clubhouse Keepsakes"
+                  awards={scopedCabinet.shameAwards}
+                  tone="shame"
                 />
-              </div>
-            ) : null}
+              ) : null}
+            </div>
+
+            {/* Subtle Carved Bottom Kickplate */}
+            <div className="mt-2 flex items-center justify-center gap-2 text-[9px] font-bold tracking-[0.26em] text-[#d9bc82]/65 uppercase">
+              <span>♠</span>
+              <span>Casa Paulie • Poker &amp; Gridiron Curio</span>
+              <span>♦</span>
+            </div>
           </div>
         </section>
       ) : null}
@@ -4051,93 +4045,207 @@ function TopScoreMonumentCard({
   );
 }
 
-function TrophyDisplayPedestal({ award }: { award: TrophyAwardItem }) {
-  const st = getTrophyStyle(award.type);
-  const isShame = Boolean(award.isShame);
-  const isKeeper = award.type === 'keeper_championship';
-  const isPrestige =
-    award.type === 'championship' || award.type === 'paulies_highest';
-
-  const spotlightClass = isShame
-    ? 'trophy-spotlight-shame border-rose-400/40'
-    : isKeeper || award.type === 'runner_up'
-      ? 'trophy-spotlight-silver border-slate-300/40'
-      : isPrestige
-        ? 'trophy-spotlight-gold border-[#f3d485]/65 ring-1 ring-[#f3d485]/25'
-        : 'trophy-spotlight-gold border-[#d4a84f]/35';
+function CozyWoodenTrophyBay({
+  shelfTitle,
+  shelfKicker,
+  awards,
+  tone,
+}: {
+  shelfTitle: string;
+  shelfKicker: string;
+  awards: TrophyAwardItem[];
+  tone: 'felt' | 'shame';
+}) {
+  // Group into physical shelf rows of up to 3 figurines per wooden plank
+  const rows: TrophyAwardItem[][] = [];
+  for (let i = 0; i < awards.length; i += 3) {
+    rows.push(awards.slice(i, i + 3));
+  }
 
   return (
     <div
-      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border transition duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/50 ${spotlightClass}`}
+      className={`relative border-t border-[#1e1007] first:border-t-0 ${
+        tone === 'shame' ? 'cozy-alcove-shame' : 'cozy-alcove-felt'
+      }`}
     >
-      {/* Overhead Miniature Museum Spotlight Bulb */}
-      <div
-        aria-hidden="true"
-        className={`mx-auto h-1 w-14 rounded-b-full ${
-          isShame
-            ? 'bg-rose-300/80 shadow-[0_0_12px_rgba(251,113,133,0.9)]'
-            : isKeeper
-              ? 'bg-slate-200/85 shadow-[0_0_12px_rgba(226,232,240,0.85)]'
-              : 'bg-[#fef08a]/90 shadow-[0_0_12px_rgba(253,224,71,0.9)]'
-        }`}
-      />
-
-      {/* Year & Era Corner Pill */}
-      <div className="flex items-center justify-between px-3 pt-2">
-        {award.type === 'paulies_highest' ? (
-          <span className="rounded-full border border-[#f3d485]/60 bg-[#7c1322] px-2 py-0.5 text-[8.5px] font-black tracking-[0.14em] text-[#f3d485] uppercase">
-            Highest Honor
+      {/* Recessed Brass Shelf Header Strip */}
+      <div className="relative z-10 flex items-center justify-between gap-2 px-4 pt-3.5 sm:px-6">
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-block h-2 w-2 rounded-full ${
+              tone === 'shame'
+                ? 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.9)]'
+                : 'bg-[#f7dc94] shadow-[0_0_8px_rgba(247,220,148,0.9)]'
+            }`}
+          />
+          <span
+            className={`font-serif text-xs font-black tracking-[0.14em] uppercase ${
+              tone === 'shame' ? 'text-rose-200' : 'text-[#f3d485]'
+            }`}
+          >
+            {shelfTitle}
           </span>
-        ) : isKeeper ? (
-          <span className="rounded-full border border-slate-300/60 bg-slate-800 px-2 py-0.5 text-[8.5px] font-black tracking-[0.14em] text-slate-200 uppercase">
-            Keeper Era
-          </span>
-        ) : award.type === 'championship' ? (
-          <span className="rounded-full border border-[#f3d485]/60 bg-[#7c1322] px-2 py-0.5 text-[8.5px] font-black tracking-[0.14em] text-[#f3d485] uppercase">
-            Dynasty Champ
-          </span>
-        ) : (
-          <span />
-        )}
+        </div>
         <span
-          className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-black shadow-xs ${st.seasonClass}`}
+          className={`font-mono text-[9.5px] tracking-wider uppercase ${
+            tone === 'shame' ? 'text-rose-200/70' : 'text-[#cbbca0]/75'
+          }`}
         >
-          {award.season}
+          {shelfKicker}
         </span>
       </div>
 
-      {/* Cute Custom Thematic Trophy Figurine Stage */}
-      <div className="flex flex-1 items-center justify-center px-3 py-2">
-        <div className="transition-transform duration-200 group-hover:scale-105">
-          <TrophyFigurine award={award} className="h-24 w-24" />
+      {/* Physical 3D Wooden Shelf Rows */}
+      <div>
+        {rows.map((row, rowIdx) => (
+          <div key={`${shelfTitle}-row-${rowIdx}`} className="relative pt-3">
+            {/* Trophies Standing Directly on the Shelf Surface (NO boxy card borders!) */}
+            <div
+              className={`relative z-10 grid grid-cols-1 items-end gap-x-5 gap-y-6 px-4 sm:px-7 ${
+                row.length === 1
+                  ? 'sm:grid-cols-1'
+                  : row.length === 2
+                    ? 'sm:grid-cols-2'
+                    : 'sm:grid-cols-2 lg:grid-cols-3'
+              }`}
+            >
+              {row.map((award, idx) => (
+                <CozyTrophyOnShelf
+                  key={`${award.type}-${award.season}-${award.label}-${idx}`}
+                  award={award}
+                  isShameBay={tone === 'shame'}
+                />
+              ))}
+            </div>
+
+            {/* Physical 3D Perspective Walnut Wood Shelf Plank Directly Beneath the Trophies */}
+            <div className="relative -mt-3">
+              {/* Top lit horizontal wood shelf deck */}
+              <div
+                aria-hidden="true"
+                className="cozy-shelf-deck mx-1 h-5 rounded-t-[3px] sm:mx-2 sm:h-6"
+              />
+              {/* Thick carved front wood fascia edge */}
+              <div
+                aria-hidden="true"
+                className="cozy-shelf-fascia relative h-4 border-t border-[#f3d485]/25 sm:h-5"
+              >
+                <div className="mx-auto flex h-full max-w-xs items-center justify-between px-8 opacity-40">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#f3d485]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#f3d485]" />
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CozyTrophyOnShelf({
+  award,
+  isShameBay,
+}: {
+  award: TrophyAwardItem;
+  isShameBay: boolean;
+}) {
+  const isShame = Boolean(award.isShame) || isShameBay;
+  const isKeeper = award.type === 'keeper_championship';
+  const isSilver = isKeeper || award.type === 'runner_up';
+
+  const plaqueClass = isShame
+    ? 'cozy-shame-plaque border-rose-300/50 text-rose-50'
+    : isSilver
+      ? 'cozy-silver-plaque border-slate-100/80 text-slate-950'
+      : 'cozy-brass-plaque border-[#fff3c4]/75 text-[#1c1409]';
+
+  const titleClass = isShame
+    ? 'text-[#fde68a] font-black'
+    : isSilver
+      ? 'text-slate-950 font-black'
+      : 'text-[#1c1308] font-black';
+
+  const detailClass = isShame
+    ? 'text-rose-100/85'
+    : isSilver
+      ? 'text-slate-700 font-medium'
+      : 'text-[#4e3410] font-medium';
+
+  const yearPillClass = isShame
+    ? 'bg-black/45 text-rose-200 border border-rose-300/40'
+    : isSilver
+      ? 'bg-slate-900 text-slate-100'
+      : 'bg-[#6e1320] text-[#fde68a]';
+
+  return (
+    <div className="group relative flex flex-col items-center">
+      {/* Overhead Warm Lamp Puck + Volumetric Light Cone */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -top-2 inset-x-0 bottom-4 ${
+          isShame ? 'cozy-sconce-glow-shame' : 'cozy-sconce-glow'
+        }`}
+      />
+      <div
+        aria-hidden="true"
+        className={`mb-1 h-1.5 w-12 rounded-b-full ${
+          isShame
+            ? 'bg-rose-300/85 shadow-[0_2px_14px_rgba(251,113,133,0.95)]'
+            : 'bg-[#fef08a]/90 shadow-[0_2px_16px_rgba(253,224,71,0.95)]'
+        }`}
+      />
+
+      {/* Sculpted 3D Miniature Figurine Standing Freely in the Alcove */}
+      <div className="relative flex flex-col items-center pt-1 pb-2">
+        <div className="relative z-10 transition-transform duration-300 ease-out group-hover:-translate-y-2 group-hover:scale-[1.06]">
+          <TrophyFigurine award={award} className="h-40 w-40 sm:h-44 sm:w-44" />
         </div>
+        {/* Realistic Ambient Occlusion Contact Shadow on the Wooden Shelf */}
+        <div
+          aria-hidden="true"
+          className="-mt-3 h-4 w-32 rounded-full bg-black/75 blur-[6px] transition-all duration-300 group-hover:w-28 group-hover:opacity-55"
+        />
       </div>
 
-      {/* Engraved Brass / Marble Pedestal Plaque with Sleeper Team Logo or Division Icon */}
-      <div className={`border-t px-3 py-2.5 ${st.shellClass}`}>
+      {/* Engraved Brass / Silver Museum Nameplate Resting on the Front Shelf Edge */}
+      <div
+        className={`relative z-20 -mt-1 mb-1 w-full max-w-[270px] rounded-xl border px-3 py-2 transition duration-200 group-hover:brightness-105 ${plaqueClass}`}
+      >
+        {/* Tiny Brass Corner Rivets */}
+        <span aria-hidden="true" className="absolute top-1.5 left-1.5 h-1 w-1 rounded-full bg-black/35" />
+        <span aria-hidden="true" className="absolute top-1.5 right-1.5 h-1 w-1 rounded-full bg-black/35" />
+        <span aria-hidden="true" className="absolute bottom-1.5 left-1.5 h-1 w-1 rounded-full bg-black/35" />
+        <span aria-hidden="true" className="absolute right-1.5 bottom-1.5 h-1 w-1 rounded-full bg-black/35" />
+
         <div className="flex items-center gap-2.5">
           {award.imageUrl ? (
             <SleeperLogoBadge
               src={award.imageUrl}
               alt={`${award.label} crest`}
-              fallbackEmoji={award.icon ?? st.icon}
+              fallbackEmoji={award.icon ?? '🏆'}
               size="sm"
               ringClassName={
                 isShame
                   ? 'border-rose-300/80'
-                  : isKeeper
-                    ? 'border-slate-400'
-                    : award.type === 'championship' || award.type === 'paulies_highest'
-                      ? 'border-[#8b1726]'
-                      : 'border-[#d4a84f]/80'
+                  : isSilver
+                    ? 'border-slate-500'
+                    : 'border-[#7c1322]'
               }
             />
           ) : null}
           <div className="min-w-0 flex-1">
-            <div className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}>
-              {award.label}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className={`truncate font-serif text-[13px] leading-tight ${titleClass}`}>
+                {award.label}
+              </div>
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px] font-black leading-none ${yearPillClass}`}
+              >
+                {isKeeper ? `${award.season} K` : award.season}
+              </span>
             </div>
-            <div className={`mt-0.5 truncate text-[11px] ${st.detailClass}`}>
+            <div className={`mt-0.5 truncate text-[10.5px] leading-snug ${detailClass}`}>
               {award.detail}
             </div>
           </div>
@@ -4145,145 +4253,6 @@ function TrophyDisplayPedestal({ award }: { award: TrophyAwardItem }) {
       </div>
     </div>
   );
-}
-
-function getTrophyStyle(type: TrophyAwardItem['type']): {
-  icon: string;
-  shellClass: string;
-  seasonClass: string;
-  labelClass: string;
-  detailClass: string;
-} {
-  switch (type) {
-    case 'championship':
-      return {
-        icon: '🏆',
-        shellClass: 'brass-plaque border-[#c2912d] text-[#1c1915]',
-        seasonClass: 'bg-[#8b1726] text-[#f3d485]',
-        labelClass: 'text-[#1c1915] font-black',
-        detailClass: 'text-[#5a4217]',
-      };
-    case 'keeper_championship':
-      return {
-        icon: '🛡️',
-        shellClass:
-          'border-slate-300/80 bg-gradient-to-r from-slate-100 via-[#f8fafc] to-slate-200 text-slate-900',
-        seasonClass: 'bg-slate-800 text-slate-100',
-        labelClass: 'text-slate-900 font-black',
-        detailClass: 'text-slate-600 font-medium',
-      };
-    case 'division_title':
-      return {
-        icon: '👑',
-        shellClass:
-          'border-emerald-400/55 bg-gradient-to-r from-[#0e3c26] to-[#134e32] text-[#fffdf9]',
-        seasonClass: 'bg-[#f3d485] text-[#1c1915]',
-        labelClass: 'text-[#f3d485] font-bold',
-        detailClass: 'text-emerald-100/85',
-      };
-    case 'runner_up':
-      return {
-        icon: '🥈',
-        shellClass: 'border-stone-300 bg-gradient-to-r from-stone-100 to-stone-50 text-stone-900',
-        seasonClass: 'bg-stone-700 text-white',
-        labelClass: 'text-stone-900 font-bold',
-        detailClass: 'text-stone-600',
-      };
-    case 'third_place':
-      return {
-        icon: '🥉',
-        shellClass:
-          'border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50 text-orange-950',
-        seasonClass: 'bg-orange-800 text-amber-100',
-        labelClass: 'text-orange-950 font-bold',
-        detailClass: 'text-orange-800/85',
-      };
-    case 'regular_season_champ':
-      return {
-        icon: '🥇',
-        shellClass: 'border-amber-300 bg-amber-50/95 text-amber-950',
-        seasonClass: 'bg-amber-900 text-amber-100',
-        labelClass: 'text-amber-950 font-bold',
-        detailClass: 'text-amber-800/85',
-      };
-    case 'scoring_title':
-      return {
-        icon: '🔥',
-        shellClass: 'border-amber-300/80 bg-[#fffaf0] text-[#1c1915]',
-        seasonClass: 'bg-[#b45309] text-white',
-        labelClass: 'text-[#9a3412] font-bold',
-        detailClass: 'text-[#645b4e]',
-      };
-    case 'weekly_high':
-      return {
-        icon: '⚡',
-        shellClass: 'border-sky-300/80 bg-sky-50/90 text-sky-950',
-        seasonClass: 'bg-sky-800 text-white',
-        labelClass: 'text-sky-950 font-bold',
-        detailClass: 'text-sky-800/85',
-      };
-    case 'efficiency_title':
-      return {
-        icon: '🎯',
-        shellClass: 'border-emerald-300/80 bg-emerald-50/90 text-emerald-950',
-        seasonClass: 'bg-[#146c43] text-white',
-        labelClass: 'text-emerald-950 font-bold',
-        detailClass: 'text-emerald-800/85',
-      };
-    case 'toilet_bowl':
-      return {
-        icon: '🚽',
-        shellClass: 'chianti-velvet-banner border-rose-300/60 text-[#fffdf9]',
-        seasonClass: 'bg-black/40 text-rose-200',
-        labelClass: 'text-[#f3d485] font-black',
-        detailClass: 'text-rose-100/85',
-      };
-    case 'paulies_highest':
-      return {
-        icon: '🏛️',
-        shellClass:
-          'brass-plaque border-[#d4a84f] ring-1 ring-[#f3d485]/60 text-[#1c1915]',
-        seasonClass: 'bg-[#7c1322] text-[#f3d485]',
-        labelClass: 'text-[#1c1915] font-black',
-        detailClass: 'text-[#5a3c12] font-semibold',
-      };
-    case 'paulies_manager':
-      return {
-        icon: '🎖️',
-        shellClass:
-          'border-[#d4a84f]/65 bg-gradient-to-r from-[#2c2114] to-[#1e160d] text-[#fffdf9]',
-        seasonClass: 'bg-[#f3d485] text-[#1c1915]',
-        labelClass: 'text-[#f3d485] font-bold',
-        detailClass: 'text-[#e3d9c6]/85',
-      };
-    case 'paulies_individual':
-      return {
-        icon: '✨',
-        shellClass:
-          'border-violet-300/55 bg-gradient-to-r from-[#231934] to-[#181226] text-[#fffdf9]',
-        seasonClass: 'bg-violet-300 text-[#1c142b]',
-        labelClass: 'text-violet-100 font-bold',
-        detailClass: 'text-violet-200/80',
-      };
-    case 'paulies_player':
-      return {
-        icon: '🏈',
-        shellClass:
-          'border-amber-300/60 bg-gradient-to-r from-[#faf3e4] to-[#fffdf9] text-[#1c1915]',
-        seasonClass: 'bg-[#1c1915] text-[#f3d485]',
-        labelClass: 'text-[#1c1915] font-bold',
-        detailClass: 'text-[#5e523f]',
-      };
-    case 'paulies_shame':
-      return {
-        icon: '🤡',
-        shellClass:
-          'border-rose-400/55 bg-gradient-to-r from-[#4b0e18] to-[#2d070e] text-[#fffdf9]',
-        seasonClass: 'bg-black/45 text-rose-200',
-        labelClass: 'text-rose-200 font-bold',
-        detailClass: 'text-rose-100/80',
-      };
-  }
 }
 
 function SleeperLogoBadge({

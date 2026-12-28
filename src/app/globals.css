@@ -157,61 +157,134 @@ body {
   clip-path: polygon(0 0, 100% 0, 100% 87%, 50% 100%, 0 87%);
 }
 
-/* Illuminated Glass & Mahogany Trophy Case */
-.trophy-case-cabinet {
+/* Cozy 3D Mahogany & Poker-Baize Clubhouse Trophy Bookcase */
+.cozy-wood-cabinet {
   background:
-    linear-gradient(
-      135deg,
-      rgba(255, 250, 235, 0.055) 0%,
-      transparent 38%,
-      rgba(255, 250, 235, 0.03) 62%,
-      transparent 100%
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 178, 0.028) 0px,
+      rgba(255, 224, 178, 0.028) 2px,
+      transparent 2px,
+      transparent 16px
     ),
-    linear-gradient(180deg, #1b140d 0%, #120d08 55%, #0c0906 100%);
+    linear-gradient(180deg, #57361f 0%, #3d2413 18%, #2d190c 82%, #1d1007 100%);
   box-shadow:
-    inset 0 2px 18px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(243, 212, 133, 0.28);
+    inset 0 2px 0 rgba(255, 225, 168, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.6),
+    0 22px 44px -16px rgba(10, 6, 3, 0.78);
 }
 
-.trophy-spotlight-gold {
-  background: radial-gradient(
-    ellipse 78% 68% at 50% 8%,
-    rgba(247, 220, 148, 0.24) 0%,
-    rgba(212, 168, 79, 0.08) 52%,
-    rgba(18, 13, 8, 0.2) 100%
-  );
-}
-
-.trophy-spotlight-silver {
-  background: radial-gradient(
-    ellipse 78% 68% at 50% 8%,
-    rgba(226, 232, 240, 0.22) 0%,
-    rgba(148, 163, 184, 0.08) 52%,
-    rgba(15, 23, 42, 0.24) 100%
-  );
-}
-
-.trophy-spotlight-shame {
-  background: radial-gradient(
-    ellipse 78% 68% at 50% 8%,
-    rgba(244, 63, 94, 0.24) 0%,
-    rgba(159, 18, 57, 0.1) 55%,
-    rgba(26, 5, 10, 0.35) 100%
-  );
-}
-
-.trophy-glass-shelf {
-  height: 10px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 248, 225, 0.28) 0%,
-    rgba(212, 168, 79, 0.22) 28%,
-    #3a2515 45%,
-    #1c1109 100%
-  );
+.cozy-cabinet-crown {
+  background:
+    linear-gradient(180deg, #6b4326 0%, #4b2d18 48%, #2e1a0d 100%);
   box-shadow:
-    0 6px 14px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    inset 0 1px 0 rgba(255, 228, 176, 0.35),
+    0 8px 18px rgba(0, 0, 0, 0.55);
+}
+
+.cozy-alcove-felt {
+  background:
+    radial-gradient(ellipse 85% 55% at 50% 0%, rgba(255, 214, 130, 0.14) 0%, transparent 70%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 2px,
+      transparent 2px,
+      transparent 14px
+    ),
+    linear-gradient(180deg, #0d2b1d 0%, #092015 55%, #06160e 100%);
+  box-shadow:
+    inset 22px 0 32px -14px rgba(0, 0, 0, 0.85),
+    inset -22px 0 32px -14px rgba(0, 0, 0, 0.85),
+    inset 0 24px 32px -14px rgba(0, 0, 0, 0.88),
+    inset 0 -10px 20px -8px rgba(0, 0, 0, 0.7);
+}
+
+.cozy-alcove-shame {
+  background:
+    radial-gradient(ellipse 85% 55% at 50% 0%, rgba(251, 113, 133, 0.14) 0%, transparent 70%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 2px,
+      transparent 2px,
+      transparent 14px
+    ),
+    linear-gradient(180deg, #3b0d16 0%, #27080e 58%, #180408 100%);
+  box-shadow:
+    inset 22px 0 32px -14px rgba(0, 0, 0, 0.85),
+    inset -22px 0 32px -14px rgba(0, 0, 0, 0.85),
+    inset 0 24px 32px -14px rgba(0, 0, 0, 0.88),
+    inset 0 -10px 20px -8px rgba(0, 0, 0, 0.7);
+}
+
+.cozy-sconce-glow {
+  background: radial-gradient(
+    ellipse 62% 72% at 50% 4%,
+    rgba(255, 224, 150, 0.34) 0%,
+    rgba(251, 191, 76, 0.11) 46%,
+    transparent 76%
+  );
+}
+
+.cozy-sconce-glow-shame {
+  background: radial-gradient(
+    ellipse 62% 72% at 50% 4%,
+    rgba(253, 164, 175, 0.28) 0%,
+    rgba(225, 29, 72, 0.1) 46%,
+    transparent 76%
+  );
+}
+
+/* Thick 3D Perspective Walnut Shelf Deck + Front Fascia Lip */
+.cozy-shelf-deck {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 232, 194, 0.03) 0px,
+      rgba(255, 232, 194, 0.03) 3px,
+      transparent 3px,
+      transparent 22px
+    ),
+    linear-gradient(180deg, #3b2212 0%, #5e3a20 55%, #734828 100%);
+  box-shadow:
+    inset 0 6px 14px rgba(0, 0, 0, 0.65),
+    inset 0 -1px 0 rgba(255, 224, 168, 0.35);
+}
+
+.cozy-shelf-fascia {
+  background:
+    linear-gradient(180deg, #81522f 0%, #5b371d 32%, #3a2110 85%, #231309 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 186, 0.45),
+    0 12px 22px -4px rgba(0, 0, 0, 0.85);
+}
+
+.cozy-brass-plaque {
+  background:
+    linear-gradient(145deg, #faecc2 0%, #e4bc62 42%, #be8d2e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 253, 240, 0.85),
+    inset 0 -1px 1px rgba(92, 56, 10, 0.55),
+    0 4px 10px rgba(0, 0, 0, 0.55);
+}
+
+.cozy-silver-plaque {
+  background:
+    linear-gradient(145deg, #f8fafc 0%, #cbd5e1 48%, #94a3b8 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 1px rgba(30, 41, 59, 0.55),
+    0 4px 10px rgba(0, 0, 0, 0.55);
+}
+
+.cozy-shame-plaque {
+  background:
+    linear-gradient(145deg, #7f1d2d 0%, #59101d 52%, #3b0811 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(253, 164, 175, 0.4),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.65),
+    0 4px 10px rgba(0, 0, 0, 0.6);
 }
 
 /* Subtle warm parchment scrollbars */

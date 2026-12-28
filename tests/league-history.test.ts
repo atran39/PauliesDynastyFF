@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveTrophyArtVariant } from '@/components/TrophyArt';
+import { resolveTrophyArtVariant, TROPHY_IMAGE_BY_VARIANT } from '@/components/TrophyArt';
 import { PAULIES_AWARDS } from '@/lib/paulies-awards';
 import {
   attachTopScoreLineups,
@@ -889,9 +891,14 @@ describe('buildLeagueHistoryPayload', () => {
       ).toBe(true);
     }
 
-    // Every curated Paulie's Award resolves to a dedicated bespoke trophy illustration (not generic fallback)
+    // Every curated Paulie's Award & trophy variant resolves to an existing 3D figurine PNG on disk
     for (const award of PAULIES_AWARDS) {
-      expect(resolveTrophyArtVariant(award)).not.toBe('generic_award');
+      const variant = resolveTrophyArtVariant(award);
+      const imgPath = TROPHY_IMAGE_BY_VARIANT[variant];
+      expect(existsSync(join(process.cwd(), 'public', imgPath))).toBe(true);
+    }
+    for (const imgPath of Object.values(TROPHY_IMAGE_BY_VARIANT)) {
+      expect(existsSync(join(process.cwd(), 'public', imgPath))).toBe(true);
     }
   });
 });
