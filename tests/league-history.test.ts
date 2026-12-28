@@ -860,5 +860,31 @@ describe('buildLeagueHistoryPayload', () => {
     expect(getPauliesShame('mmasison')).toEqual(['Injury of the Year']);
     expect(getPaulies('diddledum')).toEqual([]);
     expect(getPaulies('mmasison')).toEqual([]);
+
+    // Owner of the Year has no parenthetical
+    const ownerAward = payload.trophyCabinets
+      .find((c) => c.owner === 'mikulis')!
+      .trophies.find((t) => t.label === 'Owner of the Year')!;
+    expect(ownerAward.detail).toBe('Surprise Award · Ryan McCunney');
+
+    // Pre-Dynasty Keeper Era Championships (2021–2024)
+    expect(payload.keeperChampions.map((k) => [k.season, k.owner, k.eraHandle])).toEqual([
+      [2024, 'benslayer68', null],
+      [2023, 'dlaffs', null],
+      [2022, 'izzyfromdwntwn', 'izzyfoshizzy8'],
+      [2021, 'diddledum', 'TheVermanator'],
+    ]);
+    for (const [owner, year] of [
+      ['benslayer68', 2024],
+      ['dlaffs', 2023],
+      ['izzyfromdwntwn', 2022],
+      ['diddledum', 2021],
+    ] as const) {
+      const cab = payload.trophyCabinets.find((c) => c.owner === owner)!;
+      expect(cab.keeperChampionships).toBe(1);
+      expect(
+        cab.trophies.some((t) => t.type === 'keeper_championship' && t.season === year)
+      ).toBe(true);
+    }
   });
 });

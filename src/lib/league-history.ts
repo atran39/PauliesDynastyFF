@@ -6,13 +6,19 @@
  * - League Record Book (weekly highs/lows, blowouts, nail-biters, shootouts, win streaks)
  * - Startup & Annual Rookie Draft Boards
  */
-import { PAULIES_AWARDS, type PauliesAwardEntry } from './paulies-awards';
+import {
+  KEEPER_CHAMPIONSHIPS,
+  PAULIES_AWARDS,
+  type KeeperChampionshipEntry,
+  type PauliesAwardEntry,
+} from './paulies-awards';
 import type {
   BracketMatchupCard,
   DraftHistoryBoard,
   DraftPickEntry,
   FranchiseAllTimeRow,
   H2HRecordCell,
+  KeeperChampionBanner,
   LeagueHistoryPayload,
   LeagueRecordBook,
   LeagueRecordEntry,
@@ -183,6 +189,7 @@ export function buildLeagueHistoryPayload(params: {
   drafts: HistoryDraftInput[];
   draftPicks: HistoryDraftPickInput[];
   pauliesAwards?: PauliesAwardEntry[];
+  keeperChampionships?: KeeperChampionshipEntry[];
 }): LeagueHistoryPayload {
   const {
     seasons,
@@ -192,6 +199,7 @@ export function buildLeagueHistoryPayload(params: {
     drafts,
     draftPicks,
     pauliesAwards = PAULIES_AWARDS,
+    keeperChampionships = KEEPER_CHAMPIONSHIPS,
   } = params;
 
   const sortedSeasons = [...seasons].sort((a, b) => b.season - a.season);
@@ -934,10 +942,34 @@ export function buildLeagueHistoryPayload(params: {
     }
   }
 
-  // Attach curated annual Paulie's Awards for matching seasons & league managers
+  // Attach pre-dynasty Keeper Era Championships (2021–2024) for matching league managers
   const canonicalOwnerByLower = new Map<string, string>(
     [...ownersChrono].map((o) => [o.toLowerCase(), o])
   );
+  const keeperChampions: KeeperChampionBanner[] = [];
+  for (const kc of [...keeperChampionships].sort((a, b) => b.season - a.season)) {
+    const canonicalOwner = canonicalOwnerByLower.get(kc.owner.toLowerCase());
+    if (!canonicalOwner) continue;
+    const teamAvatarUrl = currentTeamAvatarByOwner.get(canonicalOwner) ?? null;
+    keeperChampions.push({
+      season: Number(kc.season),
+      owner: canonicalOwner,
+      eraHandle: kc.eraHandle ?? null,
+      teamName: currentTeamNameByOwner.get(canonicalOwner) ?? canonicalOwner,
+      teamAvatarUrl,
+    });
+    addTrophy(canonicalOwner, {
+      type: 'keeper_championship',
+      season: Number(kc.season),
+      label: 'Keeper Era Champion',
+      detail: kc.detail,
+      icon: '🛡️',
+      imageUrl: teamAvatarUrl,
+      source: 'sleeper',
+    });
+  }
+
+  // Attach curated annual Paulie's Awards for matching seasons & league managers
   for (const award of pauliesAwards) {
     if (!seasonMetaBySeason.has(Number(award.season))) continue;
     const canonicalOwner = canonicalOwnerByLower.get(award.owner.toLowerCase());
@@ -956,19 +988,20 @@ export function buildLeagueHistoryPayload(params: {
 
   const AWARD_PRIORITY: Record<TrophyAwardItem['type'], number> = {
     championship: 1,
-    division_title: 2,
-    paulies_highest: 3,
-    runner_up: 4,
-    third_place: 5,
-    regular_season_champ: 6,
-    scoring_title: 7,
-    weekly_high: 8,
-    efficiency_title: 9,
-    paulies_manager: 10,
-    paulies_individual: 11,
-    paulies_player: 12,
-    toilet_bowl: 13,
-    paulies_shame: 14,
+    keeper_championship: 2,
+    division_title: 3,
+    paulies_highest: 4,
+    runner_up: 5,
+    third_place: 6,
+    regular_season_champ: 7,
+    scoring_title: 8,
+    weekly_high: 9,
+    efficiency_title: 10,
+    paulies_manager: 11,
+    paulies_individual: 12,
+    paulies_player: 13,
+    toilet_bowl: 14,
+    paulies_shame: 15,
   };
 
   const trophyCabinets: ManagerTrophyCabinet[] = allTimeStandings
@@ -994,6 +1027,7 @@ export function buildLeagueHistoryPayload(params: {
         currentDivisionName: f.currentDivisionName,
         currentDivisionAvatarUrl: latestDivisionAvatarUrl,
         championships: f.championships,
+        keeperChampionships: trophies.filter((t) => t.type === 'keeper_championship').length,
         divisionTitles: f.divisionTitles,
         podiums: f.podiums,
         scoringTitles: trophies.filter((t) => t.type === 'scoring_title').length,
@@ -1008,6 +1042,7 @@ export function buildLeagueHistoryPayload(params: {
     .sort(
       (a, b) =>
         b.championships - a.championships ||
+        b.keeperChampionships - a.keeperChampionships ||
         b.divisionTitles - a.divisionTitles ||
         b.totalHardware - a.totalHardware ||
         a.toiletBowls - b.toiletBowls ||
@@ -1016,6 +1051,7 @@ export function buildLeagueHistoryPayload(params: {
 
   return {
     seasons: seasonSummaries,
+    keeperChampions,
     allTimeStandings,
     trophyCabinets,
     h2hOwners,

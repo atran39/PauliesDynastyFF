@@ -732,6 +732,7 @@ export interface DraftHistoryBoard {
 
 export type TrophyAwardType =
   | 'championship'
+  | 'keeper_championship'
   | 'division_title'
   | 'runner_up'
   | 'third_place'
@@ -764,6 +765,7 @@ export interface ManagerTrophyCabinet {
   currentDivisionName: string | null;
   currentDivisionAvatarUrl: string | null;
   championships: number;
+  keeperChampionships: number;
   divisionTitles: number;
   podiums: number;
   scoringTitles: number;
@@ -775,8 +777,17 @@ export interface ManagerTrophyCabinet {
   shameAwards: TrophyAwardItem[];
 }
 
+export interface KeeperChampionBanner {
+  season: number;
+  owner: string;
+  eraHandle: string | null;
+  teamName: string;
+  teamAvatarUrl: string | null;
+}
+
 export interface LeagueHistoryPayload {
   seasons: SeasonHistorySummary[];
+  keeperChampions: KeeperChampionBanner[];
   allTimeStandings: FranchiseAllTimeRow[];
   trophyCabinets: ManagerTrophyCabinet[];
   h2hOwners: string[];

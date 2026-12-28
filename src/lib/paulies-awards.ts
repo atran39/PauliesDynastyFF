@@ -1,5 +1,42 @@
 import type { TrophyAwardType } from './types';
 
+export interface KeeperChampionshipEntry {
+  season: number;
+  owner: string;
+  eraHandle?: string;
+  detail: string;
+}
+
+/**
+ * Pre-Dynasty Keeper League Champions (2021–2024), credited to their current
+ * Sleeper dynasty handles so they hang on each franchise's championship banner
+ * clearly differentiated as Keeper Era titles.
+ */
+export const KEEPER_CHAMPIONSHIPS: KeeperChampionshipEntry[] = [
+  {
+    season: 2024,
+    owner: 'benslayer68',
+    detail: 'Keeper Era Champion · @benslayer68',
+  },
+  {
+    season: 2023,
+    owner: 'dlaffs',
+    detail: 'Keeper Era Champion · @dlaffs',
+  },
+  {
+    season: 2022,
+    owner: 'izzyfromdwntwn',
+    eraHandle: 'izzyfoshizzy8',
+    detail: 'Keeper Era Champion · formerly @izzyfoshizzy8',
+  },
+  {
+    season: 2021,
+    owner: 'diddledum',
+    eraHandle: 'TheVermanator',
+    detail: 'Keeper Era Champion · formerly @TheVermanator',
+  },
+];
+
 export interface PauliesAwardEntry {
   season: number;
   owner: string;
@@ -83,7 +120,7 @@ export const PAULIES_AWARDS: PauliesAwardEntry[] = [
     owner: 'mikulis',
     type: 'paulies_manager',
     label: 'Owner of the Year',
-    detail: 'Surprise Award · Ryan McCunney (FC Mikulis Owner)',
+    detail: 'Surprise Award · Ryan McCunney',
     icon: '🎩',
   },
   {

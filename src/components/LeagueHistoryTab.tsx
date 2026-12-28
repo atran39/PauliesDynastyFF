@@ -431,15 +431,23 @@ export function LeagueHistoryTab({
     const leagueTrophies = trophies.filter((t) => t.source !== 'paulies');
     const pauliesTrophies = trophies.filter((t) => t.source === 'paulies');
     const shameAwards = activeCabinet.shameAwards.filter((t) => matchSeason(t.season));
-    const toiletBowlAwards = shameAwards.filter((t) => t.type === 'toilet_bowl');
-    const champYears = trophies
+
+    // Stadium Rafters hang all-time franchise banners (Dynasty + Pre-Dynasty Keeper Era)
+    const rafterChampYears = activeCabinet.trophies
       .filter((t) => t.type === 'championship')
       .map((t) => t.season)
       .sort((a, b) => a - b);
-    const divisionTitleAwards = trophies
+    const rafterKeeperChampYears = activeCabinet.trophies
+      .filter((t) => t.type === 'keeper_championship')
+      .map((t) => t.season)
+      .sort((a, b) => a - b);
+    const rafterDivisionTitleAwards = activeCabinet.trophies
       .filter((t) => t.type === 'division_title')
       .sort((a, b) => a.season - b.season);
-    const playoffYears = (activeCabinet.playoffYears ?? []).filter((y) => matchSeason(y));
+    const rafterPlayoffYears = [...(activeCabinet.playoffYears ?? [])].sort((a, b) => a - b);
+    const rafterToiletBowlAwards = activeCabinet.shameAwards
+      .filter((s) => s.type === 'toilet_bowl')
+      .sort((a, b) => a.season - b.season);
 
     const seasonStanding = isSingleSeason
       ? leagueHistory.seasons
@@ -455,10 +463,10 @@ export function LeagueHistoryTab({
     const displayDivisionAvatarUrl =
       seasonStanding?.divisionAvatarUrl ?? activeCabinet.currentDivisionAvatarUrl ?? null;
     const divisionBannerAvatarUrl =
-      [...divisionTitleAwards]
+      [...rafterDivisionTitleAwards]
         .sort((a, b) => b.season - a.season)[0]?.imageUrl ?? displayDivisionAvatarUrl;
     const shameBannerAvatarUrl =
-      [...toiletBowlAwards]
+      [...rafterToiletBowlAwards]
         .sort((a, b) => b.season - a.season)[0]?.imageUrl ?? displayTeamAvatarUrl;
     const scopeLabel = isSingleSeason ? `${selectedSeason} Season` : 'All Seasons';
 
@@ -477,10 +485,11 @@ export function LeagueHistoryTab({
       leagueTrophies,
       pauliesTrophies,
       shameAwards,
-      toiletBowlAwards,
-      champYears,
-      divisionTitleAwards,
-      playoffYears,
+      rafterChampYears,
+      rafterKeeperChampYears,
+      rafterDivisionTitleAwards,
+      rafterPlayoffYears,
+      rafterToiletBowlAwards,
     };
   }, [activeCabinet, selectedSeason, leagueHistory.seasons]);
 
@@ -805,6 +814,62 @@ export function LeagueHistoryTab({
             })}
           </div>
 
+          {/* Pre-Dynasty Keeper Era Heritage Champions Banner Strip (2021–2024) */}
+          {(leagueHistory.keeperChampions?.length ?? 0) > 0 ? (
+            <div className="mt-5 rounded-2xl border border-slate-300/35 bg-gradient-to-r from-[#181c24]/90 via-[#1f2430]/90 to-[#181c24]/90 p-3.5 shadow-inner sm:p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-300/20 pb-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-300/60 bg-slate-200/15 text-xs">
+                    🛡️
+                  </span>
+                  <span className="text-[10.5px] font-bold tracking-[0.2em] text-slate-200 uppercase">
+                    Pre-Dynasty Keeper Era Champions
+                  </span>
+                </div>
+                <span className="rounded-full border border-slate-300/45 bg-slate-200/15 px-2.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider text-slate-200 uppercase">
+                  Keeper League • 2021–2024
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {leagueHistory.keeperChampions.map((kc) => (
+                  <a
+                    key={`keeper-${kc.season}-${kc.owner}`}
+                    href="#trophy-cabinets"
+                    onClick={() => setCabinetOwner(kc.owner)}
+                    className="group flex items-center gap-2.5 rounded-xl border border-slate-300/30 bg-black/30 px-3 py-2.5 transition hover:border-slate-200/75 hover:bg-slate-200/10"
+                  >
+                    <SleeperLogoBadge
+                      src={kc.teamAvatarUrl}
+                      alt={`${kc.teamName} logo`}
+                      fallbackEmoji="🛡️"
+                      cornerBadge="🛡️"
+                      size="sm"
+                      ringClassName="border-slate-300/80"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-slate-200 px-1.5 py-0.2 font-mono text-[10px] font-black text-slate-900">
+                          {kc.season}
+                        </span>
+                        <span className="text-[9px] font-bold tracking-wider text-slate-300 uppercase">
+                          Keeper
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate font-serif text-sm font-bold text-[#fffdf9] group-hover:text-white">
+                        @{kc.owner}
+                      </div>
+                      {kc.eraHandle ? (
+                        <div className="truncate font-mono text-[9.5px] text-slate-300/80">
+                          as @{kc.eraHandle}
+                        </div>
+                      ) : null}
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {/* Centered Quick-Jump Exhibit Navigation */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2 border-t border-[#f3d485]/20 pt-4 text-[11px] font-semibold">
             {[
@@ -909,8 +974,9 @@ export function LeagueHistoryTab({
                 typeof selectedSeason === 'number'
                   ? c.trophies.filter((t) => t.season === selectedSeason)
                   : c.trophies;
-              const hasTitle = scopedTrophies.some((t) => t.type === 'championship');
-              const hasDiv = scopedTrophies.some((t) => t.type === 'division_title');
+              const hasTitle = c.championships > 0;
+              const hasKeeperTitle = (c.keeperChampionships ?? 0) > 0;
+              const hasDiv = c.divisionTitles > 0;
               return (
                 <button
                   key={c.owner}
@@ -927,9 +993,10 @@ export function LeagueHistoryTab({
                     style={{ backgroundColor: colorMap[c.owner] ?? '#d4a84f' }}
                   />
                   <span>@{c.owner}</span>
-                  {hasTitle ? <span title="League Champion">🏆</span> : null}
+                  {hasTitle ? <span title="Dynasty League Champion">🏆</span> : null}
+                  {hasKeeperTitle ? <span title="Keeper Era Champion">🛡️</span> : null}
                   {hasDiv ? <span title="Division Champion">👑</span> : null}
-                  {!hasTitle && !hasDiv && scopedTrophies.length > 0 ? (
+                  {!hasTitle && !hasKeeperTitle && !hasDiv && scopedTrophies.length > 0 ? (
                     <span
                       className={`font-mono text-[10px] ${
                         isSelected ? 'text-[#5a4217]' : 'text-[#f3d485]'
@@ -947,15 +1014,15 @@ export function LeagueHistoryTab({
           <div className="mt-5 overflow-hidden rounded-2xl border border-[#d4a84f]/45 bg-gradient-to-b from-[#14100c] via-[#1c1610] to-[#120e0a] pb-6 shadow-inner">
             {/* Horizontal Metallic Stadium Rafter Beam */}
             <div className="rafter-beam flex items-center justify-between border-b border-[#f3d485]/35 px-4 py-2 text-[10px] font-bold tracking-[0.2em] text-[#f3d485]/85 uppercase">
-              <span>♠ Stadium Rafters</span>
+              <span>♠ Franchise Stadium Rafters</span>
               <span className="truncate font-mono text-[10px] text-[#d6c9b4]">
-                {scopedCabinet.displayDivisionName ?? 'Casa Paulie'} · {scopedCabinet.scopeLabel}
+                {scopedCabinet.displayDivisionName ?? 'Casa Paulie'} · All-Time Banners
               </span>
             </div>
 
             {/* Suspended Swallowtail Pennant Banners */}
             <div className="flex flex-wrap items-start justify-center gap-4 px-4 pt-0 sm:gap-6 sm:px-6">
-              {/* Banner 1: League Championships (Official Paulie's Logo) */}
+              {/* Banner 1: League Championships (Official Paulie's Logo — Dynasty & Keeper Era differentiated) */}
               <StadiumPennantBanner
                 variant="championship"
                 emblem="🏆"
@@ -965,7 +1032,20 @@ export function LeagueHistoryTab({
                 kicker="Paulie's"
                 title="League Champions"
                 subtitle={scopedCabinet.cabinet.owner}
-                years={scopedCabinet.champYears}
+                years={scopedCabinet.rafterChampYears}
+                primaryEraLabel={
+                  scopedCabinet.rafterChampYears.length > 0 &&
+                  scopedCabinet.rafterKeeperChampYears.length > 0
+                    ? 'Dynasty'
+                    : scopedCabinet.rafterChampYears.length > 0
+                      ? 'Dynasty Era'
+                      : undefined
+                }
+                secondaryYears={
+                  scopedCabinet.rafterKeeperChampYears.length > 0
+                    ? { label: 'Keeper Era', years: scopedCabinet.rafterKeeperChampYears }
+                    : undefined
+                }
                 emptyText="No Titles Yet"
               />
 
@@ -978,17 +1058,17 @@ export function LeagueHistoryTab({
                 kicker="Division"
                 title="Division Champions"
                 subtitle={
-                  scopedCabinet.divisionTitleAwards.length > 0
+                  scopedCabinet.rafterDivisionTitleAwards.length > 0
                     ? Array.from(
                         new Set(
-                          scopedCabinet.divisionTitleAwards.map((d) =>
+                          scopedCabinet.rafterDivisionTitleAwards.map((d) =>
                             d.label.replace(/ Champ$/i, '')
                           )
                         )
                       ).join(' · ')
                     : scopedCabinet.displayDivisionName ?? 'Division'
                 }
-                years={scopedCabinet.divisionTitleAwards.map((d) => d.season)}
+                years={scopedCabinet.rafterDivisionTitleAwards.map((d) => d.season)}
                 emptyText="No Div Titles"
               />
 
@@ -1001,21 +1081,21 @@ export function LeagueHistoryTab({
                 kicker="Postseason"
                 title="Playoff Appearances"
                 subtitle={scopedCabinet.displayTeamName}
-                years={scopedCabinet.playoffYears}
+                years={scopedCabinet.rafterPlayoffYears}
                 emptyText="No Appearances"
               />
 
               {/* Banner 4 (only when applicable): Toilet Bowl / Consolation Loser Pennant (Team Logo) */}
-              {scopedCabinet.toiletBowlAwards.length > 0 ? (
+              {scopedCabinet.rafterToiletBowlAwards.length > 0 ? (
                 <StadiumPennantBanner
                   variant="shame"
                   emblem="💩"
                   emblemImageUrl={scopedCabinet.shameBannerAvatarUrl}
                   emblemAlt={`${scopedCabinet.displayTeamName} logo`}
                   kicker="Wall of Shame"
-                  title={scopedCabinet.toiletBowlAwards[0].label}
+                  title={scopedCabinet.rafterToiletBowlAwards[0].label}
                   subtitle="Toilet Bowl Loser"
-                  years={scopedCabinet.toiletBowlAwards
+                  years={scopedCabinet.rafterToiletBowlAwards
                     .map((s) => s.season)
                     .sort((a, b) => a - b)}
                   emptyText="—"
@@ -4079,6 +4159,15 @@ function getTrophyStyle(type: TrophyAwardItem['type']): {
         labelClass: 'text-[#1c1915] font-black',
         detailClass: 'text-[#5a4217]',
       };
+    case 'keeper_championship':
+      return {
+        icon: '🛡️',
+        shellClass:
+          'border-slate-300/80 bg-gradient-to-r from-slate-100 via-[#f8fafc] to-slate-200 text-slate-900',
+        seasonClass: 'bg-slate-800 text-slate-100',
+        labelClass: 'text-slate-900 font-black',
+        detailClass: 'text-slate-600 font-medium',
+      };
     case 'division_title':
       return {
         icon: '👑',
@@ -4248,21 +4337,36 @@ function SleeperLogoBadge({
     );
   }
 
+  const containPaddingClass =
+    size === 'lg' ? 'p-2.5' : size === 'md' ? 'p-2' : 'p-1.5';
+
   return (
     <span className={`relative inline-flex shrink-0 ${sizeClass}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src!}
-        alt={alt}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setFailedSrc(src ?? null)}
-        className={`h-full w-full rounded-full border-2 shadow-md ${
-          imageFit === 'contain'
-            ? 'bg-[#0c1b12] object-contain p-1.5'
-            : 'bg-[#14100c] object-cover'
-        } ${ringClassName}`}
-      />
+      {imageFit === 'contain' ? (
+        <span
+          className={`flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 bg-[#0c1b12] shadow-md ${containPaddingClass} ${ringClassName}`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={src!}
+            alt={alt}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setFailedSrc(src ?? null)}
+            className="h-full w-full object-contain drop-shadow"
+          />
+        </span>
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={src!}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(src ?? null)}
+          className={`h-full w-full rounded-full border-2 bg-[#14100c] object-cover shadow-md ${ringClassName}`}
+        />
+      )}
       {cornerBadge ? (
         <span
           aria-hidden="true"
@@ -4285,6 +4389,8 @@ function StadiumPennantBanner({
   title,
   subtitle,
   years,
+  primaryEraLabel,
+  secondaryYears,
   emptyText,
 }: {
   variant: 'championship' | 'division' | 'playoffs' | 'shame';
@@ -4296,29 +4402,39 @@ function StadiumPennantBanner({
   title: string;
   subtitle: string;
   years: number[];
+  primaryEraLabel?: string;
+  secondaryYears?: { label: string; years: number[] };
   emptyText: string;
 }) {
-  const hasYears = years.length > 0;
+  const hasPrimaryYears = years.length > 0;
+  const hasSecondaryYears = (secondaryYears?.years.length ?? 0) > 0;
+  const hasAnyYears = hasPrimaryYears || hasSecondaryYears;
+  const isKeeperOnlyChamp =
+    variant === 'championship' && !hasPrimaryYears && hasSecondaryYears;
 
-  const surfaceClass = !hasYears
+  const surfaceClass = !hasAnyYears
     ? 'bg-gradient-to-b from-[#251f19] via-[#1c1712] to-[#130f0c] opacity-60'
-    : variant === 'championship'
-      ? 'chianti-velvet-banner'
-      : variant === 'division'
-        ? 'velvet-felt-vault'
-        : variant === 'shame'
-          ? 'bg-gradient-to-b from-[#5e0d18] via-[#3c070f] to-[#230408]'
-          : 'bg-gradient-to-b from-[#2c241b] via-[#1f1912] to-[#130f0b]';
+    : isKeeperOnlyChamp
+      ? 'bg-gradient-to-b from-[#2c3342] via-[#1f2532] to-[#131722]'
+      : variant === 'championship'
+        ? 'chianti-velvet-banner'
+        : variant === 'division'
+          ? 'velvet-felt-vault'
+          : variant === 'shame'
+            ? 'bg-gradient-to-b from-[#5e0d18] via-[#3c070f] to-[#230408]'
+            : 'bg-gradient-to-b from-[#2c241b] via-[#1f1912] to-[#130f0b]';
 
-  const outerBorderColor = !hasYears
+  const outerBorderColor = !hasAnyYears
     ? 'bg-[#6b5c47]/40'
-    : variant === 'championship'
-      ? 'bg-gradient-to-b from-[#f7dc94] via-[#d4a84f] to-[#9b6e19]'
-      : variant === 'division'
-        ? 'bg-gradient-to-b from-[#f3d485] via-[#2c8a5b] to-[#d4a84f]'
-        : variant === 'shame'
-          ? 'bg-gradient-to-b from-rose-300/80 via-[#9e1f2e] to-rose-400/60'
-          : 'bg-gradient-to-b from-[#e5c983]/85 via-[#8e7346] to-[#d4a84f]/70';
+    : isKeeperOnlyChamp
+      ? 'bg-gradient-to-b from-slate-200 via-slate-400 to-slate-600'
+      : variant === 'championship'
+        ? 'bg-gradient-to-b from-[#f7dc94] via-[#d4a84f] to-[#9b6e19]'
+        : variant === 'division'
+          ? 'bg-gradient-to-b from-[#f3d485] via-[#2c8a5b] to-[#d4a84f]'
+          : variant === 'shame'
+            ? 'bg-gradient-to-b from-rose-300/80 via-[#9e1f2e] to-rose-400/60'
+            : 'bg-gradient-to-b from-[#e5c983]/85 via-[#8e7346] to-[#d4a84f]/70';
 
   return (
     <div className="flex w-[166px] flex-col items-center sm:w-[186px]">
@@ -4347,14 +4463,22 @@ function StadiumPennantBanner({
               src={emblemImageUrl}
               alt={emblemAlt ?? title}
               fallbackEmoji={emblem}
-              cornerBadge={emblem}
+              cornerBadge={isKeeperOnlyChamp ? '🛡️' : emblem}
               size="lg"
               imageFit={emblemFit}
               ringClassName={
-                variant === 'shame' ? 'border-rose-300/80' : 'border-[#f3d485]'
+                isKeeperOnlyChamp
+                  ? 'border-slate-300'
+                  : variant === 'shame'
+                    ? 'border-rose-300/80'
+                    : 'border-[#f3d485]'
               }
             />
-            <div className="mt-2 text-[9px] font-bold tracking-[0.22em] text-[#f3d485] uppercase">
+            <div
+              className={`mt-2 text-[9px] font-bold tracking-[0.22em] uppercase ${
+                isKeeperOnlyChamp ? 'text-slate-200' : 'text-[#f3d485]'
+              }`}
+            >
               {kicker}
             </div>
             <div className="mt-0.5 font-serif text-sm leading-tight font-black tracking-wide text-[#fffdf9] uppercase">
@@ -4362,9 +4486,23 @@ function StadiumPennantBanner({
             </div>
 
             <div className="my-2 flex w-full items-center gap-1.5">
-              <span className="h-px flex-1 bg-[#f3d485]/40" />
-              <span className="font-serif text-[10px] text-[#f3d485]">♦</span>
-              <span className="h-px flex-1 bg-[#f3d485]/40" />
+              <span
+                className={`h-px flex-1 ${
+                  isKeeperOnlyChamp ? 'bg-slate-300/40' : 'bg-[#f3d485]/40'
+                }`}
+              />
+              <span
+                className={`font-serif text-[10px] ${
+                  isKeeperOnlyChamp ? 'text-slate-300' : 'text-[#f3d485]'
+                }`}
+              >
+                ♦
+              </span>
+              <span
+                className={`h-px flex-1 ${
+                  isKeeperOnlyChamp ? 'bg-slate-300/40' : 'bg-[#f3d485]/40'
+                }`}
+              />
             </div>
 
             <div className="line-clamp-2 min-h-[24px] text-[10px] leading-tight font-semibold text-[#e3d9c6]">
@@ -4373,26 +4511,62 @@ function StadiumPennantBanner({
           </div>
 
           {/* Stacked NFL-Style Championship Years */}
-          <div className="mt-2 w-full">
-            {hasYears ? (
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {years.map((yr) => (
-                  <span
-                    key={yr}
-                    className={`rounded-md px-2 py-0.5 font-mono text-sm font-black tracking-wider shadow-xs ${
-                      variant === 'championship'
-                        ? 'brass-plaque border border-[#b8821d] text-[#1c1915]'
-                        : variant === 'division'
-                          ? 'border border-[#f3d485]/70 bg-black/35 text-[#f3d485]'
-                          : variant === 'shame'
-                            ? 'border border-rose-300/60 bg-black/40 text-rose-200'
-                            : 'border border-[#f3d485]/45 bg-black/30 text-[#fffdf9]'
-                    }`}
+          <div className="mt-2 w-full space-y-1.5">
+            {hasAnyYears ? (
+              <>
+                {hasPrimaryYears ? (
+                  <div>
+                    {primaryEraLabel ? (
+                      <div className="mb-1 text-[8.5px] font-bold tracking-[0.18em] text-[#f3d485] uppercase">
+                        {primaryEraLabel}
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {years.map((yr) => (
+                        <span
+                          key={yr}
+                          className={`rounded-md px-2 py-0.5 font-mono text-sm font-black tracking-wider shadow-xs ${
+                            variant === 'championship'
+                              ? 'brass-plaque border border-[#b8821d] text-[#1c1915]'
+                              : variant === 'division'
+                                ? 'border border-[#f3d485]/70 bg-black/35 text-[#f3d485]'
+                                : variant === 'shame'
+                                  ? 'border border-rose-300/60 bg-black/40 text-rose-200'
+                                  : 'border border-[#f3d485]/45 bg-black/30 text-[#fffdf9]'
+                          }`}
+                        >
+                          {yr}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {hasSecondaryYears && secondaryYears ? (
+                  <div
+                    className={
+                      hasPrimaryYears ? 'border-t border-slate-300/25 pt-1.5' : ''
+                    }
                   >
-                    {yr}
-                  </span>
-                ))}
-              </div>
+                    <div className="mb-1 text-[8.5px] font-bold tracking-[0.18em] text-slate-300 uppercase">
+                      🛡️ {secondaryYears.label}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {secondaryYears.years.map((yr) => (
+                        <span
+                          key={`sec-${yr}`}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-300/80 bg-gradient-to-b from-slate-100 via-slate-200 to-slate-300 px-2 py-0.5 font-mono text-xs font-black tracking-wider text-slate-900 shadow-xs"
+                        >
+                          <span>{yr}</span>
+                          <span className="rounded bg-slate-800 px-1 py-0.2 text-[8px] font-bold text-slate-100 uppercase">
+                            Keeper
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </>
             ) : (
               <div className="font-mono text-[10px] font-semibold tracking-wider text-[#9c8e78] uppercase">
                 {emptyText}
