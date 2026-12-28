@@ -171,7 +171,12 @@ export function computeChessiesSeasonReport(params: {
   const { season, rosterPositions, lastScoredWeek, matchups, players, teamNameByOwner = {} } = params;
 
   const scoredMatchups = matchups.filter(
-    (m) => m.week <= lastScoredWeek && (m.points > 0 || m.result !== null)
+    (m) =>
+      m.week <= lastScoredWeek &&
+      (m.points > 0 || m.result !== null) &&
+      // Exclude teams not involved in a real matchup that week (e.g. playoff BYEs / eliminated teams)
+      m.result !== 'BYE' &&
+      m.opponent_roster_id !== null
   );
   if (scoredMatchups.length === 0) return null;
 

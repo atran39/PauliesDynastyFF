@@ -114,6 +114,7 @@ function filterReportByScope(
     const filteredWeeks = t.weekly
       .filter((w) => keepWeek(w.isPlayoff))
       .map((w) => ({ ...w }));
+    if (filteredWeeks.length === 0) continue;
 
     let running = 0;
     let regAlpha = 0;

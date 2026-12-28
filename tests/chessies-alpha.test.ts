@@ -329,4 +329,88 @@ describe('computeChessiesSeasonReport & buildChessiesAlphaPayload', () => {
     // Both round to 4.52 in Sleeper's 2-decimal UI -> treated as tied -> starter wins
     expect(picked[0].player.sleeper_player_id).toBe('starter_te');
   });
+
+  it('excludes playoff BYE and non-matchup weeks from CHESSIE alpha totals and calls', () => {
+    const matchups: ChessiesMatchupInput[] = [
+      // Week 14 regular season: alice plays bob (included)
+      {
+        league_id: 1,
+        season: 2025,
+        week: 14,
+        is_playoff: false,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        opponent_roster_id: 2,
+        opponent_owner: 'bob',
+        opponent_points: 18,
+        points: 20,
+        result: 'W',
+      },
+      // Week 15 playoffs: alice has a first-round BYE (must be EXCLUDED even with points & a bench override!)
+      {
+        league_id: 1,
+        season: 2025,
+        week: 15,
+        is_playoff: true,
+        roster_id: 1,
+        owner: 'alice',
+        team_name: 'Team Alice',
+        opponent_roster_id: null,
+        opponent_owner: null,
+        opponent_points: null,
+        points: 5,
+        result: 'BYE',
+      },
+      // Week 15 playoffs: bob actually plays a quarterfinal (included)
+      {
+        league_id: 1,
+        season: 2025,
+        week: 15,
+        is_playoff: true,
+        roster_id: 2,
+        owner: 'bob',
+        team_name: 'Team Bob',
+        opponent_roster_id: 3,
+        opponent_owner: 'charlie',
+        opponent_points: 15,
+        points: 22,
+        result: 'W',
+      },
+    ];
+
+    const players: ChessiesPlayerInput[] = [
+      // Week 14 alice chalk
+      makePlayer({ week: 14, roster_id: 1, owner: 'alice', sleeper_player_id: 'wr1', position: 'WR', is_starter: true, starter_slot: 'WR', projected_points: 15, actual_points: 20 }),
+      // Week 15 alice BYE with huge -25 swing if mistakenly counted
+      makePlayer({ week: 15, roster_id: 1, owner: 'alice', sleeper_player_id: 'wr_dud', position: 'WR', is_starter: true, starter_slot: 'WR', projected_points: 5, actual_points: 5 }),
+      makePlayer({ week: 15, roster_id: 1, owner: 'alice', sleeper_player_id: 'wr_boom', position: 'WR', is_starter: false, starter_slot: 'BN', projected_points: 16, actual_points: 30 }),
+      // Week 15 bob real playoff game (+10 alpha)
+      makePlayer({ week: 15, roster_id: 2, owner: 'bob', sleeper_player_id: 'wr_b1', position: 'WR', is_starter: true, starter_slot: 'WR', projected_points: 8, actual_points: 22 }),
+      makePlayer({ week: 15, roster_id: 2, owner: 'bob', sleeper_player_id: 'wr_b2', position: 'WR', is_starter: false, starter_slot: 'BN', projected_points: 14, actual_points: 12 }),
+    ];
+
+    const report = computeChessiesSeasonReport({
+      season: 2025,
+      rosterPositions: ['WR', 'BN'],
+      lastScoredWeek: 15,
+      matchups,
+      players,
+    });
+
+    expect(report).not.toBeNull();
+    const alice = report!.teams.find((t) => t.owner === 'alice')!;
+    const bob = report!.teams.find((t) => t.owner === 'bob')!;
+
+    // Alice's Week 15 BYE must NOT appear in her weeks, playoffAlpha, or worstCalls
+    expect(alice.weeksPlayed).toBe(1);
+    expect(alice.weekly.map((w) => w.week)).toEqual([14]);
+    expect(alice.playoffAlpha).toBe(0);
+    expect(alice.totalAlpha).toBe(0);
+    expect(report!.worstCalls).toHaveLength(0);
+
+    // Bob's real Week 15 playoff matchup IS counted
+    expect(bob.weeksPlayed).toBe(1);
+    expect(bob.playoffAlpha).toBe(10);
+  });
 });
