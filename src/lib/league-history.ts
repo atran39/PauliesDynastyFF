@@ -42,6 +42,7 @@ export interface HistoryManagerInput {
   display_name: string | null;
   username: string | null;
   team_name: string;
+  avatar?: string | null;
   wins: number;
   losses: number;
   ties: number;
@@ -161,6 +162,19 @@ function resolveOwner(m: Pick<HistoryManagerInput, 'display_name' | 'username' |
   return m.display_name || m.username || `Roster ${m.roster_id}`;
 }
 
+export function resolveSleeperImageUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^https:\/\/sleepercdn\.com\//i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^[a-zA-Z0-9_-]{8,128}$/.test(trimmed)) {
+    return `https://sleepercdn.com/avatars/thumbs/${trimmed}`;
+  }
+  return null;
+}
+
 export function buildLeagueHistoryPayload(params: {
   seasons: HistorySeasonInput[];
   managers: HistoryManagerInput[];
@@ -188,6 +202,8 @@ export function buildLeagueHistoryPayload(params: {
   // Map (season, roster_id) -> manager info
   const managerBySeasonRoster = new Map<string, { owner: string; teamName: string }>();
   const currentTeamNameByOwner = new Map<string, string>();
+  const teamAvatarBySeasonOwner = new Map<string, string>();
+  const currentTeamAvatarByOwner = new Map<string, string>();
   const ownersChrono = new Set<string>();
 
   for (const m of [...managers].sort((a, b) => b.season - a.season || a.roster_id - b.roster_id)) {
@@ -200,7 +216,19 @@ export function buildLeagueHistoryPayload(params: {
     if (!currentTeamNameByOwner.has(owner)) {
       currentTeamNameByOwner.set(owner, m.team_name || owner);
     }
+    const avatarUrl = resolveSleeperImageUrl(m.avatar);
+    if (avatarUrl) {
+      teamAvatarBySeasonOwner.set(`${m.season}:${owner}`, avatarUrl);
+      if (!currentTeamAvatarByOwner.has(owner)) {
+        currentTeamAvatarByOwner.set(owner, avatarUrl);
+      }
+    }
   }
+
+  const getTeamLogoForSeason = (season: number, owner: string): string | null =>
+    teamAvatarBySeasonOwner.get(`${season}:${owner}`) ??
+    currentTeamAvatarByOwner.get(owner) ??
+    null;
 
   // Only treat matchups up through each season's last_scored_week (or completed seasons) as finalized
   const isFinalizedMatchup = (m: HistoryMatchupInput): boolean => {
@@ -272,6 +300,11 @@ export function buildLeagueHistoryPayload(params: {
       return `Division ${divId}`;
     };
 
+    const getDivisionAvatarUrl = (divId: number | null): string | null => {
+      if (divId === null) return null;
+      return resolveSleeperImageUrl(seasonMeta[`division_${divId}_avatar`]);
+    };
+
     const getManagerDivisionId = (m: HistoryManagerInput): number | null => {
       const raw = m.roster_settings?.division;
       const num = Number(raw);
@@ -316,6 +349,7 @@ export function buildLeagueHistoryPayload(params: {
         divisionWinners.push({
           divisionId: divId,
           divisionName: getDivisionName(divId) ?? `Division ${divId}`,
+          divisionAvatarUrl: getDivisionAvatarUrl(divId),
           owner: resolveOwner(top),
           teamName: top.team_name || resolveOwner(top),
           wins: Number(top.wins ?? 0),
@@ -341,6 +375,8 @@ export function buildLeagueHistoryPayload(params: {
         const seed = seedByRosterId.get(Number(m.roster_id)) ?? 12;
         const divisionId = getManagerDivisionId(m);
         const divisionName = getDivisionName(divisionId);
+        const divisionAvatarUrl = getDivisionAvatarUrl(divisionId);
+        const teamAvatarUrl = getTeamLogoForSeason(season, owner);
         const wonDivision =
           divisionId !== null && divisionWinnerRosterByDiv.get(divisionId) === Number(m.roster_id);
         const madePlayoffs =
@@ -372,6 +408,8 @@ export function buildLeagueHistoryPayload(params: {
           seed,
           divisionId,
           divisionName,
+          divisionAvatarUrl,
+          teamAvatarUrl,
           wonDivision,
         };
       })
@@ -799,6 +837,7 @@ export function buildLeagueHistoryPayload(params: {
         season: s.season,
         label: champBannerText,
         detail: `${s.champion.teamName} (${s.champion.wins}-${s.champion.losses})`,
+        imageUrl: getTeamLogoForSeason(s.season, s.champion.owner),
       });
     }
     if (s.runnerUp) {
@@ -807,6 +846,7 @@ export function buildLeagueHistoryPayload(params: {
         season: s.season,
         label: 'League Runner-Up',
         detail: `2nd Place · ${s.runnerUp.wins}-${s.runnerUp.losses}`,
+        imageUrl: getTeamLogoForSeason(s.season, s.runnerUp.owner),
       });
     }
     if (s.thirdPlace) {
@@ -815,6 +855,7 @@ export function buildLeagueHistoryPayload(params: {
         season: s.season,
         label: '3rd Place Podium',
         detail: `3rd Place · ${s.thirdPlace.wins}-${s.thirdPlace.losses}`,
+        imageUrl: getTeamLogoForSeason(s.season, s.thirdPlace.owner),
       });
     }
     if (s.toiletBowl) {
@@ -823,18 +864,20 @@ export function buildLeagueHistoryPayload(params: {
         season: s.season,
         label: loserBannerText,
         detail: `${s.standings.length}th Place · ${s.toiletBowl.wins}-${s.toiletBowl.losses}`,
+        imageUrl: getTeamLogoForSeason(s.season, s.toiletBowl.owner),
         isShame: true,
       });
     }
 
     if (isRegDone && s.standings.length > 0) {
-      // Division Champions
+      // Division Champions (use Sleeper division icon)
       for (const dw of s.divisionWinners) {
         addTrophy(dw.owner, {
           type: 'division_title',
           season: s.season,
           label: `${dw.divisionName} Champ`,
           detail: `${dw.wins}-${dw.losses} · ${dw.fpts.toFixed(1)} PF`,
+          imageUrl: dw.divisionAvatarUrl,
         });
       }
 
@@ -846,6 +889,7 @@ export function buildLeagueHistoryPayload(params: {
           season: s.season,
           label: '#1 Overall Seed',
           detail: `Best Record · ${topSeed.wins}-${topSeed.losses}`,
+          imageUrl: getTeamLogoForSeason(s.season, topSeed.owner),
         });
       }
 
@@ -856,6 +900,7 @@ export function buildLeagueHistoryPayload(params: {
           season: s.season,
           label: 'Scoring King',
           detail: `${s.pointsLeader.fpts.toFixed(1)} PF`,
+          imageUrl: getTeamLogoForSeason(s.season, s.pointsLeader.owner),
         });
       }
 
@@ -869,6 +914,7 @@ export function buildLeagueHistoryPayload(params: {
           season: s.season,
           label: 'Sharpest GM',
           detail: `${topEff.efficiencyPct.toFixed(1)}% Lineup Eff`,
+          imageUrl: getTeamLogoForSeason(s.season, topEff.owner),
         });
       }
 
@@ -882,6 +928,7 @@ export function buildLeagueHistoryPayload(params: {
           season: s.season,
           label: 'Season High Week',
           detail: `${Number(seasonHighWeek.points).toFixed(2)} pts (Wk ${seasonHighWeek.week})`,
+          imageUrl: getTeamLogoForSeason(s.season, seasonHighWeek.owner),
         });
       }
     }
@@ -901,6 +948,7 @@ export function buildLeagueHistoryPayload(params: {
       label: award.label,
       detail: award.detail,
       icon: award.icon,
+      imageUrl: getTeamLogoForSeason(Number(award.season), canonicalOwner),
       source: 'paulies',
       isShame: Boolean(award.isShame),
     });
@@ -935,10 +983,16 @@ export function buildLeagueHistoryPayload(params: {
         .filter((s) => s.standings.some((r) => r.owner === f.owner && r.madePlayoffs))
         .map((s) => s.season)
         .sort((a, b) => a - b);
+      const latestDivisionAvatarUrl =
+        seasonSummaries
+          .map((s) => s.standings.find((r) => r.owner === f.owner)?.divisionAvatarUrl ?? null)
+          .find((url): url is string => url !== null) ?? null;
       return {
         owner: f.owner,
         currentTeamName: f.currentTeamName,
+        currentTeamAvatarUrl: currentTeamAvatarByOwner.get(f.owner) ?? null,
         currentDivisionName: f.currentDivisionName,
+        currentDivisionAvatarUrl: latestDivisionAvatarUrl,
         championships: f.championships,
         divisionTitles: f.divisionTitles,
         podiums: f.podiums,

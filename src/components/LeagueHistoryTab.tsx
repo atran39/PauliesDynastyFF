@@ -448,8 +448,18 @@ export function LeagueHistoryTab({
       : null;
 
     const displayTeamName = seasonStanding?.teamName ?? activeCabinet.currentTeamName;
+    const displayTeamAvatarUrl =
+      seasonStanding?.teamAvatarUrl ?? activeCabinet.currentTeamAvatarUrl ?? null;
     const displayDivisionName =
       seasonStanding?.divisionName ?? activeCabinet.currentDivisionName;
+    const displayDivisionAvatarUrl =
+      seasonStanding?.divisionAvatarUrl ?? activeCabinet.currentDivisionAvatarUrl ?? null;
+    const divisionBannerAvatarUrl =
+      [...divisionTitleAwards]
+        .sort((a, b) => b.season - a.season)[0]?.imageUrl ?? displayDivisionAvatarUrl;
+    const shameBannerAvatarUrl =
+      [...toiletBowlAwards]
+        .sort((a, b) => b.season - a.season)[0]?.imageUrl ?? displayTeamAvatarUrl;
     const scopeLabel = isSingleSeason ? `${selectedSeason} Season` : 'All Seasons';
 
     return {
@@ -457,7 +467,11 @@ export function LeagueHistoryTab({
       isSingleSeason,
       scopeLabel,
       displayTeamName,
+      displayTeamAvatarUrl,
       displayDivisionName,
+      displayDivisionAvatarUrl,
+      divisionBannerAvatarUrl,
+      shameBannerAvatarUrl,
       seasonStanding,
       trophies,
       leagueTrophies,
@@ -609,9 +623,15 @@ export function LeagueHistoryTab({
                     {/* Banner Header Row */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f3d485]/25 pb-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="wax-seal flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#f3d485]/70 text-lg">
-                          🏆
-                        </div>
+                        <SleeperLogoBadge
+                          src="/paulies-logo.png"
+                          alt="Paulie's on 4th & 14 Championship Logo"
+                          fallbackEmoji="🏆"
+                          cornerBadge="🏆"
+                          size="md"
+                          imageFit="contain"
+                          ringClassName="border-[#f3d485]"
+                        />
                         <div>
                           <div className="text-[10px] font-bold tracking-[0.2em] text-[#f3d485] uppercase">
                             Official Championship Banner
@@ -629,16 +649,27 @@ export function LeagueHistoryTab({
                     {/* Engraved Brass Champion Centerpiece */}
                     <div className="brass-plaque mt-4 rounded-xl border border-[#b8821d] px-4 py-3 text-[#1c1915]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-[#7a4f0a] uppercase">
-                            <Crown className="h-3.5 w-3.5 text-[#9e1f2e]" />
-                            <span>Immortalized Champion</span>
-                          </div>
-                          <div className="mt-0.5 truncate font-serif text-2xl font-black text-[#1c1915]">
-                            @{s.champion.owner}
-                          </div>
-                          <div className="truncate text-xs font-semibold text-[#4f3a15]">
-                            {s.champion.teamName}
+                        <div className="flex min-w-0 items-center gap-3">
+                          {s.champion.teamAvatarUrl ? (
+                            <SleeperLogoBadge
+                              src={s.champion.teamAvatarUrl}
+                              alt={`${s.champion.teamName} logo`}
+                              fallbackEmoji="🏆"
+                              size="md"
+                              ringClassName="border-[#8b1726]"
+                            />
+                          ) : null}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-[#7a4f0a] uppercase">
+                              <Crown className="h-3.5 w-3.5 text-[#9e1f2e]" />
+                              <span>Immortalized Champion</span>
+                            </div>
+                            <div className="mt-0.5 truncate font-serif text-2xl font-black text-[#1c1915]">
+                              @{s.champion.owner}
+                            </div>
+                            <div className="truncate text-xs font-semibold text-[#4f3a15]">
+                              {s.champion.teamName}
+                            </div>
                           </div>
                         </div>
                         <div className="text-right font-mono">
@@ -811,10 +842,14 @@ export function LeagueHistoryTab({
           {/* Cabinet Header + Manager Selector */}
           <div className="flex flex-col gap-3 border-b border-[#f3d485]/25 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="wax-seal inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#f3d485]/70 text-sm">
-                  🏅
-                </span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <SleeperLogoBadge
+                  src={scopedCabinet.displayTeamAvatarUrl}
+                  alt={`${scopedCabinet.displayTeamName} logo`}
+                  fallbackEmoji="🏅"
+                  size="md"
+                  ringClassName="border-[#f3d485]"
+                />
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-bold tracking-[0.2em] text-[#f3d485] uppercase">
@@ -920,10 +955,13 @@ export function LeagueHistoryTab({
 
             {/* Suspended Swallowtail Pennant Banners */}
             <div className="flex flex-wrap items-start justify-center gap-4 px-4 pt-0 sm:gap-6 sm:px-6">
-              {/* Banner 1: League Championships */}
+              {/* Banner 1: League Championships (Official Paulie's Logo) */}
               <StadiumPennantBanner
                 variant="championship"
                 emblem="🏆"
+                emblemImageUrl="/paulies-logo.png"
+                emblemAlt="Paulie's on 4th & 14 Championship Logo"
+                emblemFit="contain"
                 kicker="Paulie's"
                 title="League Champions"
                 subtitle={scopedCabinet.cabinet.owner}
@@ -931,10 +969,12 @@ export function LeagueHistoryTab({
                 emptyText="No Titles Yet"
               />
 
-              {/* Banner 2: Division Championships */}
+              {/* Banner 2: Division Championships (Sleeper Division Icon) */}
               <StadiumPennantBanner
                 variant="division"
                 emblem="👑"
+                emblemImageUrl={scopedCabinet.divisionBannerAvatarUrl}
+                emblemAlt={`${scopedCabinet.displayDivisionName ?? 'Division'} icon`}
                 kicker="Division"
                 title="Division Champions"
                 subtitle={
@@ -952,10 +992,12 @@ export function LeagueHistoryTab({
                 emptyText="No Div Titles"
               />
 
-              {/* Banner 3: Playoff Appearances */}
+              {/* Banner 3: Playoff Appearances (Team Logo) */}
               <StadiumPennantBanner
                 variant="playoffs"
                 emblem="♠"
+                emblemImageUrl={scopedCabinet.displayTeamAvatarUrl}
+                emblemAlt={`${scopedCabinet.displayTeamName} logo`}
                 kicker="Postseason"
                 title="Playoff Appearances"
                 subtitle={scopedCabinet.displayTeamName}
@@ -963,11 +1005,13 @@ export function LeagueHistoryTab({
                 emptyText="No Appearances"
               />
 
-              {/* Banner 4 (only when applicable): Toilet Bowl / Last Place Pennant */}
+              {/* Banner 4 (only when applicable): Toilet Bowl / Last Place Pennant (Team Logo) */}
               {scopedCabinet.toiletBowlAwards.length > 0 ? (
                 <StadiumPennantBanner
                   variant="shame"
                   emblem="🚽"
+                  emblemImageUrl={scopedCabinet.shameBannerAvatarUrl}
+                  emblemAlt={`${scopedCabinet.displayTeamName} logo`}
                   kicker="Wall of Shame"
                   title={scopedCabinet.toiletBowlAwards[0].label}
                   subtitle="Last Place Finish"
@@ -1046,9 +1090,20 @@ export function LeagueHistoryTab({
                             className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 shadow-sm transition hover:-translate-y-0.5 ${st.shellClass}`}
                           >
                             <div className="flex min-w-0 items-center gap-3">
-                              <span className="shrink-0 text-2xl leading-none">
-                                {award.icon ?? st.icon}
-                              </span>
+                              <SleeperLogoBadge
+                                src={award.imageUrl}
+                                alt={`${award.label} emblem`}
+                                fallbackEmoji={award.icon ?? st.icon}
+                                cornerBadge={award.icon ?? st.icon}
+                                size="sm"
+                                ringClassName={
+                                  award.type === 'championship'
+                                    ? 'border-[#8b1726]'
+                                    : award.type === 'division_title'
+                                      ? 'border-[#f3d485]'
+                                      : 'border-[#d4a84f]/70'
+                                }
+                              />
                               <div className="min-w-0">
                                 <div
                                   className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}
@@ -1092,9 +1147,20 @@ export function LeagueHistoryTab({
                             className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 shadow-sm transition hover:-translate-y-0.5 ${st.shellClass}`}
                           >
                             <div className="flex min-w-0 items-center gap-3">
-                              <span className="shrink-0 text-2xl leading-none">
-                                {award.icon ?? st.icon}
-                              </span>
+                              <SleeperLogoBadge
+                                src={award.imageUrl}
+                                alt={`${award.label} emblem`}
+                                fallbackEmoji={award.icon ?? st.icon}
+                                cornerBadge={award.icon ?? st.icon}
+                                size="sm"
+                                ringClassName={
+                                  award.type === 'championship'
+                                    ? 'border-[#8b1726]'
+                                    : award.type === 'division_title'
+                                      ? 'border-[#f3d485]'
+                                      : 'border-[#d4a84f]/70'
+                                }
+                              />
                               <div className="min-w-0">
                                 <div
                                   className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}
@@ -1135,9 +1201,14 @@ export function LeagueHistoryTab({
                         className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${st.shellClass}`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="shrink-0 text-xl leading-none">
-                            {award.icon ?? st.icon}
-                          </span>
+                          <SleeperLogoBadge
+                            src={award.imageUrl}
+                            alt={`${award.label} emblem`}
+                            fallbackEmoji={award.icon ?? st.icon}
+                            cornerBadge={award.icon ?? st.icon}
+                            size="sm"
+                            ringClassName="border-rose-300/75"
+                          />
                           <div className="min-w-0">
                             <div className={`truncate font-serif text-sm leading-tight ${st.labelClass}`}>
                               {award.label}
@@ -4080,9 +4151,94 @@ function getTrophyStyle(type: TrophyAwardItem['type']): {
   }
 }
 
+function SleeperLogoBadge({
+  src,
+  alt,
+  fallbackEmoji,
+  cornerBadge,
+  size = 'sm',
+  imageFit = 'cover',
+  ringClassName = 'border-[#f3d485]',
+}: {
+  src?: string | null;
+  alt: string;
+  fallbackEmoji: string;
+  cornerBadge?: string;
+  size?: 'sm' | 'md' | 'lg';
+  imageFit?: 'cover' | 'contain';
+  ringClassName?: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = Boolean(src) && failedSrc !== src;
+
+  const sizeClass =
+    size === 'lg'
+      ? 'h-14 w-14'
+      : size === 'md'
+        ? 'h-10 w-10'
+        : 'h-9 w-9';
+
+  const fallbackTextClass =
+    size === 'lg'
+      ? 'text-2xl'
+      : size === 'md'
+        ? 'text-lg'
+        : 'text-xl';
+
+  const badgeSizeClass =
+    size === 'lg'
+      ? 'h-6 w-6 text-xs -right-1 -bottom-1'
+      : 'h-4.5 w-4.5 text-[10px] -right-1 -bottom-1';
+
+  if (!showImage) {
+    return (
+      <span
+        className={`inline-flex shrink-0 items-center justify-center leading-none ${
+          size === 'lg'
+            ? 'h-14 w-14 rounded-full border-2 border-[#f3d485]/60 bg-black/35 shadow-md'
+            : size === 'md'
+              ? 'wax-seal h-10 w-10 rounded-full border border-[#f3d485]/70'
+              : 'h-9 w-9'
+        } ${fallbackTextClass}`}
+      >
+        {fallbackEmoji}
+      </span>
+    );
+  }
+
+  return (
+    <span className={`relative inline-flex shrink-0 ${sizeClass}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src!}
+        alt={alt}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailedSrc(src ?? null)}
+        className={`h-full w-full rounded-full border-2 shadow-md ${
+          imageFit === 'contain'
+            ? 'bg-[#0c1b12] object-contain p-1.5'
+            : 'bg-[#14100c] object-cover'
+        } ${ringClassName}`}
+      />
+      {cornerBadge ? (
+        <span
+          aria-hidden="true"
+          className={`absolute flex items-center justify-center rounded-full border border-[#f3d485]/80 bg-[#14100c] leading-none shadow-sm ${badgeSizeClass}`}
+        >
+          {cornerBadge}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function StadiumPennantBanner({
   variant,
   emblem,
+  emblemImageUrl,
+  emblemAlt,
+  emblemFit = 'cover',
   kicker,
   title,
   subtitle,
@@ -4091,6 +4247,9 @@ function StadiumPennantBanner({
 }: {
   variant: 'championship' | 'division' | 'playoffs' | 'shame';
   emblem: string;
+  emblemImageUrl?: string | null;
+  emblemAlt?: string;
+  emblemFit?: 'cover' | 'contain';
   kicker: string;
   title: string;
   subtitle: string;
@@ -4132,7 +4291,7 @@ function StadiumPennantBanner({
         className={`stadium-banner-pennant w-full p-[2px] shadow-xl shadow-black/50 ${outerBorderColor}`}
       >
         <div
-          className={`stadium-banner-pennant relative flex min-h-[224px] w-full flex-col items-center justify-between px-3.5 pt-3 pb-9 text-center sm:min-h-[238px] ${surfaceClass}`}
+          className={`stadium-banner-pennant relative flex min-h-[246px] w-full flex-col items-center justify-between px-3.5 pt-3 pb-9 text-center sm:min-h-[260px] ${surfaceClass}`}
         >
           {/* Brass Top Grommet Dots */}
           <div className="flex w-24 items-center justify-between">
@@ -4142,8 +4301,18 @@ function StadiumPennantBanner({
 
           {/* Banner Crest & Title */}
           <div className="mt-1.5 flex w-full flex-col items-center">
-            <span className="text-2xl leading-none drop-shadow">{emblem}</span>
-            <div className="mt-1.5 text-[9px] font-bold tracking-[0.22em] text-[#f3d485] uppercase">
+            <SleeperLogoBadge
+              src={emblemImageUrl}
+              alt={emblemAlt ?? title}
+              fallbackEmoji={emblem}
+              cornerBadge={emblem}
+              size="lg"
+              imageFit={emblemFit}
+              ringClassName={
+                variant === 'shame' ? 'border-rose-300/80' : 'border-[#f3d485]'
+              }
+            />
+            <div className="mt-2 text-[9px] font-bold tracking-[0.22em] text-[#f3d485] uppercase">
               {kicker}
             </div>
             <div className="mt-0.5 font-serif text-sm leading-tight font-black tracking-wide text-[#fffdf9] uppercase">

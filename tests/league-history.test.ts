@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   attachTopScoreLineups,
   buildLeagueHistoryPayload,
+  resolveSleeperImageUrl,
   type HistoryBracketInput,
   type HistoryDraftInput,
   type HistoryDraftPickInput,
@@ -682,30 +683,49 @@ describe('buildLeagueHistoryPayload', () => {
 
   it('computes division titles and per-manager trophy cabinets including Wall of Shame', () => {
     const fixture = buildFixture();
-    // Add Sleeper division names & trophy banner metadata
+    // Add Sleeper division names, division avatars & trophy banner metadata
     fixture.seasons[0].metadata = {
       division_1: 'North Division',
       division_2: 'South Division',
+      division_1_avatar: 'https://sleepercdn.com/uploads/north-div.jpg',
+      division_2_avatar: 'https://sleepercdn.com/uploads/south-div.jpg',
       trophy_winner_banner_text: "PAULIE'S CHAMPION",
       trophy_loser_banner_text: 'THE 💩 KING',
     };
     fixture.seasons[1].metadata = {
       division_1: 'North Division',
       division_2: 'South Division',
+      division_1_avatar: 'https://sleepercdn.com/uploads/north-div.jpg',
+      division_2_avatar: 'https://sleepercdn.com/uploads/south-div.jpg',
     };
     // Assign hunter & ben to Division 1, andre & rick to Division 2 in both seasons
     for (const m of fixture.managers) {
       m.roster_settings = {
         division: m.roster_id === 1 || m.roster_id === 2 ? 1 : 2,
       };
+      if (m.display_name === 'hunter') {
+        m.avatar = 'https://sleepercdn.com/uploads/hunter-logo.jpg';
+      } else if (m.display_name === 'andre') {
+        m.avatar = '2718dca70f66a610452263999d14c9b9';
+      }
     }
 
     const payload = buildLeagueHistoryPayload(fixture);
 
     const s2025 = payload.seasons.find((s) => s.season === 2025)!;
     expect(s2025.divisionWinners).toEqual([
-      expect.objectContaining({ divisionId: 1, divisionName: 'North Division', owner: 'hunter' }),
-      expect.objectContaining({ divisionId: 2, divisionName: 'South Division', owner: 'andre' }),
+      expect.objectContaining({
+        divisionId: 1,
+        divisionName: 'North Division',
+        divisionAvatarUrl: 'https://sleepercdn.com/uploads/north-div.jpg',
+        owner: 'hunter',
+      }),
+      expect.objectContaining({
+        divisionId: 2,
+        divisionName: 'South Division',
+        divisionAvatarUrl: 'https://sleepercdn.com/uploads/south-div.jpg',
+        owner: 'andre',
+      }),
     ]);
 
     const s2026 = payload.seasons.find((s) => s.season === 2026)!;
@@ -719,12 +739,33 @@ describe('buildLeagueHistoryPayload', () => {
     const hunterCab = payload.trophyCabinets.find((c) => c.owner === 'hunter')!;
     expect(hunterCab.championships).toBe(1);
     expect(hunterCab.divisionTitles).toBe(1);
-    expect(hunterCab.trophies.some((t) => t.type === 'championship' && t.label === "PAULIE'S CHAMPION")).toBe(true);
-    expect(hunterCab.trophies.some((t) => t.type === 'division_title' && t.label === 'North Division Champ' && t.season === 2025)).toBe(true);
+    expect(hunterCab.currentTeamAvatarUrl).toBe('https://sleepercdn.com/uploads/hunter-logo.jpg');
+    expect(hunterCab.currentDivisionAvatarUrl).toBe('https://sleepercdn.com/uploads/north-div.jpg');
+    expect(
+      hunterCab.trophies.some(
+        (t) =>
+          t.type === 'championship' &&
+          t.label === "PAULIE'S CHAMPION" &&
+          t.imageUrl === 'https://sleepercdn.com/uploads/hunter-logo.jpg'
+      )
+    ).toBe(true);
+    expect(
+      hunterCab.trophies.some(
+        (t) =>
+          t.type === 'division_title' &&
+          t.label === 'North Division Champ' &&
+          t.season === 2025 &&
+          t.imageUrl === 'https://sleepercdn.com/uploads/north-div.jpg'
+      )
+    ).toBe(true);
 
     const andreCab = payload.trophyCabinets.find((c) => c.owner === 'andre')!;
     expect(andreCab.divisionTitles).toBe(2);
     expect(andreCab.currentDivisionName).toBe('South Division');
+    expect(andreCab.currentTeamAvatarUrl).toBe(
+      'https://sleepercdn.com/avatars/thumbs/2718dca70f66a610452263999d14c9b9'
+    );
+    expect(resolveSleeperImageUrl('https://evil.example.com/a.png')).toBeNull();
 
     const rickCab = payload.trophyCabinets.find((c) => c.owner === 'rick')!;
     expect(rickCab.toiletBowls).toBe(1);

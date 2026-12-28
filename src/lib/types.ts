@@ -555,12 +555,15 @@ export interface SeasonStandingRow {
   seed: number;
   divisionId: number | null;
   divisionName: string | null;
+  divisionAvatarUrl: string | null;
+  teamAvatarUrl: string | null;
   wonDivision: boolean;
 }
 
 export interface SeasonDivisionWinner {
   divisionId: number;
   divisionName: string;
+  divisionAvatarUrl: string | null;
   owner: string;
   teamName: string;
   wins: number;
@@ -749,6 +752,7 @@ export interface TrophyAwardItem {
   label: string;
   detail: string;
   icon?: string;
+  imageUrl?: string | null;
   source?: 'sleeper' | 'paulies';
   isShame?: boolean;
 }
@@ -756,7 +760,9 @@ export interface TrophyAwardItem {
 export interface ManagerTrophyCabinet {
   owner: string;
   currentTeamName: string;
+  currentTeamAvatarUrl: string | null;
   currentDivisionName: string | null;
+  currentDivisionAvatarUrl: string | null;
   championships: number;
   divisionTitles: number;
   podiums: number;

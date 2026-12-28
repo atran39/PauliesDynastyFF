@@ -129,10 +129,15 @@ export function DashboardFrame({
             href={buildSeasonHref('/', seasonForLinks)}
             className="flex items-center gap-3.5"
           >
-            {/* Vintage Chianti & Gold Poker Chip Crest */}
+            {/* Official Paulie's Crest Seal */}
             <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-[#f3d485] bg-gradient-to-br from-[#a61c2b] via-[#841622] to-[#5e0f18] shadow-md shadow-[#5e0f18]/20">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[#f3d485]/80 bg-[#fffdf9] font-serif text-base font-bold text-[#1c1915]">
-                ♠
+              <div className="flex h-8.5 w-8.5 items-center justify-center overflow-hidden rounded-full border border-[#f3d485]/85 bg-[#0c1b12] p-1 shadow-inner">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/paulies-logo.png"
+                  alt="Paulie's on 4th & 14 logo"
+                  className="h-full w-full object-contain drop-shadow"
+                />
               </div>
             </div>
 

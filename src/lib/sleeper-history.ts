@@ -175,7 +175,7 @@ export interface RawSleeperUser {
   display_name?: string | null;
   avatar?: string | null;
   is_owner?: boolean;
-  metadata?: { team_name?: string; [k: string]: unknown } | null;
+  metadata?: { team_name?: string; avatar?: string | null; [k: string]: unknown } | null;
 }
 
 export interface RawSleeperRoster {
@@ -944,7 +944,12 @@ export async function fetchFullSleeperLeagueHistory(params: {
         username: user?.username ?? null,
         display_name: user?.display_name ?? null,
         team_name: teamName,
-        avatar: user?.avatar ?? null,
+        avatar:
+          (typeof user?.metadata?.avatar === 'string' && user.metadata.avatar.trim().length > 0
+            ? user.metadata.avatar.trim()
+            : null) ??
+          user?.avatar ??
+          null,
         is_commissioner: Boolean(user?.is_owner),
         wins: Number(rs.wins ?? 0),
         losses: Number(rs.losses ?? 0),
@@ -1785,7 +1790,12 @@ async function runWeeklyHarvest(params: {
             user?.display_name ||
             user?.username ||
             `Roster ${r.roster_id}`,
-          avatar: user?.avatar ?? null,
+          avatar:
+            (typeof user?.metadata?.avatar === 'string' && user.metadata.avatar.trim().length > 0
+              ? user.metadata.avatar.trim()
+              : null) ??
+            user?.avatar ??
+            null,
           is_commissioner: Boolean(user?.is_owner),
           wins: Number(rs.wins ?? 0),
           losses: Number(rs.losses ?? 0),
