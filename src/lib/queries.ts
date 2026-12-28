@@ -623,7 +623,7 @@ const getCachedAttributionData = unstable_cache(
 
     return { attributionRows, moveDetails };
   },
-  ['dashboard-attribution-rows-v6'],
+  ['dashboard-attribution-rows-v7'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.ATTRIBUTION],

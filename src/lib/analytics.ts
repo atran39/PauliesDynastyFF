@@ -196,13 +196,144 @@ export function computeAttributionStep(
 }
 
 /**
+ * Identify paired league-wide FantasyCalc pick-feed drop/restore glitch snapshot
+ * pairs (where >= 10 teams simultaneously lose all upcoming picks and regain
+ * them within 14 days with zero opposite-side movement).
+ */
+export function findSystemPickGlitchPairs(
+  rows: DailyAttributionRow[]
+): Array<{ dropSnapshotId: number; restoreSnapshotId: number }> {
+  const bySnap = new Map<
+    number,
+    {
+      snapshotId: number;
+      date: string;
+      onlyAddTeams: number;
+      onlyDepTeams: number;
+      sumAdd: number;
+      sumDep: number;
+    }
+  >();
+
+  for (const r of rows) {
+    let entry = bySnap.get(r.snapshot_id);
+    if (!entry) {
+      entry = {
+        snapshotId: r.snapshot_id,
+        date: r.snapshot_date,
+        onlyAddTeams: 0,
+        onlyDepTeams: 0,
+        sumAdd: 0,
+        sumDep: 0,
+      };
+      bySnap.set(r.snapshot_id, entry);
+    }
+    if (r.additions_value > 0 && r.departures_value === 0) entry.onlyAddTeams += 1;
+    if (r.departures_value < 0 && r.additions_value === 0) entry.onlyDepTeams += 1;
+    entry.sumAdd += r.additions_value;
+    entry.sumDep += r.departures_value;
+  }
+
+  const ordered = [...bySnap.values()].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.snapshotId - b.snapshotId
+  );
+
+  const pairs: Array<{ dropSnapshotId: number; restoreSnapshotId: number }> = [];
+  let pendingDrop: { snapshotId: number; ms: number } | null = null;
+
+  for (const s of ordered) {
+    const ms = Date.parse(`${s.date}T00:00:00Z`);
+    const isMassPickDrop = s.onlyDepTeams >= 10 && s.sumAdd === 0 && s.sumDep <= -30000;
+    const isMassPickAdd = s.onlyAddTeams >= 10 && s.sumDep === 0 && s.sumAdd >= 30000;
+
+    if (isMassPickDrop) {
+      pendingDrop = { snapshotId: s.snapshotId, ms };
+    } else if (
+      isMassPickAdd &&
+      pendingDrop !== null &&
+      ms - pendingDrop.ms <= 14 * 86_400_000
+    ) {
+      pairs.push({
+        dropSnapshotId: pendingDrop.snapshotId,
+        restoreSnapshotId: s.snapshotId,
+      });
+      pendingDrop = null;
+    } else if (pendingDrop !== null && ms - pendingDrop.ms > 14 * 86_400_000) {
+      pendingDrop = null;
+    }
+  }
+
+  return pairs;
+}
+
+/**
+ * Neutralize paired league-wide FantasyCalc pick-feed glitches so phantom
+ * pick drops/restores do not distort Assets Added/Departed, shift held-pick
+ * appreciation into fake Net Roster Moves, or draw -15k cliffs on charts.
+ * Preserves the exact identity `repricing + net_roster_change === reported_value_change`
+ * and exact cumulative team value change across every glitch window.
+ */
+export function normalizeAttributionRows(
+  rows: DailyAttributionRow[]
+): DailyAttributionRow[] {
+  const pairs = findSystemPickGlitchPairs(rows);
+  if (pairs.length === 0) return rows;
+
+  const dropToRestore = new Map<number, number>();
+  const restoreToDrop = new Map<number, number>();
+  for (const p of pairs) {
+    dropToRestore.set(p.dropSnapshotId, p.restoreSnapshotId);
+    restoreToDrop.set(p.restoreSnapshotId, p.dropSnapshotId);
+  }
+
+  const dropRowByOwnerSnap = new Map<string, DailyAttributionRow>();
+  for (const r of rows) {
+    if (dropToRestore.has(r.snapshot_id)) {
+      dropRowByOwnerSnap.set(`${r.owner}:${r.snapshot_id}`, r);
+    }
+  }
+
+  return rows.map((r) => {
+    if (dropToRestore.has(r.snapshot_id)) {
+      return {
+        ...r,
+        retained_asset_repricing: 0,
+        additions_value: 0,
+        departures_value: 0,
+        net_roster_change: 0,
+        reported_value_change: 0,
+      };
+    }
+    const matchingDropId = restoreToDrop.get(r.snapshot_id);
+    if (matchingDropId !== undefined) {
+      const dropRow = dropRowByOwnerSnap.get(`${r.owner}:${matchingDropId}`);
+      const netTwoStepDelta =
+        (dropRow?.reported_value_change ?? 0) + r.reported_value_change;
+      return {
+        ...r,
+        retained_asset_repricing: netTwoStepDelta,
+        additions_value: 0,
+        departures_value: 0,
+        net_roster_change: 0,
+        reported_value_change: netTwoStepDelta,
+      };
+    }
+    return r;
+  });
+}
+
+/**
  * Summarize daily attribution rows per team and build cumulative series per team.
+ * Automatically normalizes paired league-wide FantasyCalc pick-feed glitches.
  */
 export function summarizeAttribution(rows: DailyAttributionRow[]): {
   summaries: TeamAttributionSummary[];
   cumulativeByOwner: Record<string, CumulativeAttributionPoint[]>;
 } {
-  const sorted = [...rows].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
+  const normalized = normalizeAttributionRows(rows);
+  const sorted = [...normalized].sort(
+    (a, b) => a.snapshot_date.localeCompare(b.snapshot_date) || a.snapshot_id - b.snapshot_id
+  );
   const totals = new Map<string, TeamAttributionSummary>();
   const cumulativeByOwner: Record<string, CumulativeAttributionPoint[]> = {};
 
@@ -337,64 +468,11 @@ export function classifyAttributionArchetype(
 export function findSystemPickGlitchSnapshotIds(
   rows: DailyAttributionRow[]
 ): Set<number> {
-  const bySnap = new Map<
-    number,
-    {
-      snapshotId: number;
-      date: string;
-      onlyAddTeams: number;
-      onlyDepTeams: number;
-      sumAdd: number;
-      sumDep: number;
-    }
-  >();
-
-  for (const r of rows) {
-    let entry = bySnap.get(r.snapshot_id);
-    if (!entry) {
-      entry = {
-        snapshotId: r.snapshot_id,
-        date: r.snapshot_date,
-        onlyAddTeams: 0,
-        onlyDepTeams: 0,
-        sumAdd: 0,
-        sumDep: 0,
-      };
-      bySnap.set(r.snapshot_id, entry);
-    }
-    if (r.additions_value > 0 && r.departures_value === 0) entry.onlyAddTeams += 1;
-    if (r.departures_value < 0 && r.additions_value === 0) entry.onlyDepTeams += 1;
-    entry.sumAdd += r.additions_value;
-    entry.sumDep += r.departures_value;
-  }
-
-  const ordered = [...bySnap.values()].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.snapshotId - b.snapshotId
-  );
-
   const glitchIds = new Set<number>();
-  let pendingDropDateMs: number | null = null;
-
-  for (const s of ordered) {
-    const ms = Date.parse(`${s.date}T00:00:00Z`);
-    const isMassPickDrop = s.onlyDepTeams >= 10 && s.sumAdd === 0 && s.sumDep <= -30000;
-    const isMassPickAdd = s.onlyAddTeams >= 10 && s.sumDep === 0 && s.sumAdd >= 30000;
-
-    if (isMassPickDrop) {
-      glitchIds.add(s.snapshotId);
-      pendingDropDateMs = ms;
-    } else if (
-      isMassPickAdd &&
-      pendingDropDateMs !== null &&
-      ms - pendingDropDateMs <= 14 * 86_400_000
-    ) {
-      glitchIds.add(s.snapshotId);
-      pendingDropDateMs = null;
-    } else if (pendingDropDateMs !== null && ms - pendingDropDateMs > 14 * 86_400_000) {
-      pendingDropDateMs = null;
-    }
+  for (const p of findSystemPickGlitchPairs(rows)) {
+    glitchIds.add(p.dropSnapshotId);
+    glitchIds.add(p.restoreSnapshotId);
   }
-
   return glitchIds;
 }
 
@@ -435,12 +513,14 @@ export function findPickAllocationSnapshotIds(
 
 /**
  * Return the largest single-day roster move events (by absolute net roster change)
- * for a given owner, filtering out quiet days and league-wide pick-feed glitches.
+ * for a given owner, filtering out quiet days, league-wide pick-feed glitches,
+ * and verified single-team 1-day feed blips.
  */
 export function getTopRosterMoveDays(
   rows: DailyAttributionRow[],
   owner: string,
-  limit = 6
+  limit = 6,
+  moveDetails?: Record<string, AttributionMoveDayDetail>
 ): DailyAttributionRow[] {
   const glitchIds = findSystemPickGlitchSnapshotIds(rows);
   return rows
@@ -448,6 +528,7 @@ export function getTopRosterMoveDays(
       (r) =>
         r.owner === owner &&
         !glitchIds.has(r.snapshot_id) &&
+        !moveDetails?.[`${r.owner}:${r.snapshot_id}`]?.isFeedBlip &&
         (r.additions_value !== 0 || r.departures_value !== 0 || r.net_roster_change !== 0)
     )
     .sort((a, b) => Math.abs(b.net_roster_change) - Math.abs(a.net_roster_change))
@@ -587,33 +668,45 @@ export function buildAttributionMoveDetails(params: {
     tenureEndsByKey.set(endKey, endList);
   }
 
-  // Track which dates each owner already had a real move on (prevents double-attributing 24h-lagged waivers)
-  const moveDatesByOwner = new Map<string, Set<string>>();
-  for (const d of moveDays) {
-    let set = moveDatesByOwner.get(d.owner);
-    if (!set) {
-      set = new Set<string>();
-      moveDatesByOwner.set(d.owner, set);
-    }
-    set.add(d.snapshot_date);
-  }
+  // Sort moveDays chronologically so consumed trades/waivers attribute cleanly to the first matching snapshot
+  const orderedMoveDays = [...moveDays].sort(
+    (a, b) => a.snapshot_date.localeCompare(b.snapshot_date) || a.snapshot_id - b.snapshot_id
+  );
 
-  // Group completed Sleeper waiver / free-agent transactions by owner
+  // Group completed Sleeper waiver / free-agent transactions by owner (chronological)
   const waiversByOwner = new Map<string, AttributionSleeperTxInput[]>();
-  for (const tx of waiverTransactions) {
+  for (const tx of [...waiverTransactions].sort((a, b) => a.tx_date.localeCompare(b.tx_date))) {
     const list = waiversByOwner.get(tx.owner) ?? [];
     list.push(tx);
     waiversByOwner.set(tx.owner, list);
   }
 
+  // Sort trades chronologically for deterministic consumption
+  const orderedTrades = [...trades].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+
+  const consumedTradesByOwner = new Map<string, Set<string>>();
+  const consumedWaiversByOwner = new Map<string, Set<string>>();
+
   const result: Record<string, AttributionMoveDayDetail> = {};
 
-  for (const day of moveDays) {
+  for (const day of orderedMoveDays) {
     const key = `${day.owner}:${day.snapshot_id}`;
     if (result[key]) continue;
 
+    let consumedTrades = consumedTradesByOwner.get(day.owner);
+    if (!consumedTrades) {
+      consumedTrades = new Set<string>();
+      consumedTradesByOwner.set(day.owner, consumedTrades);
+    }
+    let consumedWaivers = consumedWaiversByOwner.get(day.owner);
+    if (!consumedWaivers) {
+      consumedWaivers = new Set<string>();
+      consumedWaiversByOwner.set(day.owner, consumedWaivers);
+    }
+
     const prevSnap = prevSnapshotByCurrId.get(day.snapshot_id) ?? null;
     const prevDate = prevSnap?.snapshot_date ?? null;
+    const snapMs = Date.parse(`${day.snapshot_date}T00:00:00Z`);
     const currAssets = assetsBySnapOwner.get(`${day.snapshot_id}:${day.owner}`);
     const prevAssets = prevSnap
       ? assetsBySnapOwner.get(`${prevSnap.id}:${day.owner}`)
@@ -647,20 +740,29 @@ export function buildAttributionMoveDetails(params: {
     const addedNames = new Set(added.map((a) => normalizeAssetName(a.name)));
     const departedNames = new Set(departed.map((a) => normalizeAssetName(a.name)));
 
-    // 2. Match Sleeper trades involving this owner in the snapshot capture window
+    const isPickAllocationCandidate =
+      pickAllocationSnapshotIds.has(day.snapshot_id) &&
+      day.additions_value > 0 &&
+      day.departures_value === 0;
+
+    // 2. Match Sleeper trades involving this owner (handles up to 3-day FantasyCalc roster-cache lag)
     const matchedTrades: AttributionMatchedTrade[] = [];
-    for (const tr of trades) {
+    for (const tr of orderedTrades) {
+      if (consumedTrades.has(tr.transaction_id)) continue;
       const ownerSide = tr.sides.find((s) => s.owner === day.owner);
       if (!ownerSide) continue;
 
       const trDate = tr.trade_date;
+      const trMs = Date.parse(`${trDate}T00:00:00Z`);
+      const daysSinceTrade = (snapMs - trMs) / 86_400_000;
+      if (daysSinceTrade < 0) continue;
+
       const strictlyInWindow =
         prevDate !== null
           ? trDate > prevDate && trDate <= day.snapshot_date
           : trDate === day.snapshot_date;
-      const onBoundaryDate = prevDate !== null && trDate === prevDate;
-
-      if (!strictlyInWindow && !onBoundaryDate) continue;
+      const laggedInWindow = !strictlyInWindow && daysSinceTrade <= 3;
+      if (!strictlyInWindow && !laggedInWindow) continue;
 
       const receivedAssets: AttributionMoveAsset[] = ownerSide.acquired
         .map((a) => ({
@@ -689,10 +791,23 @@ export function buildAttributionMoveDetails(params: {
         ownerSide.acquired.some((a) => addedNames.has(normalizeAssetName(a.name))) ||
         ownerSide.sent.some((a) => departedNames.has(normalizeAssetName(a.name)));
 
-      // Boundary-date trades (e.g., trade happened after previous day's 07:00 UTC capture)
-      // require asset overlap so they aren't attributed to an adjacent non-trade waiver day
-      if (onBoundaryDate && !hasAssetOverlap) continue;
+      // Check whether this unconsumed lagged trade's values explain this compacted move day
+      const recVal = ownerSide.acquiredAtTrade || receivedAssets.reduce((s, a) => s + a.value, 0);
+      const sentVal = ownerSide.sentAtTrade || sentAssets.reduce((s, a) => s + a.value, 0);
+      const absDep = Math.abs(day.departures_value);
+      const hasStrongValueMatch =
+        (!currAssets || !prevAssets) &&
+        !isPickAllocationCandidate &&
+        day.additions_value > 0 &&
+        absDep > 0 &&
+        recVal > 0 &&
+        sentVal > 0 &&
+        Math.abs(day.additions_value - recVal) <= Math.max(350, recVal * 0.2) &&
+        Math.abs(absDep - sentVal) <= Math.max(350, sentVal * 0.2);
 
+      if (laggedInWindow && !hasAssetOverlap && !hasStrongValueMatch) continue;
+
+      consumedTrades.add(tr.transaction_id);
       matchedTrades.push({
         transactionId: tr.transaction_id,
         tradeDate: tr.trade_date,
@@ -729,55 +844,77 @@ export function buildAttributionMoveDetails(params: {
     }
 
     // 2b. Enrich compacted snapshots with ground-truth Sleeper waiver & free-agent transactions
-    // (handles FantasyCalc's ~24h roster cache lag and players dropped/re-added across tenure gaps)
+    // Only consume waivers when the day has unexplained additions/departures beyond matched trades
     if (!currAssets || !prevAssets) {
-      const ownerWaivers = waiversByOwner.get(day.owner) ?? [];
-      const ownerMoveDates = moveDatesByOwner.get(day.owner) ?? new Set<string>();
-      const prevHadMove = prevDate !== null && ownerMoveDates.has(prevDate);
+      const tradeRecSum = matchedTrades.reduce(
+        (sum, mt) => sum + (mt.receivedAssets ?? []).reduce((s, a) => s + a.value, 0),
+        0
+      );
+      const tradeSentSum = matchedTrades.reduce(
+        (sum, mt) => sum + (mt.sentAssets ?? []).reduce((s, a) => s + a.value, 0),
+        0
+      );
+      const needMoreAdds =
+        day.additions_value > 0 &&
+        (matchedTrades.length === 0 || day.additions_value - tradeRecSum > 75);
+      const needMoreDeps =
+        day.departures_value < 0 &&
+        (matchedTrades.length === 0 || Math.abs(day.departures_value) - tradeSentSum > 75);
 
-      for (const tx of ownerWaivers) {
-        const txDate = tx.tx_date;
-        const inStrictWindow =
-          prevDate !== null
-            ? txDate > prevDate && txDate <= day.snapshot_date
-            : txDate === day.snapshot_date;
-        const onQuietPrevDate = prevDate !== null && !prevHadMove && txDate === prevDate;
+      if (needMoreAdds || needMoreDeps) {
+        const ownerWaivers = waiversByOwner.get(day.owner) ?? [];
+        for (const tx of ownerWaivers) {
+          if (consumedWaivers.has(tx.transaction_id)) continue;
+          const txMs = Date.parse(`${tx.tx_date}T00:00:00Z`);
+          const daysSinceTx = (snapMs - txMs) / 86_400_000;
+          if (daysSinceTx < 0) continue;
+          const txStrict =
+            prevDate !== null
+              ? tx.tx_date > prevDate && tx.tx_date <= day.snapshot_date
+              : tx.tx_date === day.snapshot_date;
+          if (!txStrict && daysSinceTx > 2) continue;
 
-        if (!inStrictWindow && !onQuietPrevDate) continue;
+          const dirMatches =
+            (needMoreAdds && tx.added.length > 0) ||
+            (needMoreDeps && tx.dropped.length > 0);
+          if (!dirMatches) continue;
 
-        const addNote =
-          tx.type === 'waiver'
-            ? 'Waiver claim'
-            : tx.type === 'commissioner'
-              ? 'Commish move'
-              : 'Free agent add';
+          consumedWaivers.add(tx.transaction_id);
 
-        for (const a of tx.added) {
-          const norm = normalizeAssetName(a.name);
-          if (!addedNames.has(norm)) {
-            added.push({
-              name: a.name,
-              position: a.position || '—',
-              nflTeam: a.nflTeam ?? null,
-              value: 0,
-              isPick: false,
-              note: addNote,
-            });
-            addedNames.add(norm);
+          const addNote =
+            tx.type === 'waiver'
+              ? 'Waiver claim'
+              : tx.type === 'commissioner'
+                ? 'Commish move'
+                : 'Free agent add';
+
+          for (const a of tx.added) {
+            const norm = normalizeAssetName(a.name);
+            if (!addedNames.has(norm)) {
+              added.push({
+                name: a.name,
+                position: a.position || '—',
+                nflTeam: a.nflTeam ?? null,
+                value: 0,
+                isPick: false,
+                note: addNote,
+              });
+              addedNames.add(norm);
+            }
           }
-        }
-        for (const d of tx.dropped) {
-          const norm = normalizeAssetName(d.name);
-          if (!departedNames.has(norm)) {
-            departed.push({
-              name: d.name,
-              position: d.position || '—',
-              nflTeam: d.nflTeam ?? null,
-              value: 0,
-              isPick: false,
-              note: 'Dropped',
-            });
-            departedNames.add(norm);
+          for (const d of tx.dropped) {
+            const norm = normalizeAssetName(d.name);
+            if (!departedNames.has(norm)) {
+              departed.push({
+                name: d.name,
+                position: d.position || '—',
+                nflTeam: d.nflTeam ?? null,
+                value: 0,
+                isPick: false,
+                note: 'Dropped',
+              });
+              departedNames.add(norm);
+            }
           }
         }
       }
@@ -910,6 +1047,44 @@ export function buildAttributionMoveDetails(params: {
       departed,
       matchedTrades,
     };
+  }
+
+  // 4. Flag verified 1-day single-team FantasyCalc feed blips (unexplained drop >= 400 with 0 matching moves
+  // followed immediately within 2 days by a matching unexplained add within ±15% and 0 matching adds)
+  const daysByOwner = new Map<string, DailyAttributionRow[]>();
+  for (const d of orderedMoveDays) {
+    const list = daysByOwner.get(d.owner) ?? [];
+    list.push(d);
+    daysByOwner.set(d.owner, list);
+  }
+  for (const [owner, ownerDays] of daysByOwner.entries()) {
+    for (let i = 0; i < ownerDays.length - 1; i++) {
+      const a = ownerDays[i];
+      const b = ownerDays[i + 1];
+      const gapDays =
+        (Date.parse(`${b.snapshot_date}T00:00:00Z`) - Date.parse(`${a.snapshot_date}T00:00:00Z`)) /
+        86_400_000;
+      if (gapDays > 2) continue;
+      if (a.additions_value !== 0 || a.departures_value > -400) continue;
+      if (b.additions_value < 400) continue;
+      if (Math.abs(b.additions_value + a.departures_value) > Math.abs(a.departures_value) * 0.15) {
+        continue;
+      }
+      const detA = result[`${owner}:${a.snapshot_id}`];
+      const detB = result[`${owner}:${b.snapshot_id}`];
+      if (!detA || !detB) continue;
+      const aDepExplainedVal = detA.departed.reduce((s, x) => s + x.value, 0);
+      const aUnexplained =
+        detA.matchedTrades.length === 0 &&
+        detA.added.length === 0 &&
+        aDepExplainedVal < Math.abs(a.departures_value) * 0.2;
+      const bAddUnexplained =
+        detB.matchedTrades.length === 0 && detB.added.length === 0;
+      if (aUnexplained && bAddUnexplained) {
+        detA.isFeedBlip = true;
+        detB.isFeedBlip = true;
+      }
+    }
   }
 
   return result;

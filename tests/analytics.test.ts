@@ -1138,5 +1138,39 @@ describe('buildAttributionMoveDetails', () => {
       'Ben Sinnott',
       'Riley Leonard',
     ]);
+
+    // Paired league-wide pick-feed glitches are neutralized in summarizeAttribution
+    // so held-pick appreciation stays in Repricing (0 fake Net Moves, exact Total preserved)
+    const glitchSum = summarizeAttribution([
+      ...owners.map((o) => ({
+        league_id: 2,
+        snapshot_id: 113,
+        snapshot_date: '2026-01-12',
+        owner: o,
+        retained_asset_repricing: 2000,
+        additions_value: 0,
+        departures_value: -12000,
+        net_roster_change: -12000,
+        reported_value_change: -10000,
+      })),
+      ...owners.map((o) => ({
+        league_id: 2,
+        snapshot_id: 114,
+        snapshot_date: '2026-01-19',
+        owner: o,
+        retained_asset_repricing: -100,
+        additions_value: 16100,
+        departures_value: 0,
+        net_roster_change: 16100,
+        reported_value_change: 16000,
+      })),
+    ]);
+    const t1 = glitchSum.summaries.find((s) => s.owner === 'team1')!;
+    expect(t1.additions).toBe(0);
+    expect(t1.departures).toBe(0);
+    expect(t1.netRosterChange).toBe(0);
+    expect(t1.repricing).toBe(6000);
+    expect(t1.totalValueChange).toBe(6000);
+    expect(glitchSum.cumulativeByOwner['team1'].map((p) => p.netRosterChange)).toEqual([0, 0]);
   });
 });

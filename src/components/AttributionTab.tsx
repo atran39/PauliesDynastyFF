@@ -176,8 +176,8 @@ export function AttributionTab({
   );
 
   const topMoveDays = useMemo(
-    () => (activeOwner ? getTopRosterMoveDays(attributionRows, activeOwner, 6) : []),
-    [attributionRows, activeOwner]
+    () => (activeOwner ? getTopRosterMoveDays(attributionRows, activeOwner, 6, moveDetails) : []),
+    [attributionRows, activeOwner, moveDetails]
   );
 
   const dateWindow = useMemo(() => {
@@ -704,35 +704,61 @@ export function AttributionTab({
                     );
 
                   const tradedAssetNameSet = new Set<string>();
+                  const tradedPickKeys = new Set<string>();
+                  const pickKeyOf = (name: string): string | null => {
+                    const m = name.match(/\b(20\d{2})\s+(?:pick\s+)?(\d+\.\d{2}|\d+(?:st|nd|rd|th))\b/i);
+                    return m ? `${m[1]}:${m[2].toLowerCase()}` : null;
+                  };
+                  let tradeRecTotal = 0;
+                  let tradeSentTotal = 0;
                   if (hasStructuredTrades && detail) {
                     for (const mt of detail.matchedTrades) {
                       for (const a of mt.receivedAssets ?? []) {
+                        tradeRecTotal += a.value;
                         tradedAssetNameSet.add(a.name.toLowerCase().replace(/[^a-z0-9]/g, ''));
+                        const pk = pickKeyOf(a.name);
+                        if (pk) tradedPickKeys.add(pk);
                       }
                       for (const a of mt.sentAssets ?? []) {
+                        tradeSentTotal += a.value;
                         tradedAssetNameSet.add(a.name.toLowerCase().replace(/[^a-z0-9]/g, ''));
+                        const pk = pickKeyOf(a.name);
+                        if (pk) tradedPickKeys.add(pk);
                       }
                     }
                   }
 
+                  const tradeCoversAdds =
+                    hasStructuredTrades &&
+                    day.additions_value > 0 &&
+                    Math.abs(day.additions_value - tradeRecTotal) <= Math.max(120, day.additions_value * 0.08);
+                  const tradeCoversDeps =
+                    hasStructuredTrades &&
+                    day.departures_value < 0 &&
+                    Math.abs(Math.abs(day.departures_value) - tradeSentTotal) <=
+                      Math.max(120, Math.abs(day.departures_value) * 0.08);
+
+                  const isTradedDup = (a: AttributionMoveAsset) => {
+                    if (tradedAssetNameSet.has(a.name.toLowerCase().replace(/[^a-z0-9]/g, ''))) {
+                      return true;
+                    }
+                    const pk = pickKeyOf(a.name);
+                    if (pk && tradedPickKeys.has(pk)) return true;
+                    return false;
+                  };
+
                   const extraAdded =
                     hasStructuredTrades && detail
-                      ? detail.added.filter(
-                          (a) =>
-                            !tradedAssetNameSet.has(
-                              a.name.toLowerCase().replace(/[^a-z0-9]/g, '')
-                            )
-                        )
+                      ? tradeCoversAdds
+                        ? []
+                        : detail.added.filter((a) => !isTradedDup(a))
                       : detail?.added ?? [];
 
                   const extraDeparted =
                     hasStructuredTrades && detail
-                      ? detail.departed.filter(
-                          (a) =>
-                            !tradedAssetNameSet.has(
-                              a.name.toLowerCase().replace(/[^a-z0-9]/g, '')
-                            )
-                        )
+                      ? tradeCoversDeps
+                        ? []
+                        : detail.departed.filter((a) => !isTradedDup(a))
                       : detail?.departed ?? [];
 
                   const maxPreview = 6;

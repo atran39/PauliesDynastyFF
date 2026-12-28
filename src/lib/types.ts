@@ -173,6 +173,7 @@ export interface AttributionMoveDayDetail {
     | 'drop'
     | 'roster_move';
   summaryNote?: string | null;
+  isFeedBlip?: boolean;
   added: AttributionMoveAsset[];
   departed: AttributionMoveAsset[];
   matchedTrades: AttributionMatchedTrade[];
