@@ -380,4 +380,90 @@ describe('Injury Impact Analysis', () => {
     expect(byKey.has('1:5850')).toBe(false); // Exempt (E02)
     expect(byKey.has('18:8000')).toBe(false); // Not injury related - resting player
   });
+
+  it('credits full-season IR stints for top-200 redraft-valued players with 0 active weeks (e.g. Ricky Pearsall)', () => {
+    const rows: InjuryMatchupPlayerInput[] = [];
+    const officialInjuries: OfficialInjuryInput[] = [];
+
+    for (let w = 1; w <= 14; w++) {
+      const isBye = w === 8;
+      rows.push(
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'sf_healthy_1',
+          player_name: 'Healthy SF WR',
+          nfl_team: 'SF',
+          owner: 'bob',
+          projected_points: isBye ? 0 : 12,
+          actual_points: isBye ? 0 : 11,
+        }),
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: 'sf_healthy_2',
+          player_name: 'Healthy SF RB',
+          position: 'RB',
+          nfl_team: 'SF',
+          owner: 'bob',
+          projected_points: isBye ? 0 : 14,
+          actual_points: isBye ? 0 : 13,
+        }),
+        makeWeekRow({
+          season: 2026,
+          week: w,
+          sleeper_player_id: '11638',
+          player_name: 'Ricky Pearsall',
+          position: 'WR',
+          nfl_team: 'SF',
+          owner: 'dvdtequa',
+          is_starter: false,
+          projected_points: 0,
+          actual_points: 0,
+        })
+      );
+      if (!isBye) {
+        officialInjuries.push({
+          season: 2026,
+          week: w,
+          sleeper_player_id: '11638',
+          injury_status: 'IR',
+          primary_injury: null,
+        });
+      }
+    }
+
+    // Build 150 higher-ranked redraft players so Pearsall lands at ADP #151
+    const preseasonRanks = Array.from({ length: 150 }, (_, idx) => ({
+      season: 2026,
+      sleeper_player_id: `top_${idx + 1}`,
+      redraft_value: 10000 - idx * 50,
+      dynasty_value: 10000 - idx * 50,
+      overall_rank: idx + 1,
+    }));
+    preseasonRanks.push({
+      season: 2026,
+      sleeper_player_id: '11638',
+      redraft_value: 272,
+      dynasty_value: 1704,
+      overall_rank: 129,
+    });
+
+    const payload = computeInjuryImpactPayload({
+      matchupPlayers: rows,
+      preseasonRanks,
+      startupPicks: [],
+      officialInjuries,
+      teamNameByOwner: { dvdtequa: 'Team Andrew', bob: 'Team Bob' },
+      owners: ['dvdtequa', 'bob'],
+    });
+
+    const dvd = payload.regularSeason.teams.find((t) => t.owner === 'dvdtequa')!;
+    expect(dvd.injuries).toHaveLength(1);
+    expect(dvd.injuries[0].playerName).toBe('Ricky Pearsall');
+    expect(dvd.injuries[0].adpRank).toBe(151);
+    expect(dvd.injuries[0].fullMissedGames).toBe(13); // Wk 1-7, 9-14 (Wk 8 SF bye excluded)
+    expect(dvd.injuries[0].injuryStatus).toBe('IR');
+    expect(dvd.injuries[0].expectedPointsLost).toBeGreaterThan(80);
+  });
 });

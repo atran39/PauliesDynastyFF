@@ -1185,15 +1185,16 @@ const getCachedProductionData = unstable_cache(
       snapsByLeague.set(lid, list);
     }
 
-    const resolvePreseasonSnapForLeague = async (
+    const resolvePreseasonSnapsForLeague = async (
       lid: number
-    ): Promise<{ snapId: number; season: number } | null> => {
+    ): Promise<{ snapId: number; preCampSnapId: number | null; season: number } | null> => {
       const season = seasonByLeagueId.get(lid);
       const snaps = snapsByLeague.get(lid) ?? [];
       if (!season || snaps.length === 0) return null;
 
       const cutoff = `${season}-09-15`;
       const windowStart = `${season}-07-15`;
+      const preCampCutoff = `${season}-08-05`;
       const primaryCandidates = snaps
         .filter((s) => s.snapshot_date >= windowStart && s.snapshot_date <= cutoff)
         .map((s) => s.id);
@@ -1202,6 +1203,7 @@ const getCachedProductionData = unstable_cache(
         .map((s) => s.id);
       const allIds = snaps.map((s) => s.id);
 
+      let snapId: number | null = null;
       for (const candidateIds of [primaryCandidates, fallbackCandidates, allIds]) {
         if (candidateIds.length === 0) continue;
         const { data: hit } = await supabase
@@ -1212,14 +1214,37 @@ const getCachedProductionData = unstable_cache(
           .order('snapshot_id', { ascending: false })
           .limit(1);
         if (hit && hit.length > 0 && hit[0].snapshot_id != null) {
-          return { snapId: Number(hit[0].snapshot_id), season };
+          snapId = Number(hit[0].snapshot_id);
+          break;
         }
       }
-      return null;
+      if (snapId == null) return null;
+
+      // Also locate an earlier pre-training-camp snapshot (on/before Aug 5) so players who suffer
+      // a season-ending August training-camp injury (zeroing their late-Aug redraft_value) retain
+      // their pre-injury redraft value.
+      let preCampSnapId: number | null = null;
+      const preCampCandidates = snaps
+        .filter((s) => s.snapshot_date <= preCampCutoff && s.id < snapId)
+        .map((s) => s.id);
+      if (preCampCandidates.length > 0) {
+        const { data: preHit } = await supabase
+          .from('roster_assets')
+          .select('snapshot_id')
+          .in('snapshot_id', preCampCandidates)
+          .gt('redraft_value', 0)
+          .order('snapshot_id', { ascending: false })
+          .limit(1);
+        if (preHit && preHit.length > 0 && preHit[0].snapshot_id != null) {
+          preCampSnapId = Number(preHit[0].snapshot_id);
+        }
+      }
+
+      return { snapId, preCampSnapId, season };
     };
 
     const [resolvedPreseasonSnaps, rawOfficialInjuries] = await Promise.all([
-      Promise.all(leagueIds.map((lid) => resolvePreseasonSnapForLeague(lid))),
+      Promise.all(leagueIds.map((lid) => resolvePreseasonSnapsForLeague(lid))),
       targetSeasons.length > 0
         ? fetchAllRows<OfficialInjuryInput>((from, to) =>
             supabase
@@ -1234,16 +1259,22 @@ const getCachedProductionData = unstable_cache(
         : Promise.resolve([] as OfficialInjuryInput[]),
     ]);
 
-    const preseasonSnapIds: number[] = [];
+    const primarySnapIdSet = new Set<number>();
+    const preCampSnapIdSet = new Set<number>();
     const seasonBySnapId = new Map<number, number>();
     for (const r of resolvedPreseasonSnaps) {
       if (!r) continue;
-      preseasonSnapIds.push(r.snapId);
+      primarySnapIdSet.add(r.snapId);
       seasonBySnapId.set(r.snapId, r.season);
+      if (r.preCampSnapId != null) {
+        preCampSnapIdSet.add(r.preCampSnapId);
+        seasonBySnapId.set(r.preCampSnapId, r.season);
+      }
     }
+    const allPreseasonSnapIds = [...primarySnapIdSet, ...preCampSnapIdSet];
 
     const rawPreseasonAssets =
-      preseasonSnapIds.length > 0
+      allPreseasonSnapIds.length > 0
         ? await fetchAllRows<{
             snapshot_id: number;
             redraft_value: number | null;
@@ -1259,27 +1290,77 @@ const getCachedProductionData = unstable_cache(
               .select(
                 'snapshot_id, redraft_value, dynasty_value, overall_rank, player:players(sleeper_id, position)'
               )
-              .in('snapshot_id', preseasonSnapIds)
+              .in('snapshot_id', allPreseasonSnapIds)
               .order('snapshot_id', { ascending: true })
               .order('id', { ascending: true })
               .range(from, to)
           )
         : [];
 
-    const preseasonRanks: PreseasonPlayerRankInput[] = [];
+    // Identify players officially injured in Week 1 (IR/PUP/NFI/Out) so training-camp injuries
+    // that zeroed out late-August redraft_value can restore their pre-camp redraft_value.
+    const wk1InjuredKeys = new Set<string>();
+    for (const oi of rawOfficialInjuries) {
+      if (oi.week === 1) {
+        wk1InjuredKeys.add(`${oi.season}:${oi.sleeper_player_id}`);
+      }
+    }
+
     const TRACKED_POS = new Set(['QB', 'RB', 'WR', 'TE']);
+    const preCampBySeasonPlayer = new Map<
+      string,
+      { redraft_value: number; dynasty_value: number; overall_rank: number | null }
+    >();
     for (const a of rawPreseasonAssets) {
+      const snapId = Number(a.snapshot_id);
+      if (!preCampSnapIdSet.has(snapId)) continue;
       const p = Array.isArray(a.player) ? a.player[0] ?? null : a.player;
       const sid = p?.sleeper_id ? String(p.sleeper_id) : null;
       const pos = p?.position ? String(p.position).toUpperCase() : '';
-      const season = seasonBySnapId.get(Number(a.snapshot_id));
+      const season = seasonBySnapId.get(snapId);
       if (!sid || !season || !TRACKED_POS.has(pos)) continue;
-      preseasonRanks.push({
-        season,
-        sleeper_player_id: sid,
+      preCampBySeasonPlayer.set(`${season}:${sid}`, {
         redraft_value: Number(a.redraft_value ?? 0),
         dynasty_value: Number(a.dynasty_value ?? 0),
         overall_rank: a.overall_rank != null ? Number(a.overall_rank) : null,
+      });
+    }
+
+    const preseasonRanks: PreseasonPlayerRankInput[] = [];
+    for (const a of rawPreseasonAssets) {
+      const snapId = Number(a.snapshot_id);
+      if (!primarySnapIdSet.has(snapId)) continue;
+      const p = Array.isArray(a.player) ? a.player[0] ?? null : a.player;
+      const sid = p?.sleeper_id ? String(p.sleeper_id) : null;
+      const pos = p?.position ? String(p.position).toUpperCase() : '';
+      const season = seasonBySnapId.get(snapId);
+      if (!sid || !season || !TRACKED_POS.has(pos)) continue;
+
+      let redraftValue = Number(a.redraft_value ?? 0);
+      let dynastyValue = Number(a.dynasty_value ?? 0);
+      let overallRank = a.overall_rank != null ? Number(a.overall_rank) : null;
+
+      const key = `${season}:${sid}`;
+      if (redraftValue <= 0 && wk1InjuredKeys.has(key)) {
+        const preCamp = preCampBySeasonPlayer.get(key);
+        if (preCamp && preCamp.redraft_value > 0) {
+          redraftValue = preCamp.redraft_value;
+          dynastyValue = Math.max(dynastyValue, preCamp.dynasty_value);
+          if (preCamp.overall_rank != null) {
+            overallRank =
+              overallRank != null
+                ? Math.min(overallRank, preCamp.overall_rank)
+                : preCamp.overall_rank;
+          }
+        }
+      }
+
+      preseasonRanks.push({
+        season,
+        sleeper_player_id: sid,
+        redraft_value: redraftValue,
+        dynasty_value: dynastyValue,
+        overall_rank: overallRank,
       });
     }
 
@@ -1412,7 +1493,7 @@ const getCachedProductionData = unstable_cache(
       injuryImpact,
     };
   },
-  ['dashboard-production-v6'],
+  ['dashboard-production-v7'],
   {
     revalidate: DASHBOARD_CACHE_REVALIDATE_SECONDS,
     tags: [CACHE_TAGS.ALL, CACHE_TAGS.DAILY, CACHE_TAGS.WEEKLY, CACHE_TAGS.PRODUCTION],
