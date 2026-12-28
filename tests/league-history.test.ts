@@ -891,6 +891,32 @@ describe('buildLeagueHistoryPayload', () => {
       ).toBe(true);
     }
 
+    // Personalized divisional champ trophies map to division-specific 3D figurines
+    expect(
+      resolveTrophyArtVariant({
+        type: 'division_title',
+        label: 'Straight White Male Division Champ',
+      })
+    ).toBe('division_swm');
+    expect(
+      resolveTrophyArtVariant({
+        type: 'division_title',
+        label: 'Flock of Distinguished Gentlemen Champ',
+      })
+    ).toBe('division_flock');
+    expect(
+      resolveTrophyArtVariant({
+        type: 'division_title',
+        label: 'Quad Kings Champ',
+      })
+    ).toBe('division_quad_kings');
+    expect(
+      resolveTrophyArtVariant({
+        type: 'division_title',
+        label: 'Division 4 Champ',
+      })
+    ).toBe('division_title');
+
     // Every curated Paulie's Award & trophy variant resolves to an existing 3D figurine PNG on disk
     for (const award of PAULIES_AWARDS) {
       const variant = resolveTrophyArtVariant(award);

@@ -6,6 +6,9 @@ export type TrophyArtVariant =
   | 'championship'
   | 'keeper_championship'
   | 'division_title'
+  | 'division_swm'
+  | 'division_flock'
+  | 'division_quad_kings'
   | 'runner_up'
   | 'third_place'
   | 'regular_season_champ'
@@ -35,6 +38,9 @@ export const TROPHY_IMAGE_BY_VARIANT: Record<TrophyArtVariant, string> = {
   championship: '/trophies/championship.png',
   keeper_championship: '/trophies/keeper_championship.png',
   division_title: '/trophies/division_title.png',
+  division_swm: '/trophies/division_swm.png',
+  division_flock: '/trophies/division_flock.png',
+  division_quad_kings: '/trophies/division_quad_kings.png',
   runner_up: '/trophies/runner_up.png',
   third_place: '/trophies/third_place.png',
   regular_season_champ: '/trophies/regular_season_champ.png',
@@ -67,7 +73,12 @@ export function resolveTrophyArtVariant(
   const lbl = award.label.toLowerCase();
   if (award.type === 'championship') return 'championship';
   if (award.type === 'keeper_championship') return 'keeper_championship';
-  if (award.type === 'division_title') return 'division_title';
+  if (award.type === 'division_title') {
+    if (lbl.includes('straight white male') || lbl.includes('swm')) return 'division_swm';
+    if (lbl.includes('flock') || lbl.includes('distinguished gentlemen')) return 'division_flock';
+    if (lbl.includes('quad kings')) return 'division_quad_kings';
+    return 'division_title';
+  }
   if (award.type === 'runner_up') return 'runner_up';
   if (award.type === 'third_place') return 'third_place';
   if (award.type === 'regular_season_champ') return 'regular_season_champ';
