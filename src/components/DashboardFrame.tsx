@@ -7,6 +7,7 @@ import {
   Activity,
   AlertTriangle,
   Cat,
+  Crown,
   GitCompareArrows,
   Layers,
   Loader2,
@@ -38,7 +39,8 @@ const TAB_ICONS: Record<TabId, React.ComponentType<{ className?: string }>> = {
   chessie: Cat,
   production: Activity,
   team: Users,
-  history: Trophy,
+  history: Crown,
+  trophies: Trophy,
 };
 
 export function DashboardFrame({
