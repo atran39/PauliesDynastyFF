@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Activity, HeartPulse, ShieldCheck } from 'lucide-react';
 import {
   AnimatedStackedBarChart,
@@ -102,6 +102,24 @@ function formatInjuryTag(item: PlayerInjuryImpactItem): string | null {
   return item.primaryInjury ?? item.injuryStatus ?? null;
 }
 
+type MetricSortKey = 'expectedPointsLost' | 'adpImpactScore' | 'blendedImpactScore';
+
+function weightModeToSortKey(mode: InjuryWeightMode): MetricSortKey {
+  if (mode === 'expected_points') return 'expectedPointsLost';
+  if (mode === 'adp') return 'adpImpactScore';
+  return 'blendedImpactScore';
+}
+
+function teamSortKeyToWeightMode(key: TeamSortKey): InjuryWeightMode | null {
+  if (key === 'expectedPointsLost') return 'expected_points';
+  if (key === 'adpImpactScore') return 'adp';
+  if (key === 'blendedImpactScore') return 'blended';
+  return null;
+}
+
+const TEAM_ASC_KEYS: ReadonlyArray<TeamSortKey> = ['owner'];
+const PLAYER_ASC_KEYS: ReadonlyArray<PlayerSortKey> = ['playerName', 'adpRank'];
+
 function getTeamMetric(team: TeamInjuryImpactSummary, mode: InjuryWeightMode): number {
   if (mode === 'expected_points') return team.expectedPointsLost;
   if (mode === 'adp') return team.adpImpactScore;
@@ -164,12 +182,7 @@ export function InjuryImpactSection({
   }, [wardOwner, report.teams]);
 
   // Sortable Manager Leaderboard
-  const defaultTeamSortKey: TeamSortKey =
-    weightMode === 'expected_points'
-      ? 'expectedPointsLost'
-      : weightMode === 'adp'
-        ? 'adpImpactScore'
-        : 'blendedImpactScore';
+  const defaultMetricSortKey = weightModeToSortKey(weightMode);
 
   const getTeamSortVal = useCallback(
     (t: TeamInjuryImpactSummary, key: TeamSortKey) => t[key],
@@ -178,25 +191,61 @@ export function InjuryImpactSection({
 
   const teamSort = useTableSort<TeamInjuryImpactSummary, TeamSortKey>(
     report.teams,
-    defaultTeamSortKey,
+    defaultMetricSortKey,
     'desc',
     getTeamSortVal,
-    ['owner']
+    TEAM_ASC_KEYS
   );
 
-  // When switching weighting modes, keep the stacked bar chart ordered by either the active table sort
-  // (if the user explicitly sorted a non-mode column like Missed Games) or the selected weight mode.
+  // Injury Ward filtered player rows
+  const filteredInjuries = useMemo(() => {
+    const base =
+      activeWardOwner === 'ALL'
+        ? report.topPlayerInjuries
+        : report.teams.find((t) => t.owner === activeWardOwner)?.injuries ?? [];
+    return base.filter((item) => wardPos === 'ALL' || item.position === wardPos);
+  }, [activeWardOwner, report.teams, report.topPlayerInjuries, wardPos]);
+
+  const getPlayerSortVal = useCallback(
+    (item: PlayerInjuryImpactItem, key: PlayerSortKey) => item[key],
+    []
+  );
+  const playerSort = useTableSort<PlayerInjuryImpactItem, PlayerSortKey>(
+    filteredInjuries,
+    defaultMetricSortKey,
+    'desc',
+    getPlayerSortVal,
+    PLAYER_ASC_KEYS
+  );
+
+  // Keep both tables synchronized whenever weightMode changes (including localStorage hydration)
+  const { setSort: setTeamSort } = teamSort;
+  const { setSort: setPlayerSort } = playerSort;
+  useEffect(() => {
+    const key = weightModeToSortKey(weightMode);
+    setTeamSort(key, 'desc');
+    setPlayerSort(key, 'desc');
+  }, [weightMode, setTeamSort, setPlayerSort]);
+
   const handleWeightModeChange = (nextMode: InjuryWeightMode) => {
     setWeightMode(nextMode);
-    const nextSortKey: TeamSortKey =
-      nextMode === 'expected_points'
-        ? 'expectedPointsLost'
-        : nextMode === 'adp'
-          ? 'adpImpactScore'
-          : 'blendedImpactScore';
-    if (teamSort.sortKey !== nextSortKey) {
-      teamSort.toggleSort(nextSortKey);
+    const nextSortKey = weightModeToSortKey(nextMode);
+    setTeamSort(nextSortKey, 'desc');
+    setPlayerSort(nextSortKey, 'desc');
+  };
+
+  // Clicking xPts Lost / ADP Score / Blended on the Manager Leaderboard also aligns the chart's
+  // active weighting mode so bar lengths and row order stay visually consistent.
+  const handleTeamColumnSort = (key: TeamSortKey) => {
+    const linkedMode = teamSortKeyToWeightMode(key);
+    if (linkedMode && linkedMode !== weightMode) {
+      const metricKey = weightModeToSortKey(linkedMode);
+      setWeightMode(linkedMode);
+      setTeamSort(metricKey, 'desc');
+      setPlayerSort(metricKey, 'desc');
+      return;
     }
+    teamSort.toggleSort(key);
   };
 
   // Highlight Leaders under active weighting mode
@@ -221,11 +270,6 @@ export function InjuryImpactSection({
     return teamSort.sortedRows.map((team) => {
       const pos = getTeamPosBreakdown(team, weightMode);
       const total = getTeamMetric(team, weightMode);
-      const vsAvgPct =
-        avgMetric > 0 ? Math.round(((total - avgMetric) / avgMetric) * 100) : 0;
-      const topHit = [...team.injuries].sort(
-        (a, b) => getPlayerMetric(b, weightMode) - getPlayerMetric(a, weightMode)
-      )[0];
 
       return {
         id: team.owner,
@@ -239,49 +283,9 @@ export function InjuryImpactSection({
         },
         totalValue: total,
         totalLabel: formatDecimal(total, 1),
-        tooltipFooter: [
-          {
-            label: 'vs League Avg',
-            value: `${vsAvgPct >= 0 ? '+' : ''}${vsAvgPct}%`,
-            toneClass: vsAvgPct > 15 ? 'text-[#a61c2b]' : vsAvgPct < -15 ? 'text-[#146c43]' : 'text-[#645b4e]',
-          },
-          ...(topHit
-            ? [
-                {
-                  label: 'Biggest Hit',
-                  value: `${topHit.playerName} (${formatGamesCount(topHit.missedGames)}g)`,
-                },
-              ]
-            : []),
-        ],
       };
     });
-  }, [teamSort.sortedRows, weightMode, avgMetric]);
-
-  // Injury Ward filtered player rows
-  const filteredInjuries = useMemo(() => {
-    const base =
-      activeWardOwner === 'ALL'
-        ? report.topPlayerInjuries
-        : report.teams.find((t) => t.owner === activeWardOwner)?.injuries ?? [];
-    return base.filter((item) => wardPos === 'ALL' || item.position === wardPos);
-  }, [activeWardOwner, report.teams, report.topPlayerInjuries, wardPos]);
-
-  const getPlayerSortVal = useCallback(
-    (item: PlayerInjuryImpactItem, key: PlayerSortKey) => item[key],
-    []
-  );
-  const playerSort = useTableSort<PlayerInjuryImpactItem, PlayerSortKey>(
-    filteredInjuries,
-    defaultTeamSortKey === 'expectedPointsLost'
-      ? 'expectedPointsLost'
-      : defaultTeamSortKey === 'adpImpactScore'
-        ? 'adpImpactScore'
-        : 'blendedImpactScore',
-    'desc',
-    getPlayerSortVal,
-    ['playerName', 'adpRank']
-  );
+  }, [teamSort.sortedRows, weightMode]);
 
   if (report.teams.length === 0) return null;
 
@@ -505,7 +509,7 @@ export function InjuryImpactSection({
                       columnKey="owner"
                       activeKey={teamSort.sortKey}
                       direction={teamSort.sortDir}
-                      onSort={teamSort.toggleSort}
+                      onSort={handleTeamColumnSort}
                       align="left"
                     />
                   </th>
@@ -515,7 +519,7 @@ export function InjuryImpactSection({
                       columnKey="totalMissedGames"
                       activeKey={teamSort.sortKey}
                       direction={teamSort.sortDir}
-                      onSort={teamSort.toggleSort}
+                      onSort={handleTeamColumnSort}
                     />
                   </th>
                   <th className="px-2 py-2 font-medium">
@@ -524,7 +528,7 @@ export function InjuryImpactSection({
                       columnKey="expectedPointsLost"
                       activeKey={teamSort.sortKey}
                       direction={teamSort.sortDir}
-                      onSort={teamSort.toggleSort}
+                      onSort={handleTeamColumnSort}
                     />
                   </th>
                   <th className="px-2 py-2 font-medium">
@@ -533,7 +537,7 @@ export function InjuryImpactSection({
                       columnKey="adpImpactScore"
                       activeKey={teamSort.sortKey}
                       direction={teamSort.sortDir}
-                      onSort={teamSort.toggleSort}
+                      onSort={handleTeamColumnSort}
                     />
                   </th>
                   <th className="px-2 py-2 font-medium">
@@ -542,7 +546,7 @@ export function InjuryImpactSection({
                       columnKey="blendedImpactScore"
                       activeKey={teamSort.sortKey}
                       direction={teamSort.sortDir}
-                      onSort={teamSort.toggleSort}
+                      onSort={handleTeamColumnSort}
                     />
                   </th>
                   <th className="hidden py-2 pl-2 pr-3 font-medium sm:table-cell">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 
 export type SortDirection = 'asc' | 'desc';
@@ -12,17 +12,36 @@ export function useTableSort<T, K extends string>(
   getValue: (row: T, key: K) => string | number | null | undefined,
   defaultAscKeys: ReadonlyArray<K> = []
 ) {
-  const [sortKey, setSortKey] = useState<K>(defaultKey);
-  const [sortDir, setSortDir] = useState<SortDirection>(defaultDir);
+  const [sortState, setSortState] = useState<{ key: K; dir: SortDirection }>({
+    key: defaultKey,
+    dir: defaultDir,
+  });
+  const ascKeysSig = defaultAscKeys.join('\0');
 
-  const toggleSort = (key: K) => {
-    if (sortKey === key) {
-      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir(defaultAscKeys.includes(key) ? 'asc' : 'desc');
-    }
-  };
+  const toggleSort = useCallback(
+    (key: K) => {
+      const ascKeys = ascKeysSig ? ascKeysSig.split('\0') : [];
+      setSortState((prev) =>
+        prev.key === key
+          ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+          : { key, dir: ascKeys.includes(key) ? 'asc' : 'desc' }
+      );
+    },
+    [ascKeysSig]
+  );
+
+  const setSort = useCallback(
+    (key: K, dir?: SortDirection) => {
+      const ascKeys = ascKeysSig ? ascKeysSig.split('\0') : [];
+      setSortState({
+        key,
+        dir: dir ?? (ascKeys.includes(key) ? 'asc' : 'desc'),
+      });
+    },
+    [ascKeysSig]
+  );
+
+  const { key: sortKey, dir: sortDir } = sortState;
 
   const sortedRows = useMemo(() => {
     return [...rows].sort((a, b) => {
@@ -45,7 +64,7 @@ export function useTableSort<T, K extends string>(
     });
   }, [rows, sortKey, sortDir, getValue]);
 
-  return { sortedRows, sortKey, sortDir, toggleSort };
+  return { sortedRows, sortKey, sortDir, toggleSort, setSort };
 }
 
 interface SortHeaderProps<K extends string> {
