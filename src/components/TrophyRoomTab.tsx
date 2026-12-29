@@ -262,6 +262,18 @@ export function TrophyRoomTab({
           </select>
           <button
             type="button"
+            onClick={handleToggleCurtains}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+              curtainsOpen
+                ? 'border-[#f3d485]/50 bg-[#5e0d1c] text-[#fde68a] hover:border-[#f3d485] hover:bg-[#7d1326]'
+                : 'border-[#fff3c4]/85 bg-gradient-to-b from-[#fae7a8] to-[#c99632] text-[#1c1308] shadow-sm hover:brightness-110'
+            }`}
+          >
+            <Theater className="h-3.5 w-3.5" />
+            <span>{curtainsOpen ? 'Close Curtains' : 'Open Curtains'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onSelectTeam(scopedCabinet.cabinet.owner)}
             className="rounded-xl border border-[#f3d485]/45 bg-[#f3d485]/12 px-3 py-1.5 text-xs font-bold text-[#f3d485] transition hover:border-[#f3d485] hover:bg-[#f3d485]/22 hover:text-white"
           >
@@ -314,8 +326,14 @@ export function TrophyRoomTab({
         })}
       </div>
 
-      {/* COZY 3D TIMBER STADIUM RAFTERS: PLUSH VELVET & FELT HANGING BANNERS */}
-      <div className="cozy-wood-cabinet relative mt-5 overflow-hidden rounded-[26px] border-[5px] border-[#6b4325] p-2.5 sm:p-4">
+      {/* UNIFIED THEATRICAL STAGE: ONE VELVET CURTAIN COVERING BOTH STADIUM RAFTERS & TROPHY BOOKCASE */}
+      <div className="relative mt-5 overflow-hidden rounded-[28px] pt-8 sm:pt-9">
+        <div
+          key={`showcase-reveal-${celebrationShowId}`}
+          className={`space-y-6 ${curtainsOpen && celebrationShowId > 0 ? 'unveil-trophy-rise' : ''}`}
+        >
+          {/* COZY 3D TIMBER STADIUM RAFTERS: PLUSH VELVET & FELT HANGING BANNERS */}
+          <div className="cozy-wood-cabinet relative overflow-hidden rounded-[26px] border-[5px] border-[#6b4325] p-2.5 sm:p-4">
         {/* Brass Corner Poker-Suit Rivets */}
         <span aria-hidden="true" className="pointer-events-none absolute top-2 left-3 font-serif text-xs text-[#f3d485]/60 select-none">♠</span>
         <span aria-hidden="true" className="pointer-events-none absolute top-2 right-3 font-serif text-xs text-[#f3d485]/60 select-none">♥</span>
@@ -444,7 +462,7 @@ export function TrophyRoomTab({
       </div>
 
       {/* COZY 3D MAHOGANY & POKER-BAIZE CLUBHOUSE TROPHY BOOKCASE */}
-      <div className="cozy-wood-cabinet relative mt-6 overflow-hidden rounded-[26px] border-[5px] border-[#6b4325] p-2.5 sm:p-4">
+      <div className="cozy-wood-cabinet relative overflow-hidden rounded-[26px] border-[5px] border-[#6b4325] p-2.5 sm:p-4">
         {/* Brass Corner Poker-Suit Rivets */}
         <span aria-hidden="true" className="pointer-events-none absolute top-2 left-3 font-serif text-xs text-[#f3d485]/60 select-none">♠</span>
         <span aria-hidden="true" className="pointer-events-none absolute top-2 right-3 font-serif text-xs text-[#f3d485]/60 select-none">♥</span>
@@ -485,83 +503,53 @@ export function TrophyRoomTab({
                 {scopedCabinet.seasonStanding.fpts.toFixed(1)} PF
               </span>
             ) : null}
-            <button
-              type="button"
-              onClick={handleToggleCurtains}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-sans text-[11px] font-bold transition ${
-                curtainsOpen
-                  ? 'border-[#f3d485]/50 bg-[#5e0d1c] text-[#fde68a] hover:border-[#f3d485] hover:bg-[#7d1326]'
-                  : 'border-[#fff3c4]/85 bg-gradient-to-b from-[#fae7a8] to-[#c99632] text-[#1c1308] shadow-sm hover:brightness-110'
-              }`}
-            >
-              <Theater className="h-3.5 w-3.5" />
-              <span>{curtainsOpen ? 'Close Curtains' : 'Open Curtains'}</span>
-            </button>
           </div>
         </div>
 
-        {/* Deeply Recessed Bookcase Bays with Single Velvet Curtain Overlay */}
-        <div className="relative min-h-[360px] overflow-hidden rounded-b-2xl border-x-4 border-b-4 border-[#2b170b] bg-[#0a2116] pt-7 sm:pt-8">
-          <div
-            key={`bookcase-reveal-${celebrationShowId}`}
-            className={curtainsOpen && celebrationShowId > 0 ? 'unveil-trophy-rise' : ''}
-          >
-            {scopedCabinet.trophies.length === 0 ? (
-              <div className="cozy-alcove-felt relative px-4 pt-10 pb-8 text-center">
-                <div aria-hidden="true" className="cozy-sconce-glow pointer-events-none absolute inset-0" />
-                <div className="relative mx-auto max-w-md">
-                  <div className="text-4xl drop-shadow">🪵</div>
-                  <div className="mt-2 font-serif text-base font-bold text-[#f8eed7]">
-                    Warm Shelf Waiting for Hardware ({scopedCabinet.scopeLabel})
-                  </div>
-                  <p className="mt-1 text-xs text-[#c7baa0]">
-                    @{scopedCabinet.cabinet.owner} has no trophies standing on this shelf for{' '}
-                    {scopedCabinet.scopeLabel.toLowerCase()}.
-                    {scopedCabinet.isSingleSeason && scopedCabinet.cabinet.totalHardware > 0
-                      ? ` Switch the top Season selector to "All Seasons" to see all ${scopedCabinet.cabinet.totalHardware} career troph${scopedCabinet.cabinet.totalHardware === 1 ? 'y' : 'ies'}.`
-                      : ''}
-                  </p>
+        {/* Deeply Recessed Bookcase Bays */}
+        <div className="overflow-hidden rounded-b-2xl border-x-4 border-b-4 border-[#2b170b]">
+          {scopedCabinet.trophies.length === 0 ? (
+            <div className="cozy-alcove-felt relative px-4 pt-10 pb-8 text-center">
+              <div aria-hidden="true" className="cozy-sconce-glow pointer-events-none absolute inset-0" />
+              <div className="relative mx-auto max-w-md">
+                <div className="text-4xl drop-shadow">🪵</div>
+                <div className="mt-2 font-serif text-base font-bold text-[#f8eed7]">
+                  Warm Shelf Waiting for Hardware ({scopedCabinet.scopeLabel})
                 </div>
-                <div aria-hidden="true" className="cozy-shelf-deck mt-7 h-4 rounded-t-sm" />
-                <div aria-hidden="true" className="cozy-shelf-fascia h-4 rounded-b-sm" />
+                <p className="mt-1 text-xs text-[#c7baa0]">
+                  @{scopedCabinet.cabinet.owner} has no trophies standing on this shelf for{' '}
+                  {scopedCabinet.scopeLabel.toLowerCase()}.
+                  {scopedCabinet.isSingleSeason && scopedCabinet.cabinet.totalHardware > 0
+                    ? ` Switch the top Season selector to "All Seasons" to see all ${scopedCabinet.cabinet.totalHardware} career troph${scopedCabinet.cabinet.totalHardware === 1 ? 'y' : 'ies'}.`
+                    : ''}
+                </p>
               </div>
-            ) : (
-              <div>
-                {scopedCabinet.trophyYearGroups.map((group) => (
-                  <CozyWoodenTrophyBay
-                    key={`year-${group.season}`}
-                    shelfTitle={group.shelfTitle}
-                    shelfKicker={group.shelfKicker}
-                    awards={group.awards}
-                    tone="felt"
-                  />
-                ))}
-              </div>
-            )}
+              <div aria-hidden="true" className="cozy-shelf-deck mt-7 h-4 rounded-t-sm" />
+              <div aria-hidden="true" className="cozy-shelf-fascia h-4 rounded-b-sm" />
+            </div>
+          ) : (
+            <div>
+              {scopedCabinet.trophyYearGroups.map((group) => (
+                <CozyWoodenTrophyBay
+                  key={`year-${group.season}`}
+                  shelfTitle={group.shelfTitle}
+                  shelfKicker={group.shelfKicker}
+                  awards={group.awards}
+                  tone="felt"
+                />
+              ))}
+            </div>
+          )}
 
-            {/* Wall of Shame Recessed Velvet Shelf */}
-            {scopedCabinet.shameAwards.length > 0 ? (
-              <CozyWoodenTrophyBay
-                shelfTitle="Wall of Shame"
-                shelfKicker="♣ Infamous Clubhouse Keepsakes"
-                awards={scopedCabinet.shameAwards}
-                tone="shame"
-              />
-            ) : null}
-          </div>
-
-          {/* Single Theatrical Crimson Velvet Curtain Across the Whole Trophy Display Box */}
-          <VelvetCurtainOverlay
-            isOpen={curtainsOpen}
-            onUnveil={handleUnveilCurtains}
-            kicker={`${scopedCabinet.scopeLabel} • Trophy Unveiling`}
-            headline={`@${scopedCabinet.cabinet.owner}'s Trophy Case`}
-            subtext={
-              scopedCabinet.trophies.length > 0
-                ? `${scopedCabinet.trophies.length} troph${scopedCabinet.trophies.length === 1 ? 'y' : 'ies'}${scopedCabinet.shameAwards.length > 0 ? ` · ${scopedCabinet.shameAwards.length} shame` : ''} waiting behind the velvet`
-                : 'Click anywhere on the curtain to drop it & reveal the shelf'
-            }
-          />
+          {/* Wall of Shame Recessed Velvet Shelf */}
+          {scopedCabinet.shameAwards.length > 0 ? (
+            <CozyWoodenTrophyBay
+              shelfTitle="Wall of Shame"
+              shelfKicker="♣ Infamous Clubhouse Keepsakes"
+              awards={scopedCabinet.shameAwards}
+              tone="shame"
+            />
+          ) : null}
         </div>
 
         {/* Subtle Carved Bottom Kickplate */}
@@ -570,6 +558,17 @@ export function TrophyRoomTab({
           <span>Casa Paulie • Poker &amp; Gridiron Curio</span>
           <span>♦</span>
         </div>
+      </div>
+        </div>
+
+        {/* Single Theatrical Crimson Velvet Curtain Across Both Banners & Trophies */}
+        <VelvetCurtainOverlay
+          isOpen={curtainsOpen}
+          onUnveil={handleUnveilCurtains}
+          kicker={`${scopedCabinet.scopeLabel} • Grand Unveiling`}
+          headline={`@${scopedCabinet.cabinet.owner} — ${scopedCabinet.displayTeamName}`}
+          subtext="Click anywhere on the curtains to unveil the stadium rafters & trophy case"
+        />
       </div>
     </section>
     </>
