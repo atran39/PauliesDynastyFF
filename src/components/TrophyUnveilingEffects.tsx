@@ -399,55 +399,89 @@ export function VelvetCurtainOverlay({
   headline: string;
   subtext?: string;
 }) {
+  // Release the tall side curtain transform layers once the open transition completes
+  // so mobile browsers never hold giant GPU-composited layers during vertical scrolling,
+  // while still animating smoothly both when opening AND when closing.
+  const [panelsMounted, setPanelsMounted] = useState(!isOpen);
+  const [panelsParted, setPanelsParted] = useState(isOpen);
+
+  useEffect(() => {
+    if (isOpen) {
+      const raf = window.requestAnimationFrame(() => setPanelsParted(true));
+      const timer = window.setTimeout(() => setPanelsMounted(false), 1150);
+      return () => {
+        window.cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+      };
+    }
+
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      setPanelsMounted(true);
+      raf2 = window.requestAnimationFrame(() => {
+        setPanelsParted(false);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [isOpen]);
+
   return (
     <div
-      className={`absolute inset-0 z-30 overflow-hidden ${
+      className={`absolute inset-0 z-20 overflow-hidden ${
         isOpen ? 'pointer-events-none' : 'pointer-events-auto'
       }`}
     >
       {/* Gleaming Brass Curtain Rod */}
       <div
         aria-hidden="true"
-        className="velvet-curtain-rod absolute inset-x-0 top-0 z-40 h-2.5"
+        className="velvet-curtain-rod absolute inset-x-0 top-0 z-30 h-2.5"
       />
 
       {/* Overhead Scalloped Crimson Velvet Valance */}
       <div
         aria-hidden="true"
-        className="velvet-curtain-valance absolute inset-x-0 top-2 z-30 h-6 sm:h-7"
+        className="velvet-curtain-valance absolute inset-x-0 top-2 z-20 h-6 sm:h-7"
       />
 
-      {/* Left Velvet Curtain Panel */}
-      <div
-        aria-hidden="true"
-        className="velvet-curtain-panel absolute top-2 bottom-0 left-0 z-20 w-1/2 origin-left border-r-2 border-[#f3d485]/80 transition-[transform,opacity] duration-[1100ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-        style={{
-          transform: isOpen ? 'translateX(-94%) scaleX(0.42)' : 'translateX(0%) scaleX(1)',
-        }}
-      >
-        <div className="absolute inset-y-0 right-1.5 w-[2px] bg-gradient-to-b from-[#fef08a]/80 via-[#d4a23e]/60 to-[#fef08a]/80" />
-        <div className="velvet-curtain-fringe absolute inset-x-0 bottom-0 h-2.5" />
-      </div>
+      {/* Left & Right Velvet Curtain Panels (removed from compositor once fully parted) */}
+      {panelsMounted ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="velvet-curtain-panel absolute top-2 bottom-0 left-0 z-10 w-1/2 origin-left border-r-2 border-[#f3d485]/80 transition-[transform,opacity] duration-[1050ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{
+              transform: panelsParted ? 'translateX(-102%) scaleX(0.42)' : 'translateX(0%) scaleX(1)',
+              opacity: panelsParted ? 0 : 1,
+            }}
+          >
+            <div className="absolute inset-y-0 right-1.5 w-[2px] bg-gradient-to-b from-[#fef08a]/80 via-[#d4a23e]/60 to-[#fef08a]/80" />
+            <div className="velvet-curtain-fringe absolute inset-x-0 bottom-0 h-2.5" />
+          </div>
 
-      {/* Right Velvet Curtain Panel */}
-      <div
-        aria-hidden="true"
-        className="velvet-curtain-panel absolute top-2 right-0 bottom-0 z-20 w-1/2 origin-right border-l-2 border-[#f3d485]/80 transition-[transform,opacity] duration-[1100ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-        style={{
-          transform: isOpen ? 'translateX(94%) scaleX(0.42)' : 'translateX(0%) scaleX(1)',
-        }}
-      >
-        <div className="absolute inset-y-0 left-1.5 w-[2px] bg-gradient-to-b from-[#fef08a]/80 via-[#d4a23e]/60 to-[#fef08a]/80" />
-        <div className="velvet-curtain-fringe absolute inset-x-0 bottom-0 h-2.5" />
-      </div>
+          <div
+            aria-hidden="true"
+            className="velvet-curtain-panel absolute top-2 right-0 bottom-0 z-10 w-1/2 origin-right border-l-2 border-[#f3d485]/80 transition-[transform,opacity] duration-[1050ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{
+              transform: panelsParted ? 'translateX(102%) scaleX(0.42)' : 'translateX(0%) scaleX(1)',
+              opacity: panelsParted ? 0 : 1,
+            }}
+          >
+            <div className="absolute inset-y-0 left-1.5 w-[2px] bg-gradient-to-b from-[#fef08a]/80 via-[#d4a23e]/60 to-[#fef08a]/80" />
+            <div className="velvet-curtain-fringe absolute inset-x-0 bottom-0 h-2.5" />
+          </div>
+        </>
+      ) : null}
 
-      {/* Clickable Full-Curtain Unveiling Trigger (medallion anchored near upper view for tall cases) */}
+      {/* Clickable Full-Curtain Unveiling Trigger */}
       <button
         type="button"
         onClick={onUnveil}
         tabIndex={isOpen ? -1 : 0}
         aria-label={`Open curtains to unveil ${headline}`}
-        className={`group absolute inset-0 z-30 flex items-start justify-center px-4 pt-16 pb-12 text-center transition-all duration-500 focus:outline-none sm:pt-24 ${
+        className={`group absolute inset-0 z-20 flex items-center justify-center px-4 py-10 text-center transition-all duration-400 focus:outline-none ${
           isOpen
             ? 'pointer-events-none scale-95 opacity-0'
             : 'cursor-pointer scale-100 opacity-100'
@@ -478,7 +512,7 @@ export function VelvetCurtainOverlay({
 
           <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#fff3c4]/85 bg-gradient-to-b from-[#fae7a8] via-[#dfb14c] to-[#b58122] px-4 py-1.5 text-xs font-black tracking-wide text-[#1c1308] shadow-[0_6px_18px_rgba(245,158,11,0.4)] transition group-hover:brightness-110">
             <Theater className="h-3.5 w-3.5" />
-            <span>Drop Curtains &amp; Unveil</span>
+            <span>Open Curtains</span>
           </span>
         </div>
       </button>

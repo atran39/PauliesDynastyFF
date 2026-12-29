@@ -125,7 +125,7 @@ export function DashboardFrame({
       <div className="tricolore-bar h-[3px] w-full" />
 
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[#dfd2b8] bg-[#fffdf9]/95 shadow-xs backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-[#dfd2b8] bg-[#fffdf9]/95 shadow-xs backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:px-6 sm:py-3.5 lg:flex-row lg:items-center lg:justify-between">
           <Link
             href={buildSeasonHref('/', seasonForLinks)}

@@ -327,7 +327,11 @@ export function TrophyRoomTab({
       </div>
 
       {/* UNIFIED THEATRICAL STAGE: ONE VELVET CURTAIN COVERING BOTH STADIUM RAFTERS & TROPHY BOOKCASE */}
-      <div className="relative mt-5 overflow-hidden rounded-[28px] pt-8 sm:pt-9">
+      <div
+        className={`relative isolate z-0 mt-5 overflow-hidden rounded-[28px] pt-8 sm:pt-9 ${
+          curtainsOpen ? '' : 'max-h-[400px] sm:max-h-[480px]'
+        }`}
+      >
         <div
           key={`showcase-reveal-${celebrationShowId}`}
           className={`space-y-6 ${curtainsOpen && celebrationShowId > 0 ? 'unveil-trophy-rise' : ''}`}
@@ -565,9 +569,9 @@ export function TrophyRoomTab({
         <VelvetCurtainOverlay
           isOpen={curtainsOpen}
           onUnveil={handleUnveilCurtains}
-          kicker={`${scopedCabinet.scopeLabel} • Grand Unveiling`}
+          kicker={scopedCabinet.scopeLabel}
           headline={`@${scopedCabinet.cabinet.owner} — ${scopedCabinet.displayTeamName}`}
-          subtext="Click anywhere on the curtains to unveil the stadium rafters & trophy case"
+          subtext="Click anywhere on the curtains to reveal the stadium rafters & trophy case"
         />
       </div>
     </section>
