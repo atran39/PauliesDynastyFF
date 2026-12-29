@@ -225,7 +225,7 @@ export function DashboardFrame({
                   title={tab.label}
                   onClick={(e) => handleTabClick(e, href, tab.label, isActive)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-xs font-semibold transition lg:px-2 xl:px-2.5 ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-xs font-semibold transition lg:px-1.5 xl:px-2 ${
                     isActive
                       ? 'border-[#9e1f2e] text-[#9e1f2e]'
                       : isPendingTab

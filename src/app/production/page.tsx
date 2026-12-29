@@ -6,7 +6,7 @@ import { ProductionTab } from '@/components/ProductionTab';
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: "Sleeper Production | Paulie's on 4th & 14",
+  title: "In-Season Production | Paulie's on 4th & 14",
 };
 
 export default async function ProductionPage({

@@ -22,7 +22,7 @@ export const DASHBOARD_ROUTES: DashboardRouteDef[] = [
   { id: 'trades', label: 'Tenures & Trades', compactLabel: 'Trades', href: '/trades' },
   { id: 'turnover', label: 'Ship of Theseus', href: '/turnover' },
   { id: 'chessie', label: "CHESSIE's Alpha", href: '/chessies-alpha' },
-  { id: 'production', label: 'Production', href: '/production' },
+  { id: 'production', label: 'In-Season Production', compactLabel: 'Production', href: '/production' },
   { id: 'team', label: 'Team & Waivers', compactLabel: 'Teams', href: '/team' },
   { id: 'history', label: 'History', href: '/history' },
   { id: 'trophies', label: 'Trophy Room', href: '/trophies' },

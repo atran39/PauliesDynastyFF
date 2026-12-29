@@ -69,9 +69,38 @@ export function TrophyRoomTab({
     const matchSeason = (s: number) => !isSingleSeason || s === selectedSeason;
 
     const trophies = activeCabinet.trophies.filter((t) => matchSeason(t.season));
-    const leagueTrophies = trophies.filter((t) => t.source !== 'paulies');
     const pauliesTrophies = trophies.filter((t) => t.source === 'paulies');
-    const shameAwards = activeCabinet.shameAwards.filter((t) => matchSeason(t.season));
+    // Group trophies chronologically by season (newest year first), preserving prestige order within each year
+    const byYearMap = new Map<number, TrophyAwardItem[]>();
+    for (const award of trophies) {
+      const list = byYearMap.get(award.season) ?? [];
+      list.push(award);
+      byYearMap.set(award.season, list);
+    }
+    const trophyYearGroups = [...byYearMap.entries()]
+      .sort(([a], [b]) => b - a)
+      .map(([season, awards]) => {
+        const isKeeperOnly = awards.every((a) => a.type === 'keeper_championship');
+        const leagueCount = awards.filter((a) => a.source !== 'paulies').length;
+        const pauliesCount = awards.filter((a) => a.source === 'paulies').length;
+        const parts: string[] = [];
+        if (leagueCount > 0) {
+          parts.push(`♠ ${leagueCount} ${isKeeperOnly ? 'Keeper' : 'League'}`);
+        }
+        if (pauliesCount > 0) {
+          parts.push(`♦ ${pauliesCount} Paulie's`);
+        }
+        return {
+          season,
+          shelfTitle: isKeeperOnly ? `${season} · Keeper Era` : `${season} Season`,
+          shelfKicker: parts.join(' · ') || `${awards.length} Award${awards.length === 1 ? '' : 's'}`,
+          awards,
+        };
+      });
+
+    const shameAwards = [...activeCabinet.shameAwards]
+      .filter((t) => matchSeason(t.season))
+      .sort((a, b) => b.season - a.season);
 
     // Stadium Rafters hang all-time franchise banners (Dynasty + Pre-Dynasty Keeper Era)
     const rafterChampYears = activeCabinet.trophies
@@ -123,7 +152,7 @@ export function TrophyRoomTab({
       shameBannerAvatarUrl,
       seasonStanding,
       trophies,
-      leagueTrophies,
+      trophyYearGroups,
       pauliesTrophies,
       shameAwards,
       rafterChampYears,
@@ -132,7 +161,7 @@ export function TrophyRoomTab({
       rafterPlayoffYears,
       rafterToiletBowlAwards,
     };
-  }, [activeCabinet, selectedSeason, leagueHistory.seasons]);
+  }, [activeCabinet, selectedSeason, leagueHistory]);
 
   if (!scopedCabinet) {
     return (
@@ -456,23 +485,15 @@ export function TrophyRoomTab({
             </div>
           ) : (
             <div>
-              {scopedCabinet.leagueTrophies.length > 0 ? (
+              {scopedCabinet.trophyYearGroups.map((group) => (
                 <CozyWoodenTrophyBay
-                  shelfTitle="League Hardware"
-                  shelfKicker="♠ Poker-Baize Showcase"
-                  awards={scopedCabinet.leagueTrophies}
+                  key={`year-${group.season}`}
+                  shelfTitle={group.shelfTitle}
+                  shelfKicker={group.shelfKicker}
+                  awards={group.awards}
                   tone="felt"
                 />
-              ) : null}
-
-              {scopedCabinet.pauliesTrophies.length > 0 ? (
-                <CozyWoodenTrophyBay
-                  shelfTitle="The Paulie's Awards"
-                  shelfKicker="♦ Annual Ceremony Collection"
-                  awards={scopedCabinet.pauliesTrophies}
-                  tone="felt"
-                />
-              ) : null}
+              ))}
             </div>
           )}
 
