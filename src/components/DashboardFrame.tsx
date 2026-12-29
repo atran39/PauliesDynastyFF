@@ -379,8 +379,8 @@ export function DashboardFrame({
           className="font-medium text-[#855a10] underline decoration-[#d6be88] hover:text-[#9e1f2e]"
         >
           FantasyCalc
-        </a>{' '}
-        &amp;{' '}
+        </a>
+        ,{' '}
         <a
           href="https://sleeper.com"
           target="_blank"
@@ -388,8 +388,26 @@ export function DashboardFrame({
           className="font-medium text-[#855a10] underline decoration-[#d6be88] hover:text-[#9e1f2e]"
         >
           Sleeper
+        </a>
+        ,{' '}
+        <a
+          href="https://github.com/nflverse/nflverse-data"
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-[#855a10] underline decoration-[#d6be88] hover:text-[#9e1f2e]"
+        >
+          nflverse
         </a>{' '}
-        · Automated nightly &amp; weekly snapshots via GitHub Actions &amp; Supabase
+        &amp;{' '}
+        <a
+          href="https://www.espn.com/fantasy/football/"
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-[#855a10] underline decoration-[#d6be88] hover:text-[#9e1f2e]"
+        >
+          ESPN
+        </a>{' '}
+        · Automated daily &amp; weekly harvests via GitHub Actions, Supabase &amp; Vercel
       </footer>
     </div>
   );
