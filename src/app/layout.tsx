@@ -14,6 +14,11 @@ const bannerScript = localFont({
 export const metadata: Metadata = {
   title: "Paulie's on 4th & 14 | Dynasty Poker Club",
   description: 'Playing poker, eating Italian, and watching football',
+  icons: {
+    icon: '/paulies-logo.png',
+    shortcut: '/paulies-logo.png',
+    apple: '/paulies-logo.png',
+  },
 };
 
 export default function RootLayout({

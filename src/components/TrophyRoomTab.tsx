@@ -1,8 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Trophy } from 'lucide-react';
+import { Theater, Trophy } from 'lucide-react';
 import { TrophyFigurine } from './TrophyArt';
+import {
+  CelebrationShowOverlay,
+  VelvetCurtainOverlay,
+} from './TrophyUnveilingEffects';
 import { buildOwnerColorMap } from '@/lib/colors';
 import { usePersistedState } from '@/lib/usePersistedState';
 import { useNavigateToTeam } from '@/lib/useTeamNavigation';
@@ -49,6 +53,9 @@ export function TrophyRoomTab({
   }, [initialOwner, leagueHistory.trophyCabinets]);
 
   const [urlOwnerOverride, setUrlOwnerOverride] = useState<string | null>(validInitialOwner);
+  const [curtainsOpen, setCurtainsOpen] = useState<boolean>(false);
+  const [celebrationShowId, setCelebrationShowId] = useState<number>(0);
+  const [celebrationTone, setCelebrationTone] = useState<'gold' | 'shame'>('gold');
 
   const selectedOwner = urlOwnerOverride ?? persistedOwner;
 
@@ -177,7 +184,26 @@ export function TrophyRoomTab({
     );
   }
 
+  const handleUnveilCurtains = () => {
+    if (curtainsOpen) return;
+    const isShameOnly =
+      scopedCabinet.trophies.length === 0 && scopedCabinet.shameAwards.length > 0;
+    setCurtainsOpen(true);
+    setCelebrationTone(isShameOnly ? 'shame' : 'gold');
+    setCelebrationShowId((id) => id + 1);
+  };
+
+  const handleToggleCurtains = () => {
+    if (curtainsOpen) {
+      setCurtainsOpen(false);
+    } else {
+      handleUnveilCurtains();
+    }
+  };
+
   return (
+    <>
+    <CelebrationShowOverlay showId={celebrationShowId} tone={celebrationTone} />
     <section
       id="trophy-cabinets"
       className="espresso-record-vault min-w-0 overflow-hidden rounded-3xl border-2 border-[#d4a84f]/75 p-4 text-[#fffdf9] shadow-xl shadow-[#1c1915]/25 sm:p-6"
@@ -459,53 +485,83 @@ export function TrophyRoomTab({
                 {scopedCabinet.seasonStanding.fpts.toFixed(1)} PF
               </span>
             ) : null}
+            <button
+              type="button"
+              onClick={handleToggleCurtains}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-sans text-[11px] font-bold transition ${
+                curtainsOpen
+                  ? 'border-[#f3d485]/50 bg-[#5e0d1c] text-[#fde68a] hover:border-[#f3d485] hover:bg-[#7d1326]'
+                  : 'border-[#fff3c4]/85 bg-gradient-to-b from-[#fae7a8] to-[#c99632] text-[#1c1308] shadow-sm hover:brightness-110'
+              }`}
+            >
+              <Theater className="h-3.5 w-3.5" />
+              <span>{curtainsOpen ? 'Close Curtains' : 'Open Curtains'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Deeply Recessed Bookcase Bays */}
-        <div className="overflow-hidden rounded-b-2xl border-x-4 border-b-4 border-[#2b170b]">
-          {scopedCabinet.trophies.length === 0 ? (
-            <div className="cozy-alcove-felt relative px-4 pt-10 pb-8 text-center">
-              <div aria-hidden="true" className="cozy-sconce-glow pointer-events-none absolute inset-0" />
-              <div className="relative mx-auto max-w-md">
-                <div className="text-4xl drop-shadow">🪵</div>
-                <div className="mt-2 font-serif text-base font-bold text-[#f8eed7]">
-                  Warm Shelf Waiting for Hardware ({scopedCabinet.scopeLabel})
+        {/* Deeply Recessed Bookcase Bays with Single Velvet Curtain Overlay */}
+        <div className="relative min-h-[360px] overflow-hidden rounded-b-2xl border-x-4 border-b-4 border-[#2b170b] bg-[#0a2116] pt-7 sm:pt-8">
+          <div
+            key={`bookcase-reveal-${celebrationShowId}`}
+            className={curtainsOpen && celebrationShowId > 0 ? 'unveil-trophy-rise' : ''}
+          >
+            {scopedCabinet.trophies.length === 0 ? (
+              <div className="cozy-alcove-felt relative px-4 pt-10 pb-8 text-center">
+                <div aria-hidden="true" className="cozy-sconce-glow pointer-events-none absolute inset-0" />
+                <div className="relative mx-auto max-w-md">
+                  <div className="text-4xl drop-shadow">🪵</div>
+                  <div className="mt-2 font-serif text-base font-bold text-[#f8eed7]">
+                    Warm Shelf Waiting for Hardware ({scopedCabinet.scopeLabel})
+                  </div>
+                  <p className="mt-1 text-xs text-[#c7baa0]">
+                    @{scopedCabinet.cabinet.owner} has no trophies standing on this shelf for{' '}
+                    {scopedCabinet.scopeLabel.toLowerCase()}.
+                    {scopedCabinet.isSingleSeason && scopedCabinet.cabinet.totalHardware > 0
+                      ? ` Switch the top Season selector to "All Seasons" to see all ${scopedCabinet.cabinet.totalHardware} career troph${scopedCabinet.cabinet.totalHardware === 1 ? 'y' : 'ies'}.`
+                      : ''}
+                  </p>
                 </div>
-                <p className="mt-1 text-xs text-[#c7baa0]">
-                  @{scopedCabinet.cabinet.owner} has no trophies standing on this shelf for{' '}
-                  {scopedCabinet.scopeLabel.toLowerCase()}.
-                  {scopedCabinet.isSingleSeason && scopedCabinet.cabinet.totalHardware > 0
-                    ? ` Switch the top Season selector to "All Seasons" to see all ${scopedCabinet.cabinet.totalHardware} career troph${scopedCabinet.cabinet.totalHardware === 1 ? 'y' : 'ies'}.`
-                    : ''}
-                </p>
+                <div aria-hidden="true" className="cozy-shelf-deck mt-7 h-4 rounded-t-sm" />
+                <div aria-hidden="true" className="cozy-shelf-fascia h-4 rounded-b-sm" />
               </div>
-              <div aria-hidden="true" className="cozy-shelf-deck mt-7 h-4 rounded-t-sm" />
-              <div aria-hidden="true" className="cozy-shelf-fascia h-4 rounded-b-sm" />
-            </div>
-          ) : (
-            <div>
-              {scopedCabinet.trophyYearGroups.map((group) => (
-                <CozyWoodenTrophyBay
-                  key={`year-${group.season}`}
-                  shelfTitle={group.shelfTitle}
-                  shelfKicker={group.shelfKicker}
-                  awards={group.awards}
-                  tone="felt"
-                />
-              ))}
-            </div>
-          )}
+            ) : (
+              <div>
+                {scopedCabinet.trophyYearGroups.map((group) => (
+                  <CozyWoodenTrophyBay
+                    key={`year-${group.season}`}
+                    shelfTitle={group.shelfTitle}
+                    shelfKicker={group.shelfKicker}
+                    awards={group.awards}
+                    tone="felt"
+                  />
+                ))}
+              </div>
+            )}
 
-          {/* Wall of Shame Recessed Velvet Shelf */}
-          {scopedCabinet.shameAwards.length > 0 ? (
-            <CozyWoodenTrophyBay
-              shelfTitle="Wall of Shame"
-              shelfKicker="♣ Infamous Clubhouse Keepsakes"
-              awards={scopedCabinet.shameAwards}
-              tone="shame"
-            />
-          ) : null}
+            {/* Wall of Shame Recessed Velvet Shelf */}
+            {scopedCabinet.shameAwards.length > 0 ? (
+              <CozyWoodenTrophyBay
+                shelfTitle="Wall of Shame"
+                shelfKicker="♣ Infamous Clubhouse Keepsakes"
+                awards={scopedCabinet.shameAwards}
+                tone="shame"
+              />
+            ) : null}
+          </div>
+
+          {/* Single Theatrical Crimson Velvet Curtain Across the Whole Trophy Display Box */}
+          <VelvetCurtainOverlay
+            isOpen={curtainsOpen}
+            onUnveil={handleUnveilCurtains}
+            kicker={`${scopedCabinet.scopeLabel} • Trophy Unveiling`}
+            headline={`@${scopedCabinet.cabinet.owner}'s Trophy Case`}
+            subtext={
+              scopedCabinet.trophies.length > 0
+                ? `${scopedCabinet.trophies.length} troph${scopedCabinet.trophies.length === 1 ? 'y' : 'ies'}${scopedCabinet.shameAwards.length > 0 ? ` · ${scopedCabinet.shameAwards.length} shame` : ''} waiting behind the velvet`
+                : 'Click anywhere on the curtain to drop it & reveal the shelf'
+            }
+          />
         </div>
 
         {/* Subtle Carved Bottom Kickplate */}
@@ -516,6 +572,7 @@ export function TrophyRoomTab({
         </div>
       </div>
     </section>
+    </>
   );
 }
 
