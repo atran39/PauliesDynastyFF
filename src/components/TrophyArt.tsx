@@ -35,7 +35,7 @@ export type TrophyArtVariant =
   | 'injury';
 
 export const TROPHY_IMAGE_BY_VARIANT: Record<TrophyArtVariant, string> = {
-  championship: '/trophies/championship.png',
+  championship: '/trophies/championship.png?v=2',
   keeper_championship: '/trophies/keeper_championship.png',
   division_title: '/trophies/division_title.png',
   division_swm: '/trophies/division_swm.png',

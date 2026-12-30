@@ -736,7 +736,14 @@ function CozyTrophyOnShelf({
       {/* Sculpted 3D Miniature Figurine Standing Freely in the Alcove */}
       <div className="relative flex flex-col items-center pt-1 pb-2">
         <div className="relative z-10 transition-transform duration-300 ease-out group-hover:-translate-y-2 group-hover:scale-[1.06] group-focus-within:-translate-y-2 group-focus-within:scale-[1.06]">
-          <TrophyFigurine award={award} className="h-40 w-40 sm:h-44 sm:w-44" />
+          <TrophyFigurine
+            award={award}
+            className={
+              award.type === 'championship'
+                ? 'h-44 w-44 sm:h-48 sm:w-48'
+                : 'h-40 w-40 sm:h-44 sm:w-44'
+            }
+          />
         </div>
         {/* Realistic Ambient Occlusion Contact Shadow on the Wooden Shelf */}
         <div
