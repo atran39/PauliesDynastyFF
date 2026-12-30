@@ -35,7 +35,7 @@ export type TrophyArtVariant =
   | 'injury';
 
 export const TROPHY_IMAGE_BY_VARIANT: Record<TrophyArtVariant, string> = {
-  championship: '/trophies/championship.png?v=2',
+  championship: '/trophies/championship.png',
   keeper_championship: '/trophies/keeper_championship.png',
   division_title: '/trophies/division_title.png',
   division_swm: '/trophies/division_swm.png',
@@ -116,7 +116,8 @@ export function TrophyFigurine({
   className?: string;
 }) {
   const variant = resolveTrophyArtVariant(award);
-  const src = TROPHY_IMAGE_BY_VARIANT[variant];
+  const baseSrc = TROPHY_IMAGE_BY_VARIANT[variant];
+  const src = variant === 'championship' ? `${baseSrc}?v=2` : baseSrc;
 
   return (
     /* eslint-disable-next-line @next/next/no-img-element */
